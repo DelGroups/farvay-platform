@@ -1,0 +1,17 @@
+import type { Db } from './db';
+import { event } from './db/schema';
+import { newId } from './ids';
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** Writes one line of history. History is append-only: never updated, never deleted. */
+export async function record(
+  db: Db | Tx,
+  entity: 'request' | 'offer' | 'booking' | 'payment',
+  entityId: string,
+  type: string,
+  actor: string,
+  data: Record<string, unknown> = {},
+) {
+  await db.insert(event).values({ id: newId(), entity, entityId, type, actor, data });
+}

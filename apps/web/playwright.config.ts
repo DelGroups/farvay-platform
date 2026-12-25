@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { defineConfig } from '@playwright/test';
 
 const PORT = Number(process.env.PORT ?? 3100);
@@ -19,5 +20,16 @@ export default defineConfig({
   ],
   webServer: process.env.BASE_URL
     ? undefined
-    : { command: `npx next start -p ${PORT}`, port: PORT, reuseExistingServer: !process.env.CI },
+    : {
+        command: `npx next start -p ${PORT}`,
+        port: PORT,
+        reuseExistingServer: !process.env.CI,
+        // Test server: in-memory database with sample companies, sample sign-in code, sandbox payments.
+        env: {
+          FARVAY_MEMORY_DB: '1',
+          SANDBOX_CODES: '1',
+          BETTER_AUTH_URL: `http://127.0.0.1:${PORT}`,
+          BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
+        },
+      },
 });
