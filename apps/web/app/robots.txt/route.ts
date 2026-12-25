@@ -3,10 +3,11 @@ import { SITE_URL } from '@/lib/site';
 export const dynamic = 'force-static';
 
 // Agent-friendly SOP §1: allow AI search and AI agents; training is off until Del decides.
-// Preview deployments (VERCEL_ENV=preview) ask search engines not to index them.
+// Until launch the site shows sample prices, so search engines are asked to stay away
+// unless ALLOW_INDEXING=1 is set (turn it on at launch, on the real domain).
 export function GET() {
-  const preview = process.env.VERCEL_ENV === 'preview';
-  const body = preview
+  const closed = process.env.ALLOW_INDEXING !== '1';
+  const body = closed
     ? 'User-agent: *\nDisallow: /\n'
     : [
         '# Farvay: AI search and AI agents are welcome. See /llms.txt',

@@ -10,6 +10,9 @@ const security = [
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
 ];
 
+// Sample prices must not end up in search results before launch (see robots.txt route).
+if (process.env.ALLOW_INDEXING !== '1') security.push({ key: 'X-Robots-Tag', value: 'noindex' });
+
 const config: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
