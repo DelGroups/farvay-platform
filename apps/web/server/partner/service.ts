@@ -1,0 +1,241 @@
+import { and, asc, desc, eq, gt, inArray, like } from 'drizzle-orm';
+import { z } from 'zod';
+import { sandboxCodes } from '../auth';
+import type { Db } from '../db';
+import { booking, offer, partnerApplication, partnerMember, provider, setting, transferRequest, user } from '../db/schema';
+import { ApiError, notFound } from '../errors';
+import { record } from '../events';
+import { newId } from '../ids';
+import { getSetting } from '../settings';
+
+/**
+ * The partner panel's server side: a company sees open requests it can serve, sends offers, and sees the bookings it won.
+ * Every call is checked here, on the server, against the company of the signed-in person (CLAUDE.md access rule).
+ */
+
+export type Partner = {
+  userId: string;
+  email: string;
+  role: 'owner' | 'staff' | 'driver';
+  company: typeof provider.$inferSelect;
+};
+
+const notPartner = () =>
+  new ApiError(403, 'not_a_partner', 'This account is not on a partner company. Ask the company owner to add your email, or apply at /account#partners.');
+
+/** Who is asking, and for which company. Also: on a test server that accepts the sample code 123456, only sample companies open. */
+export async function partnerOf(db: Db, me: { id: string; email: string }): Promise<Partner> {
+  const [u] = await db.select().from(user).where(eq(user.id, me.id));
+  if (!u || !u.emailVerified || u.isAnonymous || u.deletedAt) throw notPartner();
+  const rows = await db
+    .select({ m: partnerMember, p: provider })
+    .from(partnerMember)
+    .innerJoin(provider, eq(provider.id, partnerMember.providerId))
+    .where(eq(partnerMember.email, u.email.toLowerCase()))
+    .orderBy(asc(partnerMember.createdAt));
+  const row = rows[0];
+  if (!row) throw notPartner();
+  if (sandboxCodes() && !row.p.sample)
+    throw new ApiError(403, 'panel_closed_here', 'The partner panel does not open on a test site that accepts sample sign-in codes.');
+  return { userId: u.id, email: u.email, role: row.m.role as Partner['role'], company: row.p };
+}
+
+const canOffer = (p: Partner) => p.role === 'owner' || p.role === 'staff';
+
+/**
+ * Farvay's numbers and rule wording for the panel (shares, levels, penalties ...). They live only in the database
+ * (setting rows whose key starts with "rules."), are given only to a signed-in partner, and are never in this code.
+ */
+export async function rulesFor(db: Db) {
+  const rows = await db.select().from(setting).where(like(setting.key, 'rules.%'));
+  const out: Record<string, unknown> = {};
+  for (const r of rows) out[r.key.slice('rules.'.length)] = r.value;
+  return out;
+}
+
+export async function partnerMe(db: Db, p: Partner) {
+  return {
+    company: { id: p.company.id, name: p.company.name, service: p.company.service, sample: p.company.sample },
+    role: p.role,
+    email: p.email,
+    rules: await rulesFor(db),
+  };
+}
+
+/* ---------- requests and offers ---------- */
+
+function requestForPartner(r: typeof transferRequest.$inferSelect) {
+  // What a company needs to price the ride. Who the traveller is stays hidden until a booking is paid.
+  return {
+    id: r.id,
+    ref: r.ref,
+    from: r.fromPlace,
+    to: r.toPlace,
+    pickupAt: r.pickupAt.toISOString(),
+    car: r.car,
+    level: r.level,
+    people: r.people,
+    bags: r.bags,
+    childSeats: r.childSeats,
+    needs: r.needs,
+    flight: r.flight,
+    note: r.note,
+    offersCloseAt: r.offersCloseAt.toISOString(),
+  };
+}
+
+function offerForPartner(o: typeof offer.$inferSelect, now: Date) {
+  return {
+    id: o.id,
+    requestId: o.requestId,
+    total: o.totalMinor / 100,
+    currency: o.currency,
+    carModel: o.carModel,
+    carYear: o.carYear,
+    payOnSite: o.payOnSite,
+    freeWaitMinutes: o.freeWaitMinutes,
+    status: o.status === 'active' && o.expiresAt <= now ? 'expired' : o.status,
+  };
+}
+
+function onlyTransfers(p: Partner) {
+  if (p.company.service !== 'transfer') throw new ApiError(422, 'not_for_this_service', 'Requests for rides are for transfer companies.');
+}
+
+export async function openRequests(db: Db, p: Partner, now = new Date()) {
+  onlyTransfers(p);
+  const rows = await db
+    .select()
+    .from(transferRequest)
+    .where(and(eq(transferRequest.status, 'open'), gt(transferRequest.offersCloseAt, now)))
+    .orderBy(asc(transferRequest.pickupAt));
+  const mine = rows.length
+    ? await db
+        .select()
+        .from(offer)
+        .where(and(eq(offer.providerId, p.company.id), inArray(offer.requestId, rows.map((r) => r.id))))
+    : [];
+  return rows.map((r) => {
+    const o = mine.find((x) => x.requestId === r.id);
+    return { ...requestForPartner(r), myOffer: o ? offerForPartner(o, now) : null };
+  });
+}
+
+export const OfferInput = z
+  .object({
+    total: z.number().positive().max(100000),
+    carModel: z.string().trim().min(2).max(60),
+    carYear: z.number().int().min(2000).max(2100),
+    payOnSite: z.boolean().default(false),
+  })
+  .strict();
+
+const LEVEL_YEAR: Record<string, number> = { economy: 2018, comfort: 2021, premium: 2024 };
+
+export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.infer<typeof OfferInput>, now = new Date()) {
+  onlyTransfers(p);
+  if (!canOffer(p)) throw new ApiError(403, 'role_cannot_offer', 'Only the owner or office staff can send prices.');
+  const [r] = await db.select().from(transferRequest).where(eq(transferRequest.id, requestId));
+  if (!r || r.status !== 'open' || r.offersCloseAt <= now) throw new ApiError(409, 'request_closed', 'This request is not taking offers any more.');
+  // The car must meet the level the traveller asked for (approved classes: Economy 2018+, Comfort 2021+, Premium 2024+).
+  if (input.carYear < (LEVEL_YEAR[r.level] ?? 2018))
+    throw new ApiError(422, 'car_too_old', `A ${r.level} ride needs a car from ${LEVEL_YEAR[r.level]} or newer.`);
+  const [already] = await db
+    .select()
+    .from(offer)
+    .where(and(eq(offer.requestId, r.id), eq(offer.providerId, p.company.id), inArray(offer.status, ['active', 'held', 'taken'])));
+  if (already) throw new ApiError(409, 'already_offered', 'You already sent a price for this request. Withdraw it first to send a new one.');
+  const freeCancelHours = await getSetting<number>(db, 'transfer.free_cancel_hours');
+  const freeWait = await getSetting<number>(db, /airport|gyd/i.test(r.fromPlace) ? 'transfer.free_wait_minutes.airport' : 'transfer.free_wait_minutes.elsewhere');
+  const id = newId();
+  const totalMinor = Math.round(input.total * 100);
+  const [o] = await db
+    .insert(offer)
+    .values({
+      id,
+      requestId: r.id,
+      providerId: p.company.id,
+      totalMinor,
+      currency: 'AZN',
+      carModel: input.carModel,
+      carYear: input.carYear,
+      freeWaitMinutes: freeWait,
+      payOnSite: input.payOnSite,
+      freeCancelUntil: new Date(r.pickupAt.getTime() - freeCancelHours * 3600e3),
+      visibleAt: now,
+      expiresAt: new Date(Math.max(r.offersCloseAt.getTime(), now.getTime()) + 24 * 3600e3),
+      status: 'active',
+    })
+    .returning();
+  await record(db, 'offer', id, 'offer.sent', `user:${p.userId}`, { providerId: p.company.id, totalMinor, currency: 'AZN' });
+  return offerForPartner(o!, now);
+}
+
+export async function withdrawOffer(db: Db, p: Partner, offerId: string, now = new Date()) {
+  if (!canOffer(p)) throw new ApiError(403, 'role_cannot_offer', 'Only the owner or office staff can change prices.');
+  const [o] = await db
+    .select()
+    .from(offer)
+    .where(and(eq(offer.id, offerId), eq(offer.providerId, p.company.id)));
+  if (!o) throw notFound('offer');
+  if (o.status !== 'active') throw new ApiError(409, 'offer_not_active', 'A price the traveller has taken cannot be withdrawn here.');
+  const [w] = await db.update(offer).set({ status: 'withdrawn' }).where(eq(offer.id, o.id)).returning();
+  await record(db, 'offer', o.id, 'offer.withdrawn', `user:${p.userId}`, {});
+  return offerForPartner(w!, now);
+}
+
+export async function myOffers(db: Db, p: Partner, now = new Date()) {
+  const rows = await db
+    .select({ o: offer, r: transferRequest })
+    .from(offer)
+    .innerJoin(transferRequest, eq(transferRequest.id, offer.requestId))
+    .where(eq(offer.providerId, p.company.id))
+    .orderBy(desc(offer.createdAt));
+  return rows.map(({ o, r }) => ({ ...offerForPartner(o, now), request: requestForPartner(r) }));
+}
+
+/** Bookings the company won. The traveller's name and phone appear only once the booking is paid. */
+export async function myBookings(db: Db, p: Partner) {
+  const rows = await db
+    .select({ b: booking, o: offer, r: transferRequest })
+    .from(booking)
+    .innerJoin(offer, eq(offer.id, booking.offerId))
+    .innerJoin(transferRequest, eq(transferRequest.id, booking.requestId))
+    .where(and(eq(offer.providerId, p.company.id), inArray(booking.status, ['paid', 'completed', 'cancelled'])))
+    .orderBy(asc(transferRequest.pickupAt));
+  return rows.map(({ b, o, r }) => ({
+    id: b.id,
+    ref: b.ref,
+    status: b.status,
+    total: b.totalMinor / 100,
+    currency: b.currency,
+    car: { model: o.carModel, year: o.carYear },
+    ride: requestForPartner(r),
+    passenger: b.status === 'paid' || b.status === 'completed' ? { name: b.passengerName, phone: b.passengerPhone } : null,
+  }));
+}
+
+/* ---------- Partner with us ---------- */
+
+export const ApplicationInput = z
+  .object({
+    service: z.enum(['transfer', 'hotel', 'ticket']),
+    company: z.string().trim().min(2).max(120),
+    contactName: z.string().trim().max(80).optional(),
+    email: z.string().trim().email().max(200),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9 ()-]{7,20}$/)
+      .optional(),
+    size: z.string().trim().max(40).optional(),
+    note: z.string().trim().max(2000).optional(),
+  })
+  .strict();
+
+export async function applyAsPartner(db: Db, input: z.infer<typeof ApplicationInput>) {
+  const id = newId();
+  await db.insert(partnerApplication).values({ id, ...input, email: input.email.toLowerCase(), status: 'new' });
+  await record(db, 'partner_application', id, 'partner_application.sent', 'public', { service: input.service });
+  return { id, status: 'new' };
+}
