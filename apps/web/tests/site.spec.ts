@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { watch } from './helpers';
 
-const PAGES = ['/', '/baku', '/baku/transfers', '/baku/hotels', '/baku/tickets'];
+const PAGES = ['/', '/baku', '/baku/transfers', '/baku/hotels', '/baku/tickets', '/account'];
 
 test.describe('every page', () => {
   for (const path of PAGES) {

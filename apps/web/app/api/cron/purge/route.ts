@@ -1,0 +1,15 @@
+import { timingSafeEqual } from 'node:crypto';
+import { getDb } from '@/server/db';
+import { json } from '@/server/http';
+import { purgeDeleted } from '@/server/me';
+
+// Daily job: wipes accounts deleted more than 30 days ago. Any scheduler can call it (Vercel Cron now, cron on our own
+// server later) with `Authorization: Bearer <CRON_SECRET>`. Without CRON_SECRET set, it does nothing.
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  const got = request.headers.get('authorization') ?? '';
+  const want = `Bearer ${secret}`;
+  if (!secret || got.length !== want.length || !timingSafeEqual(Buffer.from(got), Buffer.from(want)))
+    return json({ error: { code: 'not_found', message: 'Not found.' } }, 404);
+  return json(await purgeDeleted(await getDb()));
+}

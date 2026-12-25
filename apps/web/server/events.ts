@@ -7,7 +7,7 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 /** Writes one line of history. History is append-only: never updated, never deleted. */
 export async function record(
   db: Db | Tx,
-  entity: 'request' | 'offer' | 'booking' | 'payment' | 'hotel_booking' | 'hotel_payment' | 'price_request',
+  entity: 'request' | 'offer' | 'booking' | 'payment' | 'hotel_booking' | 'hotel_payment' | 'price_request' | 'user',
   entityId: string,
   type: string,
   actor: string,

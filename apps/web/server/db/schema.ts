@@ -14,6 +14,10 @@ export const user = pgTable('user', {
   image: text('image'),
   /** A guest: booked without an email code yet (Better Auth anonymous). Joins the real account when they sign in. */
   isAnonymous: boolean('is_anonymous').default(false),
+  /** Where the traveller lives, as they chose it at sign-up (shown on their profile, sets nothing else). */
+  country: text('country'),
+  /** Deleted by the traveller: signed out everywhere; signing in within 30 days brings it back, after that it is wiped. */
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
   createdAt: created(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

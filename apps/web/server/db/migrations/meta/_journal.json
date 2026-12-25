@@ -15,6 +15,13 @@
       "when": 1798200800974,
       "tag": "0001_hotels_and_guests",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798201684878,
+      "tag": "0002_account_delete_and_country",
+      "breakpoints": true
     }
   ]
 }
