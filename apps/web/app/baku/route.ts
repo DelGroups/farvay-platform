@@ -4,5 +4,5 @@ import { SITE_URL } from '@/lib/site';
 export const dynamic = 'force-static';
 
 export function GET() {
-  return htmlResponse(withHead(readDesign('baku'), `<link rel="canonical" href="${SITE_URL}/baku">`));
+  return htmlResponse(withHead(readDesign('baku'), `<link rel="canonical" href="${SITE_URL}/baku"><script src="/live/me.js"></script>`));
 }

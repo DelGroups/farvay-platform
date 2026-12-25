@@ -9,7 +9,7 @@ export function GET() {
   return htmlResponse(
     withHead(
       readDesign('account'),
-      `<link rel="canonical" href="${SITE_URL}/account"><script src="/live/account-start.js"></script><script src="/live/account.js" defer></script>`,
+      `<link rel="canonical" href="${SITE_URL}/account"><script src="/live/me.js"></script><script src="/live/account-start.js"></script><script src="/live/account.js" defer></script>`,
     ),
   );
 }
