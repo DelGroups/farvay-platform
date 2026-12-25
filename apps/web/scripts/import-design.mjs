@@ -77,7 +77,7 @@ html = html.replaceAll("a.target='_blank';a.rel='noopener';", '');
 const entries = fs.readdirSync(dist, { withFileTypes: true });
 const dirs = entries.filter((e) => e.isDirectory()).map((e) => e.name);
 const files = entries
-  .filter((e) => e.isFile() && e.name !== 'index.html' && !e.name.endsWith('.md') && !FONTS.includes(e.name))
+  .filter((e) => e.isFile() && e.name !== 'index.html' && !e.name.endsWith('.md') && !FONTS.includes(e.name) && !/^rules\.sample/.test(e.name))
   .map((e) => e.name);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const before = '(?<=["\'(`,=\\s])';
@@ -88,6 +88,9 @@ for (const f of FONTS) html = html.replace(new RegExp(before + esc(f) + '(?=["\'
 
 // 3. Preview-only tags and the plain-text twin's address.
 html = html.replace(/<meta name="claude:search"[^>]*>\n?/, '');
+// Sample business values for the design preview only (rules.sample.js): never on the site, never in this repository.
+html = html.replace(/<script[^>]*\sdata-preview[^>]*>\s*<\/script>\n?/g, '');
+if (/rules\.sample/.test(html)) fail('A preview-only rules file is still referenced');
 if (page.markdown) html = html.replace(`href="${page.markdown}"`, `href="${page.route}.md"`);
 if (page.title) html = html.replace(/<title>[^<]*<\/title>/, `<title>${page.title}</title>`);
 

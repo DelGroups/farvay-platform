@@ -289,7 +289,10 @@
       ['viaapple', ways.apple],
       ['passkey', ways.passkey],
     ])
-      document.querySelectorAll(`[data-act=${act}]`).forEach((b) => (b.hidden = !on));
+      document.querySelectorAll(`[data-act=${act}]`).forEach((b) => {
+        b.hidden = !on;
+        b.style.display = on ? '' : 'none';
+      });
   };
   showWays();
   call('GET', '/api/v1/sign-in-ways')
