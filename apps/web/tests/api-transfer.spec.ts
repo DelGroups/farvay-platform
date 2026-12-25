@@ -4,6 +4,8 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 // and another customer cannot see or touch that booking (access control rule).
 test.describe.configure({ mode: 'serial' });
 test.skip(({ isMobile }) => isMobile, 'API tests run once');
+// A visitor address of its own: sign-in tries are limited per address, and the page tests sign in too.
+test.use({ extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.9' } });
 
 const key = () => `test-${Math.random().toString(36).slice(2)}-${Date.now()}`;
 const pickup = () => new Date(Date.now() + 3 * 24 * 3600_000).toISOString();

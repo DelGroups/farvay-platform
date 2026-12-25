@@ -3,6 +3,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { bearer, emailOTP } from 'better-auth/plugins';
 import { getDb, schema } from './db';
 import { sendSignInCode } from './email';
+import { appleOn, socialProviders } from './social';
 
 /**
  * Sign-in: an email code, no password (ADR 0005). The same code also makes a guest account,
@@ -17,12 +18,17 @@ async function build() {
     // Vercel names its own addresses (production, branch, this deployment) in standard variables; elsewhere these are empty.
     trustedOrigins: [process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL]
       .filter((h): h is string => Boolean(h))
-      .map((h) => `https://${h}`),
+      .map((h) => `https://${h}`)
+      // Apple sends the traveller back with a form post from its own address.
+      .concat(appleOn() ? ['https://appleid.apple.com'] : []),
     secret: process.env.BETTER_AUTH_SECRET ?? (process.env.NODE_ENV === 'production' ? undefined : 'local-development-only-secret-0123456789'),
     database: drizzleAdapter(db, {
       provider: 'pg',
       schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification },
     }),
+    socialProviders: await socialProviders(),
+    // One traveller, one account: signing in with Google or Apple on the same email joins the email-code account.
+    account: { accountLinking: { enabled: true, trustedProviders: ['google', 'apple'] } },
     rateLimit: { enabled: true, window: 60, max: 30 },
     session: { expiresIn: 60 * 60 * 24 * 30 },
     plugins: [

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { defineConfig } from '@playwright/test';
 
 const PORT = Number(process.env.PORT ?? 3100);
@@ -15,8 +15,9 @@ export default defineConfig({
   },
   projects: [
     // Del's real laptop window, and a common phone
-    { name: 'laptop', use: { viewport: { width: 1361, height: 585 } } },
-    { name: 'phone', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+    // Each device gets its own address, as two real visitors would: sign-in tries are limited per address.
+    { name: 'laptop', use: { viewport: { width: 1361, height: 585 }, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.1' } } },
+    { name: 'phone', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.2' } } },
   ],
   webServer: process.env.BASE_URL
     ? undefined
@@ -30,6 +31,13 @@ export default defineConfig({
           SANDBOX_CODES: '1',
           BETTER_AUTH_URL: `http://127.0.0.1:${PORT}`,
           BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
+          // Made-up Google and Apple keys, only to test that both sign-in buttons send the traveller to the right place.
+          GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com',
+          GOOGLE_CLIENT_SECRET: 'test-secret',
+          APPLE_CLIENT_ID: 'com.farvay.test',
+          APPLE_TEAM_ID: 'TEAM123456',
+          APPLE_KEY_ID: 'KEY1234567',
+          APPLE_PRIVATE_KEY: generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
         },
       },
 });
