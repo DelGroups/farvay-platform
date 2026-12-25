@@ -1,0 +1,230 @@
+/*
+ * Connects the approved hotel page to Farvay's booking API (ADR 0006, ADR 0007).
+ *
+ * The page keeps its look and screens. This script adds the real step where the design has it:
+ *   - "Ask for a better price" (#fask)       -> the same stay is sent to those hotels
+ *   - opening the payment step (#pay)        -> the room is booked at the shown price (or the lower one)
+ *   - "The payment goes through / fails",
+ *     "The card is fine / does not work"     -> the test payment gateway settles it
+ *   - "The hotel says yes / has no room"     -> the hotel's answer (sandbox, until hotels have their panel)
+ * No email code is needed: a guest books, and the booking joins their account when they sign in later.
+ * The airport car added to a stay is not booked through the API yet: such a booking stays a sample, and the page says so.
+ *
+ * It runs after the design's script and uses its globals: S, ACT, go, get, toast, wait.
+ */
+(() => {
+  'use strict';
+  if (typeof S === 'undefined' || typeof ACT === 'undefined') return;
+
+  const KEY = 'farvay-live-hotels';
+  let L = {};
+  try {
+    L = JSON.parse(sessionStorage.getItem(KEY) || '{}');
+  } catch {
+    L = {};
+  }
+  const keep = () => {
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify(L));
+    } catch {
+      /* private mode */
+    }
+  };
+  const key = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
+  const wait2 = (ms) => new Promise((r) => setTimeout(r, ms));
+  document.documentElement.dataset.live = 'on';
+
+  async function call(method, path, body, idem) {
+    const headers = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (idem) headers['Idempotency-Key'] = idem;
+    const r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
+    let j = null;
+    try {
+      j = await r.json();
+    } catch {
+      j = null;
+    }
+    if (!r.ok) {
+      const e = new Error((j && (j.error?.message || j.message)) || 'Something went wrong. Try again in a minute.');
+      e.code = (j && (j.error?.code || j.code)) || String(r.status);
+      e.status = r.status;
+      throw e;
+    }
+    return j;
+  }
+
+  /** A signed-in traveller keeps their account; anyone else books as a guest. */
+  async function session() {
+    const s = await call('GET', '/api/auth/get-session').catch(() => null);
+    if (s && s.user) return;
+    await call('POST', '/api/auth/sign-in/anonymous', {});
+  }
+
+  const stay = () => ({
+    checkIn: S.in,
+    checkOut: S.out,
+    adults: +S.adults,
+    childAges: Array.from(S.ages || [])
+      .slice(0, +S.kids)
+      .map(Number),
+    rooms: +S.rooms,
+  });
+  const isLive = () => !S.car;
+  const phone = () => {
+    const p = (S.phone || '').replace(/[()-]/g, ' ').replace(/\s+/g, ' ').trim();
+    return /^\+[0-9 ]{7,18}$/.test(p) ? p : undefined;
+  };
+
+  /* ---------- ask for a better price ---------- */
+  addEventListener(
+    'submit',
+    (e) => {
+      if (e.target.id !== 'fask') return;
+      const before = S.ask;
+      setTimeout(async () => {
+        if (!S.ask || S.ask === before) return; // the design found an error in the form
+        try {
+          await session();
+          const r = await call(
+            'POST',
+            '/api/v1/hotels/price-requests',
+            { stay: stay(), items: S.ask.l.map((q) => ({ hotelId: q.id, room: q.room, rate: q.k })) },
+            key(),
+          );
+          L.ask = r.id;
+          keep();
+        } catch (err) {
+          toast(err.message);
+        }
+      }, 0);
+    },
+    true,
+  );
+
+  async function lowerPrice(hotelId) {
+    for (let i = 0; i < 30; i++) {
+      const r = await call('GET', `/api/v1/hotels/price-requests/${L.ask}`);
+      const a = r.answers.find((x) => x.hotel.id === hotelId);
+      if (a && a.status === 'open') return a.id;
+      if (a && a.status !== 'waiting') break;
+      await wait2(500);
+    }
+    throw Object.assign(new Error('This lower price is not there any more. Book at the shown price, or ask again.'), { code: 'offer_gone' });
+  }
+
+  /* ---------- booking, when the payment step opens ---------- */
+  let preparing = null;
+
+  async function book() {
+    const s = S.sel;
+    await session();
+    const priceOfferId = s.off ? await lowerPrice(s.id) : undefined;
+    const r = await call(
+      'POST',
+      '/api/v1/hotels/bookings',
+      {
+        hotelId: s.id,
+        room: s.room,
+        rate: s.k,
+        stay: stay(),
+        payAtHotel: S.how === 'desk' && !!s.cancel && !!get(s.id).desk,
+        ...(priceOfferId ? { priceOfferId } : {}),
+        expectedTotal: s.price,
+        guestName: (S.name || '').trim(),
+        ...(phone() ? { guestPhone: phone() } : {}),
+        ...(S.email ? { guestEmail: S.email.trim() } : {}),
+      },
+      key(),
+    );
+    L.booking = r.booking.id;
+    L.payment = r.payment.id;
+    keep();
+  }
+
+  function prepare() {
+    if (!S.sel || !isLive()) {
+      if (S.sel && !L.notice) {
+        L.notice = true;
+        keep();
+        toast('A stay with an airport car is still a sample on this site, so this booking is not real yet');
+      }
+      preparing = null;
+      return;
+    }
+    L.payment = null;
+    preparing = book().catch((err) => {
+      toast(err.message);
+      if (['price_changed', 'offer_gone', 'offer_taken', 'offer_expired', 'room_not_available'].includes(err.code)) go(`hotel-${S.sel.id}`);
+      else go('details');
+      throw err;
+    });
+    preparing.catch(() => {});
+  }
+
+  const press = (outcome) =>
+    fetch(`/pay/sandbox/${L.payment}`, { method: 'POST', body: new URLSearchParams({ outcome }), credentials: 'same-origin', redirect: 'manual' });
+  const state = async () => (await call('GET', `/api/v1/hotels/bookings/${L.booking}`)).booking.status;
+  const busy = (on) =>
+    document.querySelectorAll('#pay [data-act], #waiting [data-act]').forEach((b) => {
+      b.disabled = on;
+      if (on) b.setAttribute('aria-busy', 'true');
+      else b.removeAttribute('aria-busy');
+    });
+
+  async function live(fn, orig) {
+    if (!isLive()) return orig();
+    busy(true);
+    try {
+      if (preparing) await preparing;
+      if (!L.payment) {
+        prepare();
+        await preparing;
+      }
+      await fn();
+      orig();
+    } catch (err) {
+      if (err && err.message) toast(err.message);
+    } finally {
+      busy(false);
+    }
+  }
+
+  /* ---------- the card step ---------- */
+  const paid = ACT.paid,
+    payno = ACT.payno,
+    yes = ACT.yes,
+    no = ACT.no;
+  ACT.paid = () =>
+    live(async () => {
+      await press('succeeded');
+      const st = await state();
+      if (!['confirmed', 'waiting_hotel'].includes(st)) throw new Error('The payment did not go through. Try again.');
+      if ((st === 'waiting_hotel') !== Boolean(wait())) throw new Error('Something went wrong. Look at your booking in My trips.');
+    }, paid);
+  ACT.payno = () =>
+    live(async () => {
+      await press('failed');
+      L.payment = null; // a new try is a new booking
+      keep();
+    }, payno);
+
+  /* ---------- the hotel's answer (sandbox) ---------- */
+  ACT.yes = () =>
+    live(async () => {
+      await press('hotel_yes');
+      if ((await state()) !== 'confirmed') throw new Error('The hotel did not answer in time. Look at similar hotels.');
+    }, yes);
+  ACT.no = () =>
+    live(async () => {
+      await press('hotel_no');
+    }, no);
+
+  /* ---------- steps ---------- */
+  let last = location.hash;
+  addEventListener('hashchange', () => {
+    if (location.hash === '#pay' && last !== '#pay') prepare();
+    last = location.hash;
+  });
+  if (location.hash === '#pay' && S.sel) prepare();
+})();

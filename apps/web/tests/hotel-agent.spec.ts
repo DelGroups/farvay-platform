@@ -37,6 +37,10 @@ test('an agent asks hotels for a better price and books', async ({ page, isMobil
   await page.locator('#f21 button[type=submit]').click();
   await page.locator('[data-act=paid]').click();
   await expect(page.locator('#booked')).toHaveText(/Booked/);
+  await expect.poll(() => page.evaluate(() => document.body.dataset.v), { timeout: 15000 }).toBe('booked');
+  // the booking is real: a guest account holds it, at the lower price, confirmed at once
+  const [b] = (await (await page.request.get('/api/v1/hotels/bookings')).json()).bookings;
+  expect(b).toMatchObject({ status: 'confirmed', rate: 'offer', guestName: 'Anna Weber' });
   w.check();
 });
 
@@ -63,9 +67,20 @@ test('a hotel that confirms within 30 minutes, paid at the hotel', async ({ page
   await page.getByRole('button', { name: 'The card is fine' }).click();
   await page.getByRole('button', { name: 'The hotel has no room' }).click();
   await expect(page.locator('#no-room')).toHaveText(/has no room/);
-  await page.goBack();
+  await expect.poll(() => page.evaluate(() => document.body.dataset.v)).toBe('no-room');
+  const api = async () => (await (await page.request.get('/api/v1/hotels/bookings')).json()).bookings;
+  expect((await api())[0]).toMatchObject({ status: 'declined', payAtHotel: true });
+
+  // the traveller tries the same room again, and this time the hotel says yes
+  await page.goto('/baku/hotels#hotel-lantern--x--2027-03-05--2027-03-07--2');
+  await page.getByRole('button', { name: /^Reserve Double room, breakfast included/ }).click();
+  await page.getByRole('radio', { name: /^Pay at the hotel/ }).check();
+  await page.getByRole('button', { name: 'Ask for this room' }).click();
+  await page.getByRole('button', { name: 'The card is fine' }).click();
   await page.getByRole('button', { name: 'The hotel says yes' }).click();
   // on a phone the price summary is folded, so read the text, not what is on screen
   await expect(page.locator('#booked')).toHaveText(/To pay at the hotel\s*330 AZN/);
+  await expect.poll(() => page.evaluate(() => document.body.dataset.v)).toBe('booked');
+  expect((await api())[0]).toMatchObject({ status: 'confirmed', toPayAtHotel: 330, payAtHotel: true });
   w.check();
 });

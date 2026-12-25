@@ -1,8 +1,9 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { bearer, emailOTP } from 'better-auth/plugins';
+import { anonymous, bearer, emailOTP } from 'better-auth/plugins';
 import { getDb, schema } from './db';
 import { sendSignInCode } from './email';
+import { moveGuestData } from './guests';
 import { appleOn, socialProviders } from './social';
 
 /**
@@ -33,6 +34,12 @@ async function build() {
     session: { expiresIn: 60 * 60 * 24 * 30 },
     plugins: [
       bearer(),
+      // Guest path to payment (agent-friendly SOP): book without an email code; sign in later and it all joins the account.
+      anonymous({
+        emailDomainName: 'guest.farvay.invalid',
+        generateName: () => 'Guest',
+        onLinkAccount: ({ anonymousUser, newUser }) => moveGuestData(db, anonymousUser.user.id, newUser.user.id),
+      }),
       emailOTP({
         otpLength: 6,
         expiresIn: 600,

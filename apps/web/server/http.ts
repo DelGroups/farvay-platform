@@ -27,20 +27,33 @@ export async function api(request: Request, fn: (ctx: Ctx) => Promise<Response>)
       );
     return await fn({ db, user, request });
   } catch (e) {
-    if (e instanceof ApiError) return json(errorBody(e.code, e.message, e.details), e.status);
-    if (e instanceof ZodError)
-      return json(
-        errorBody(
-          'invalid_input',
-          'Some fields need fixing.',
-          e.issues.map((i) => ({ field: i.path.join('.'), message: i.message })),
-        ),
-        422,
-      );
-    if (e instanceof DatabaseMissing) return json(errorBody('service_unavailable', 'Booking is not open on this server yet.'), 503);
-    console.error(e);
-    return json(errorBody('server_error', 'Something went wrong on our side. Try again in a minute.'), 500);
+    return failure(e);
   }
+}
+
+/** Calls anyone may make without signing in (prices, hotels, availability): same error answers. */
+export async function publicApi(fn: () => Promise<Response>): Promise<Response> {
+  try {
+    return await fn();
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+function failure(e: unknown): Response {
+  if (e instanceof ApiError) return json(errorBody(e.code, e.message, e.details), e.status);
+  if (e instanceof ZodError)
+    return json(
+      errorBody(
+        'invalid_input',
+        'Some fields need fixing.',
+        e.issues.map((i) => ({ field: i.path.join('.'), message: i.message })),
+      ),
+      422,
+    );
+  if (e instanceof DatabaseMissing) return json(errorBody('service_unavailable', 'Booking is not open on this server yet.'), 503);
+  console.error(e);
+  return json(errorBody('server_error', 'Something went wrong on our side. Try again in a minute.'), 500);
 }
 
 export async function body<T>(request: Request, schema: ZodType<T>): Promise<T> {

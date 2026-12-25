@@ -5,13 +5,20 @@ export const dynamic = 'force-static';
 const idem = { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string', minLength: 8, maxLength: 100 } };
 const pid = { name: 'id', in: 'path', required: true, schema: { type: 'string' } };
 const ok = { description: 'OK' };
+const stayParams = [
+  { name: 'checkIn', in: 'query', schema: { type: 'string', format: 'date' }, description: 'YYYY-MM-DD, Baku. Default: in 14 days' },
+  { name: 'checkOut', in: 'query', schema: { type: 'string', format: 'date' }, description: 'Default: 3 nights' },
+  { name: 'adults', in: 'query', schema: { type: 'integer', default: 2 } },
+  { name: 'children', in: 'query', schema: { type: 'string' }, description: 'Ages, comma separated, e.g. 8,5' },
+  { name: 'rooms', in: 'query', schema: { type: 'integer', default: 1 } },
+];
 const err = { description: 'Error: { error: { code, message, details? } }' };
 
 const spec = {
   openapi: '3.1.0',
   info: {
     title: 'Farvay public API',
-    version: '0.2.0',
+    version: '0.3.0',
     description:
       'The same API the Farvay site and apps use. Prices and companies are samples until launch. Sign in with an email code (POST /api/auth/email-otp/send-verification-otp, then /api/auth/sign-in/email-otp); the answer carries a session cookie and a `set-auth-token` header to send as `Authorization: Bearer <token>`. Every write needs an `Idempotency-Key` header. Errors are `{ error: { code, message, details? } }` with stable codes.',
   },
@@ -90,6 +97,72 @@ const spec = {
         security: [{ session: [] }],
         parameters: [pid, idem],
         responses: { '200': ok, '404': err, '409': err },
+      },
+    },
+    '/api/v1/hotels': {
+      get: {
+        operationId: 'searchHotels',
+        summary: 'Hotels in Baku with their lowest price for a stay (no sign-in). Same numbers as the hotel page.',
+        parameters: [
+          ...stayParams,
+          { name: 'area', in: 'query', schema: { type: 'string', enum: ['old-city', 'seafront', 'nizami', 'white-city'] } },
+        ],
+        responses: { '200': ok, '404': err, '422': err },
+      },
+    },
+    '/api/v1/hotels/{id}': {
+      get: {
+        operationId: 'getHotel',
+        summary: 'One hotel: rooms, both prices per room (no refund; breakfast + free cancellation), pay at the hotel, rules (no sign-in)',
+        parameters: [pid, ...stayParams],
+        responses: { '200': ok, '404': err, '422': err },
+      },
+    },
+    '/api/v1/hotels/bookings': {
+      get: { operationId: 'listHotelBookings', security: [{ session: [] }], responses: { '200': ok } },
+      post: {
+        operationId: 'bookHotel',
+        summary:
+          'Book a room at the shown price. Body: { hotelId, room, rate: low|flex, stay: { checkIn, checkOut, adults, childAges, rooms }, guestName, guestPhone?, payAtHotel?, priceOfferId?, expectedTotal? }. Answer has continueUrl: the payment page where the card is charged (hotel confirms at once), held (hotel answers within 30 minutes) or only checked (pay at the hotel).',
+        security: [{ session: [] }],
+        parameters: [idem],
+        responses: { '201': ok, '401': err, '409': err, '422': err },
+      },
+    },
+    '/api/v1/hotels/bookings/{id}': {
+      get: {
+        operationId: 'getHotelBooking',
+        summary: 'Status: awaiting_payment | waiting_hotel | confirmed | declined (with alternatives) | cancelled | expired',
+        security: [{ session: [] }],
+        parameters: [pid],
+        responses: { '200': ok, '404': err },
+      },
+    },
+    '/api/v1/hotels/bookings/{id}/cancel': {
+      post: {
+        operationId: 'cancelHotelBooking',
+        summary: 'Cancel. All money back until the free cancellation day; after it, a flexible rate costs the first night, a no-refund rate costs all.',
+        security: [{ session: [] }],
+        parameters: [pid, idem],
+        responses: { '200': ok, '404': err, '409': err },
+      },
+    },
+    '/api/v1/hotels/price-requests': {
+      post: {
+        operationId: 'askHotelsForBetterPrice',
+        summary: 'Ask hotels for a lower price for the same stay. Body: { stay, hotelIds? | area? }. Hotels see dates and guests, not who asks.',
+        security: [{ session: [] }],
+        parameters: [idem],
+        responses: { '201': ok, '401': err, '422': err },
+      },
+    },
+    '/api/v1/hotels/price-requests/{id}': {
+      get: {
+        operationId: 'getHotelPriceAnswers',
+        summary: 'The answers: waiting | open (a lower price, held 24 hours, book it with priceOfferId) | no_lower_price | taken | expired',
+        security: [{ session: [] }],
+        parameters: [pid],
+        responses: { '200': ok, '404': err },
       },
     },
     '/api/v1/transfers/prices': {
