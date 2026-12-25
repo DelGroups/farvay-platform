@@ -66,11 +66,15 @@ export async function seedSamples(db: Db, opts: { companies?: boolean } = {}): P
  * real (PANEL_REAL_CHECK_EMAIL) that must stay closed while sample sign-in codes are accepted. Unset in production.
  */
 async function seedPanelTesters(db: Db) {
-  const demo = process.env.PARTNER_DEMO_EMAIL?.trim().toLowerCase();
+  const demos = (process.env.PARTNER_DEMO_EMAIL ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
   const real = process.env.PANEL_REAL_CHECK_EMAIL?.trim().toLowerCase();
-  if (demo) {
+  if (demos.length) {
     await db.insert(provider).values({ id: 'demo-partner', name: 'Demo Transfers (sample)', service: 'transfer', sample: true }).onConflictDoNothing();
-    await db.insert(partnerMember).values({ id: 'demo-partner-owner', providerId: 'demo-partner', email: demo, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
+    for (const [i, email] of demos.entries())
+      await db.insert(partnerMember).values({ id: `demo-partner-${i}`, providerId: 'demo-partner', email, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
   }
   if (real) {
     await db.insert(provider).values({ id: 'real-check', name: 'Real Check Transfers', service: 'transfer', sample: false }).onConflictDoNothing();

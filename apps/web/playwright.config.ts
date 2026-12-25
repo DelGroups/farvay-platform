@@ -32,7 +32,7 @@ export default defineConfig({
           BETTER_AUTH_URL: `http://127.0.0.1:${PORT}`,
           BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
           // Made-up Google and Apple keys, only to test that both sign-in buttons send the traveller to the right place.
-          PARTNER_DEMO_EMAIL: 'owner@demo-partner.example',
+          PARTNER_DEMO_EMAIL: 'owner@demo-partner.example,laptop@demo-partner.example,phone@demo-partner.example',
           PANEL_REAL_CHECK_EMAIL: 'owner@real-check.example',
           GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com',
           GOOGLE_CLIENT_SECRET: 'test-secret',
