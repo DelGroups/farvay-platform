@@ -1,5 +1,5 @@
 import type { Db } from './index';
-import { provider, setting } from './schema';
+import { partnerMember, provider, setting } from './schema';
 
 /** Sample transfer companies, the same ones the approved transfer design shows. Marked sample everywhere. */
 export const SAMPLE_TRANSFER_COMPANIES = [
@@ -54,8 +54,30 @@ export async function seedSamples(db: Db, opts: { companies?: boolean } = {}): P
       })),
     )
     .onConflictDoNothing();
+  await seedPanelTesters(db);
   await db
     .insert(setting)
     .values(Object.entries(DEFAULT_SETTINGS).map(([key, value]) => ({ key, value })))
     .onConflictDoNothing();
+}
+
+/**
+ * Test servers only: a sample company whose panel a test account may open (PARTNER_DEMO_EMAIL), and a company marked
+ * real (PANEL_REAL_CHECK_EMAIL) that must stay closed while sample sign-in codes are accepted. Unset in production.
+ */
+async function seedPanelTesters(db: Db) {
+  const demos = (process.env.PARTNER_DEMO_EMAIL ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  const real = process.env.PANEL_REAL_CHECK_EMAIL?.trim().toLowerCase();
+  if (demos.length) {
+    await db.insert(provider).values({ id: 'demo-partner', name: 'Demo Transfers (sample)', service: 'transfer', sample: true }).onConflictDoNothing();
+    for (const [i, email] of demos.entries())
+      await db.insert(partnerMember).values({ id: `demo-partner-${i}`, providerId: 'demo-partner', email, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
+  }
+  if (real) {
+    await db.insert(provider).values({ id: 'real-check', name: 'Real Check Transfers', service: 'transfer', sample: false }).onConflictDoNothing();
+    await db.insert(partnerMember).values({ id: 'real-check-owner', providerId: 'real-check', email: real, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
+  }
 }
