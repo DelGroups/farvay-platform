@@ -15,7 +15,7 @@ code 123456 (accepted on test deployments) must never open a real company's pane
   person on the server and answers only with that company's requests, offers and bookings. Drivers cannot send prices.
 - A company sees what it needs to price a ride, never who the traveller is; name and phone appear once a booking is paid.
 - On a server that accepts sample codes, only companies marked `sample` open (`panel_closed_here` otherwise).
-- **Admin**: `staff_role` is granted in the database only, never through the API. (The admin API and its sign-in follow.)
+- **Admin**: `staff_role` is granted in the database only, never through the API. (The admin API and its sign-in follow.) *Superseded by ADR 0010: `staff_member` with invitations, device check and roles.*
 - **Rules**: the panels read every Farvay number and internal rule sentence from `window.FARVAY_RULES`. The server fills it
   from setting rows whose key starts with `rules.`, only for a signed-in partner or admin (`GET /api/v1/partner/me`).
   No values are in this repository: not in code, seed files or tests. The design preview loads its samples from
