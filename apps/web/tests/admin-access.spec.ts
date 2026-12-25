@@ -1,0 +1,217 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+
+// The admin panel's locks, on the server (ADR 0010): email code, then the device; roles on every call;
+// backup codes and recovery; the last owner stays; a real owner never opens with the sample code.
+
+type Device = { addDevice: (n?: string) => Promise<unknown>; confirmDevice: () => Promise<unknown> };
+declare global {
+  interface Window {
+    farvayDevice: Device;
+  }
+}
+
+// A fresh address range each run: sign-in tries are limited per address, and a local test server may be reused.
+let ip = 1 + Math.floor(Math.random() * 200);
+async function person(context: BrowserContext, email: string) {
+  const origin = new URL(test.info().project.use.baseURL ?? 'http://localhost:3100').origin;
+  await context.setExtraHTTPHeaders({ 'x-forwarded-for': `203.0.113.${ip++ % 250}`, origin });
+  const page = await context.newPage();
+  await page.goto('/robots.txt');
+  await page.addScriptTag({ url: '/live/webauthn.js' });
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true },
+  });
+  const signIn = async () => {
+    const sent = await page.request.post('/api/auth/email-otp/send-verification-otp', { data: { email, type: 'sign-in' } });
+    expect(sent.ok(), await sent.text()).toBe(true);
+    const r = await page.request.post('/api/auth/sign-in/email-otp', { data: { email, otp: '123456' } });
+    expect(r.ok(), await r.text()).toBe(true);
+  };
+  const run = (what: 'addDevice' | 'confirmDevice') =>
+    page.evaluate(async (w) => {
+      try {
+        await window.farvayDevice[w]();
+        return 'ok';
+      } catch (e) {
+        return String((e as { code?: string }).code || (e as Error).message);
+      }
+    }, what);
+  const newDevice = async () => {
+    await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
+    await cdp.send('WebAuthn.addVirtualAuthenticator', {
+      options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true },
+    });
+  };
+  const api = (p: Page = page) => ({
+    get: (u: string) => p.request.get(u),
+    post: (u: string, data: unknown = {}) => p.request.post(u, { data }),
+    patch: (u: string, data: unknown) => p.request.patch(u, { data }),
+  });
+  return { page, signIn, run, newDevice, api: api(), signOut: () => page.evaluate(() => fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.status)) };
+}
+const code = async (r: { json: () => Promise<{ error?: { code: string } }> }) => (await r.json()).error?.code;
+
+test.beforeEach(({}, info) => test.skip(info.project.name === 'phone', 'server rules: one size is enough'));
+
+test('an owner: code, then device; roles; backup codes; the last owner stays', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const owner = await person(ctx, 'laptop@demo-admin.example');
+  await owner.signIn();
+
+  // A code alone does not open the panel.
+  const closed = await owner.api.get('/api/v1/admin/me');
+  expect(closed.status()).toBe(403);
+  expect(await closed.json()).toMatchObject({ error: { code: 'device_check_needed', details: { hasDevice: false, canAddDevice: true } } });
+  expect(await (await owner.api.get('/api/v1/admin/next')).json()).toEqual({ step: 'add-device' });
+
+  expect(await owner.run('addDevice')).toBe('ok');
+  const me = await (await owner.api.get('/api/v1/admin/me')).json();
+  expect(me.me).toMatchObject({ email: 'laptop@demo-admin.example', role: 'owner', devices: 1, codesLeft: 0 });
+  expect(typeof me.me.rules).toBe('object');
+
+  const codes = await (await owner.api.post('/api/v1/admin/backup-codes')).json();
+  expect(codes.codes).toHaveLength(10);
+  expect(new Set(codes.codes).size).toBe(10);
+
+  const invited = await owner.api.post('/api/v1/admin/staff', { email: 'helper@demo-admin.example', role: 'support' });
+  expect(invited.status()).toBe(201);
+  const staff = (await (await owner.api.get('/api/v1/admin/staff')).json()).staff as { id: string; email: string }[];
+  expect(staff.map((s) => s.email)).toContain('helper@demo-admin.example');
+
+  // Next day, same computer: the code opens nothing until the device confirms; a device alone opens nothing either.
+  await owner.signOut();
+  expect(await owner.run('confirmDevice')).toBe('sign_in_required');
+  await owner.signIn();
+  expect(await code(await owner.api.get('/api/v1/admin/me'))).toBe('device_check_needed');
+  expect(await (await owner.api.get('/api/v1/admin/next')).json()).toEqual({ step: 'confirm-device' });
+  expect(await owner.run('addDevice')).toBe('device_add_not_allowed');
+  expect(await owner.run('confirmDevice')).toBe('ok');
+  expect((await owner.api.get('/api/v1/admin/me')).status()).toBe(200);
+  await ctx.close();
+});
+
+test('a support person cannot manage the team', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const owner = await person(ctx, 'roles@demo-admin.example');
+  await owner.signIn();
+  expect(await owner.run('addDevice')).toBe('ok');
+  expect((await owner.api.post('/api/v1/admin/staff', { email: 'support@demo-admin.example', role: 'support' })).status()).toBe(201);
+
+  const ctx2 = await browser.newContext();
+  const sup = await person(ctx2, 'support@demo-admin.example');
+  await sup.signIn();
+  expect(await sup.run('addDevice')).toBe('ok');
+  expect((await (await sup.api.get('/api/v1/admin/me')).json()).me.role).toBe('support');
+  for (const r of [await sup.api.get('/api/v1/admin/staff'), await sup.api.post('/api/v1/admin/staff', { email: 'x@demo-admin.example', role: 'owner' })]) {
+    expect(r.status()).toBe(403);
+    expect(await code(r)).toBe('not_allowed');
+  }
+  // An owner resets the support person's device: their session ends and the device stops working.
+  const id = ((await (await owner.api.get('/api/v1/admin/staff')).json()).staff as { id: string; email: string }[]).find(
+    (s) => s.email === 'support@demo-admin.example',
+  )!.id;
+  expect((await owner.api.post(`/api/v1/admin/staff/${id}/reset-device`)).status()).toBe(200);
+  expect((await sup.api.get('/api/v1/admin/me')).status()).toBe(401);
+  await ctx.close();
+  await ctx2.close();
+});
+
+test('a lost device: a backup code once, then a new device; old devices stop', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const p = await person(ctx, 'codes@demo-admin.example');
+  await p.signIn();
+  expect(await p.run('addDevice')).toBe('ok');
+  const { codes } = await (await p.api.post('/api/v1/admin/backup-codes')).json();
+  await p.signOut();
+
+  await p.newDevice(); // the old phone is gone
+  await p.signIn();
+  expect(await (await p.api.get('/api/v1/admin/next')).json()).toEqual({ step: 'confirm-device' });
+  const wrong = await p.api.post('/api/v1/admin/recover', { code: 'AAAA-BBBB' });
+  expect(wrong.status()).toBe(403);
+  expect(await code(wrong)).toBe('code_not_right');
+  expect(await (await p.api.post('/api/v1/admin/recover', { code: codes[3].toLowerCase() })).json()).toEqual({ step: 'add-device' });
+  expect(await code(await p.api.get('/api/v1/admin/me'))).toBe('device_check_needed');
+  expect(await p.run('addDevice')).toBe('ok');
+  expect((await (await p.api.get('/api/v1/admin/me')).json()).me).toMatchObject({ devices: 1, codesLeft: 9 });
+
+  // The same code never works twice.
+  await p.signOut();
+  await p.signIn();
+  expect(await code(await p.api.post('/api/v1/admin/recover', { code: codes[3] }))).toBe('code_not_right');
+  await ctx.close();
+});
+
+test('closed doors: a real owner with the sample code, a stranger, a traveller adding a device', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const real = await person(ctx, 'first@real-check.example');
+  await real.signIn();
+  expect(await code(await real.api.get('/api/v1/admin/next'))).toBe('panel_closed_here');
+  expect(await code(await real.api.get('/api/v1/admin/me'))).toBe('panel_closed_here');
+  expect(await real.run('addDevice')).toBe('panel_closed_here');
+
+  const ctx2 = await browser.newContext();
+  const stranger = await person(ctx2, `traveller-${Date.now()}@example.com`);
+  await stranger.signIn();
+  expect(await code(await stranger.api.get('/api/v1/admin/me'))).toBe('not_staff');
+  expect(await stranger.run('addDevice')).toBe('not_staff');
+  expect((await stranger.page.request.get('/api/v1/admin/me', { headers: { cookie: '' } })).status()).toBe(401);
+  await ctx.close();
+  await ctx2.close();
+});
+
+test('the server closes the panel when unused or too long, and asks the device again for sensitive steps', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const p = await person(ctx, 'clock@demo-admin.example');
+  await p.signIn();
+  expect(await p.run('addDevice')).toBe('ok');
+  const set = (values: Record<string, number>) => p.page.request.put('/api/v1/admin/rules', { data: { values } });
+  const wait = (ms: number) => new Promise((d) => setTimeout(d, ms));
+  try {
+    // A device check counts for freshMinutes (here about one second) for sensitive steps.
+    expect((await set({ 'session.freshMinutes': 0.02 })).status()).toBe(200);
+    await wait(1800);
+    const stale = await p.api.post('/api/v1/admin/backup-codes');
+    expect(stale.status()).toBe(403);
+    expect(await code(stale)).toBe('fresh_check_needed');
+    expect((await p.api.get('/api/v1/admin/me')).status()).toBe(200); // reading still works
+    expect(await p.run('confirmDevice')).toBe('ok');
+    expect((await p.api.post('/api/v1/admin/backup-codes')).status()).toBe(201);
+    expect((await set({ 'session.freshMinutes': 5, 'session.idleMinutes': 0.03 })).status()).toBe(200);
+
+    // Away for longer than idleMinutes: the server ends the session itself.
+    await wait(2500);
+    const away = await p.api.get('/api/v1/admin/me');
+    expect(away.status()).toBe(401);
+    expect(await away.json()).toMatchObject({ error: { code: 'session_ended', details: { reason: 'away' } } });
+    expect((await p.api.get('/api/auth/get-session')).status()).toBe(200);
+    expect(await (await p.api.get('/api/auth/get-session')).json()).toBeNull();
+  } finally {
+    // Put the usual values back with a fresh sign-in.
+    await p.signIn();
+    expect(await p.run('confirmDevice')).toBe('ok');
+    expect((await set({ 'session.freshMinutes': 5, 'session.idleMinutes': 30, 'session.maxHours': 12 })).status()).toBe(200);
+  }
+  // Rules are only for the team.
+  expect(await code(await p.page.request.put('/api/v1/admin/rules', { headers: { cookie: '' }, data: { values: { x: 1 } } }))).toBe('sign_in_required');
+  await ctx.close();
+});
+
+// Runs last in this file: it takes the other test owners off the team.
+test('the last owner can never be lowered or removed', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const owner = await person(ctx, 'limits@demo-admin.example');
+  await owner.signIn();
+  expect(await owner.run('addDevice')).toBe('ok');
+  const staff = (await (await owner.api.get('/api/v1/admin/staff')).json()).staff as { id: string; email: string; role: string }[];
+  const self = staff.find((s) => s.email === 'limits@demo-admin.example');
+  for (const s of staff.filter((x) => x.role === 'owner' && x.id !== self!.id && x.email.endsWith('@demo-admin.example')))
+    expect((await owner.page.request.delete(`/api/v1/admin/staff/${s.id}`)).status()).toBe(200);
+  const lower = await owner.api.patch(`/api/v1/admin/staff/${self!.id}`, { role: 'support' });
+  expect(lower.status()).toBe(409);
+  expect(await code(lower)).toBe('last_owner');
+  expect(await code(await owner.page.request.delete(`/api/v1/admin/staff/${self!.id}`))).toBe('last_owner');
+  await ctx.close();
+});

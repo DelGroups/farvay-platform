@@ -41,10 +41,10 @@ async function build() {
       session: { create: { before: async (s) => ((await restoreOnSignIn(db, s.userId)) ? { data: s } : false) } },
     },
     // The admin panel's device check (ADR 0010): who may add a device, and what a check changes.
-    hooks: { before: deviceGate(db, sessionFor), after: afterDeviceCheck(db, sessionFor) },
+    hooks: { before: deviceGate(db), after: afterDeviceCheck(db) },
     plugins: [
       bearer(),
-      devicePlugin(db, sessionFor),
+      devicePlugin(db),
       // Guest path to payment (agent-friendly SOP): book without an email code; sign in later and it all joins the account.
       anonymous({
         emailDomainName: 'guest.farvay.invalid',
@@ -67,13 +67,6 @@ export const SANDBOX_CODE = '123456';
 /** Test deployments without an email service accept the sample code 123456 (as the design shows). Never in a real launch. */
 export function sandboxCodes(): boolean {
   return process.env.SANDBOX_CODES === '1' || (process.env.NODE_ENV !== 'production' && !process.env.EMAIL_API_KEY);
-}
-
-/** The session a request carries (cookie or bearer), read without side effects on the request itself. */
-async function sessionFor(headers: Headers): Promise<{ session: { id: string; createdAt: Date; userId: string }; user: { id: string } } | null> {
-  const auth = (await g.__farvayAuth) as { api: { getSession: (a: unknown) => Promise<unknown> } } | undefined;
-  if (!auth) return null;
-  return (await auth.api.getSession({ headers, query: { disableCookieCache: true, disableRefresh: true } })) as Awaited<ReturnType<typeof sessionFor>>;
 }
 
 type Auth = Awaited<ReturnType<typeof build>>;

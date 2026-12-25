@@ -91,11 +91,12 @@ export async function invite(db: Db, st: Staff, input: z.infer<typeof InviteInpu
   return { id, email: input.email, role: input.role };
 }
 
-async function activeOwners(db: Db) {
+/** Owners of the same kind (test owners count only among test owners). */
+async function activeOwners(db: Db, sample: boolean) {
   const [r] = await db
     .select({ n: count() })
     .from(staffMember)
-    .where(and(eq(staffMember.role, 'owner'), isNull(staffMember.removedAt)));
+    .where(and(eq(staffMember.role, 'owner'), isNull(staffMember.removedAt), eq(staffMember.sample, sample)));
   return r?.n ?? 0;
 }
 
@@ -115,7 +116,7 @@ export async function changeRole(db: Db, st: Staff, id: string, role: Role) {
     const t = tx as unknown as Db;
     const m = await memberById(t, id);
     if (m.role === role) return { id, role };
-    if (m.role === 'owner' && (await activeOwners(t)) <= 1) throw lastOwner();
+    if (m.role === 'owner' && (await activeOwners(t, m.sample)) <= 1) throw lastOwner();
     await tx.update(staffMember).set({ role }).where(eq(staffMember.id, id));
     await record(tx, 'staff_member', id, 'role.changed', st.userId, { from: m.role, to: role });
     return { id, role };
@@ -133,7 +134,7 @@ export async function removeMember(db: Db, st: Staff, id: string) {
   return db.transaction(async (tx) => {
     const t = tx as unknown as Db;
     const m = await memberById(t, id);
-    if (m.role === 'owner' && (await activeOwners(t)) <= 1) throw lastOwner();
+    if (m.role === 'owner' && (await activeOwners(t, m.sample)) <= 1) throw lastOwner();
     await tx.update(staffMember).set({ removedAt: new Date() }).where(eq(staffMember.id, id));
     if (m.userId) await lockOut(t, m.userId);
     await record(tx, 'staff_member', id, 'removed', st.userId);

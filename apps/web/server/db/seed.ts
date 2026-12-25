@@ -1,6 +1,7 @@
 import { CAPACITY_SAMPLE } from '@/lib/transfers';
+import { and, eq } from 'drizzle-orm';
 import type { Db } from './index';
-import { partnerMember, provider, setting } from './schema';
+import { partnerMember, provider, setting, staffMember } from './schema';
 
 /** Sample transfer companies, the same ones the approved transfer design shows. Marked sample everywhere. */
 export const SAMPLE_TRANSFER_COMPANIES = [
@@ -79,8 +80,29 @@ async function seedPanelTesters(db: Db) {
     for (const [i, email] of demos.entries())
       await db.insert(partnerMember).values({ id: `demo-partner-${i}`, providerId: 'demo-partner', email, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
   }
+  await seedTeam(db);
   if (real) {
     await db.insert(provider).values({ id: 'real-check', name: 'Real Check Transfers', service: 'transfer', sample: false }).onConflictDoNothing();
     await db.insert(partnerMember).values({ id: 'real-check-owner', providerId: 'real-check', email: real, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
   }
+}
+
+/**
+ * The admin team's first owner (ADR 0010): set FIRST_OWNER_EMAIL in the server settings once. It is used only while the
+ * team has no owner at all, so it can never add a second owner or bring a removed one back.
+ * ADMIN_DEMO_EMAIL (tests only): sample owners that open only on a test site with sample codes, never on a real one.
+ */
+async function seedTeam(db: Db) {
+  const first = process.env.FIRST_OWNER_EMAIL?.trim().toLowerCase();
+  if (first) {
+    const owners = await db.select({ id: staffMember.id }).from(staffMember).where(and(eq(staffMember.role, 'owner'), eq(staffMember.sample, false)));
+    if (!owners.length)
+      await db.insert(staffMember).values({ id: 'first-owner', email: first, role: 'owner', addedBy: 'FIRST_OWNER_EMAIL' }).onConflictDoNothing();
+  }
+  const demos = (process.env.ADMIN_DEMO_EMAIL ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  for (const [i, email] of demos.entries())
+    await db.insert(staffMember).values({ id: `demo-owner-${i}`, email, role: 'owner', sample: true, addedBy: 'system' }).onConflictDoNothing();
 }

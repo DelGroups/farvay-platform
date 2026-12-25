@@ -9,7 +9,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: process.env.BASE_URL ?? `http://127.0.0.1:${PORT}`,
+    // localhost, not 127.0.0.1: device checks (passkeys) work only on a named host.
+    baseURL: process.env.BASE_URL ?? `http://localhost:${PORT}`,
     reducedMotion: 'reduce',
     trace: 'off',
   },
@@ -29,11 +30,14 @@ export default defineConfig({
         env: {
           FARVAY_MEMORY_DB: '1',
           SANDBOX_CODES: '1',
-          BETTER_AUTH_URL: `http://127.0.0.1:${PORT}`,
+          BETTER_AUTH_URL: `http://localhost:${PORT}`,
           BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
           // Made-up Google and Apple keys, only to test that both sign-in buttons send the traveller to the right place.
           PARTNER_DEMO_EMAIL: 'owner@demo-partner.example,laptop@demo-partner.example,phone@demo-partner.example',
           PANEL_REAL_CHECK_EMAIL: 'owner@real-check.example',
+          // Admin panel: test owners (open only with sample codes) and a real first owner that must stay closed here.
+          ADMIN_DEMO_EMAIL: ['laptop', 'phone', 'roles', 'codes', 'clock', 'limits'].map((n) => `${n}@demo-admin.example`).join(','),
+          FIRST_OWNER_EMAIL: 'first@real-check.example',
           GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com',
           GOOGLE_CLIENT_SECRET: 'test-secret',
           APPLE_CLIENT_ID: 'com.farvay.test',
