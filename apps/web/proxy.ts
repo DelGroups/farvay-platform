@@ -12,4 +12,4 @@ export function proxy(request: NextRequest) {
   return NextResponse.rewrite(url);
 }
 
-export const config = { matcher: ['/', '/baku', '/baku/:path*'] };
+export const config = { matcher: ['/', '/baku', '/baku/:path*', '/account'] };

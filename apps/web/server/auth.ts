@@ -4,6 +4,7 @@ import { anonymous, bearer, emailOTP } from 'better-auth/plugins';
 import { getDb, schema } from './db';
 import { sendSignInCode } from './email';
 import { moveGuestData } from './guests';
+import { restoreOnSignIn } from './me';
 import { appleOn, socialProviders } from './social';
 
 /**
@@ -32,6 +33,10 @@ async function build() {
     account: { accountLinking: { enabled: true, trustedProviders: ['google', 'apple'] } },
     rateLimit: { enabled: true, window: 60, max: 30 },
     session: { expiresIn: 60 * 60 * 24 * 30 },
+    // A deleted account comes back when its owner signs in within 30 days; after that, sign-in makes no session for it.
+    databaseHooks: {
+      session: { create: { before: async (s) => ((await restoreOnSignIn(db, s.userId)) ? { data: s } : false) } },
+    },
     plugins: [
       bearer(),
       // Guest path to payment (agent-friendly SOP): book without an email code; sign in later and it all joins the account.

@@ -6,7 +6,7 @@ import path from 'node:path';
  * They are served as finished HTML so the approved look, speed and behaviour stay exactly the same.
  * They become React components screen by screen when the backend connects to them.
  */
-export type DesignName = 'home' | 'baku' | 'transfers' | 'hotels' | 'tickets';
+export type DesignName = 'home' | 'baku' | 'transfers' | 'hotels' | 'tickets' | 'account';
 
 const dir = path.join(process.cwd(), 'designs');
 

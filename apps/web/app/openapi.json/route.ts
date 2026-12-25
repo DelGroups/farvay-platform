@@ -18,7 +18,7 @@ const spec = {
   openapi: '3.1.0',
   info: {
     title: 'Farvay public API',
-    version: '0.3.0',
+    version: '0.4.0',
     description:
       'The same API the Farvay site and apps use. Prices and companies are samples until launch. Sign in with an email code (POST /api/auth/email-otp/send-verification-otp, then /api/auth/sign-in/email-otp); the answer carries a session cookie and a `set-auth-token` header to send as `Authorization: Bearer <token>`. Every write needs an `Idempotency-Key` header. Errors are `{ error: { code, message, details? } }` with stable codes.',
   },
@@ -164,6 +164,31 @@ const spec = {
         parameters: [pid],
         responses: { '200': ok, '404': err },
       },
+    },
+    '/api/v1/sign-in-ways': {
+      get: { operationId: 'getSignInWays', summary: 'Ways to sign in on this server now: email code, Google, Apple (no sign-in)', responses: { '200': ok } },
+    },
+    '/api/v1/me': {
+      get: { operationId: 'getMe', summary: 'Your account: name, email, country, sign-in ways', security: [{ session: [] }], responses: { '200': ok, '401': err } },
+      patch: {
+        operationId: 'updateMe',
+        summary: 'Change your name or country',
+        security: [{ session: [] }],
+        requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { name: { type: 'string' }, country: { type: 'string' } } } } } },
+        responses: { '200': ok, '401': err, '422': err },
+      },
+      delete: {
+        operationId: 'deleteMe',
+        summary: 'Delete your account: signed out everywhere; signing in within 30 days brings it back, after that your details are wiped',
+        security: [{ session: [] }],
+        responses: { '200': ok, '401': err },
+      },
+    },
+    '/api/v1/me/trips': {
+      get: { operationId: 'getMyTrips', summary: 'Your trips: open requests, upcoming, past and cancelled transfers and hotel stays', security: [{ session: [] }], responses: { '200': ok, '401': err } },
+    },
+    '/api/v1/me/export': {
+      get: { operationId: 'exportMyData', summary: 'A copy of everything Farvay keeps about you, as a JSON file', security: [{ session: [] }], responses: { '200': ok, '401': err } },
     },
     '/api/v1/transfers/prices': {
       get: {
