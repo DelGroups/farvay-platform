@@ -16,6 +16,27 @@ export const DEFAULT_SETTINGS: Record<string, unknown> = {
   'transfer.free_wait_minutes.airport': 60,
   'transfer.free_wait_minutes.elsewhere': 15,
   'transfer.sample_bidders': true,
+  'hotel.pay_minutes': 15,
+  'hotel.answer_minutes': 30,
+  'hotel.better_price_hold_hours': 24,
+  'hotel.sample_answers': true,
+};
+
+/** How each sample hotel answers "ask for a better price", as in the approved design: price factor (0 = no lower price) and seconds to answer. */
+export const SAMPLE_PRICE_ANSWERS: Record<string, [number, number]> = {
+  fountain: [0.9, 2],
+  'fig-tree': [0, 5],
+  harbour: [0.86, 3],
+  lantern: [0.93, 4.5],
+  acacia: [0, 7],
+  boulevard: [0.88, 6],
+  'white-quay': [0.84, 2.6],
+  'stone-gate': [0.9, 8],
+  gallery: [0.87, 5.4],
+  'north-wind': [0.95, 3.6],
+  pier: [0, 6.6],
+  caravan: [0.94, 7.4],
+  'new-harbour': [0.82, 4],
 };
 
 export async function seedSamples(db: Db, opts: { companies?: boolean } = {}): Promise<void> {

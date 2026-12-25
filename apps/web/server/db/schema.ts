@@ -163,6 +163,93 @@ export const payment = pgTable('payment', {
   createdAt: created(),
 });
 
+/* ---------- Hotels (catalogue: lib/hotels.ts, sample until hotels join) ---------- */
+
+export const hotelBooking = pgTable(
+  'hotel_booking',
+  {
+    id: id(),
+    ref: text('ref').notNull().unique(),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => user.id),
+    hotelId: text('hotel_id').notNull(),
+    roomId: text('room_id').notNull(),
+    rate: text('rate').notNull(), // low | flex | offer
+    priceOfferId: text('price_offer_id'),
+    checkIn: text('check_in').notNull(), // YYYY-MM-DD, Baku
+    checkOut: text('check_out').notNull(),
+    adults: integer('adults').notNull(),
+    childAges: jsonb('child_ages').$type<number[]>().notNull(),
+    rooms: integer('rooms').notNull(),
+    breakfast: boolean('breakfast').notNull(),
+    totalMinor: integer('total_minor').notNull(),
+    firstNightMinor: integer('first_night_minor').notNull(),
+    currency: text('currency').notNull(),
+    payAtHotel: boolean('pay_at_hotel').notNull(),
+    /** Last day to cancel for free (YYYY-MM-DD), or null: no refund. */
+    freeCancelUntil: text('free_cancel_until'),
+    guestName: text('guest_name').notNull(),
+    guestPhone: text('guest_phone'),
+    /** awaiting_payment | waiting_hotel | confirmed | declined | cancelled | expired */
+    status: text('status').notNull(),
+    /** While waiting_hotel: the hotel must answer by this time. While awaiting_payment: pay by this time. */
+    dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
+    createdAt: created(),
+  },
+  (t) => [index('hotel_booking_customer').on(t.customerId)],
+);
+
+export const hotelPayment = pgTable('hotel_payment', {
+  id: id(),
+  bookingId: text('booking_id')
+    .notNull()
+    .references(() => hotelBooking.id),
+  /** charge: taken now. hold: held on the card, taken when the hotel says yes. card_check: pay at the hotel, the card is only checked. */
+  kind: text('kind').notNull(),
+  gateway: text('gateway').notNull(),
+  amountMinor: integer('amount_minor').notNull(),
+  currency: text('currency').notNull(),
+  idempotencyKey: text('idempotency_key').notNull().unique(),
+  /** pending | captured | authorized | verified | voided | failed | refunded | partly_refunded */
+  status: text('status').notNull(),
+  refundedMinor: integer('refunded_minor').notNull().default(0),
+  createdAt: created(),
+});
+
+/** "Ask for a better price": one search sent to some hotels. */
+export const priceRequest = pgTable('price_request', {
+  id: id(),
+  customerId: text('customer_id')
+    .notNull()
+    .references(() => user.id),
+  checkIn: text('check_in').notNull(),
+  checkOut: text('check_out').notNull(),
+  adults: integer('adults').notNull(),
+  childAges: jsonb('child_ages').$type<number[]>().notNull(),
+  rooms: integer('rooms').notNull(),
+  createdAt: created(),
+});
+
+export const priceOffer = pgTable(
+  'price_offer',
+  {
+    id: id(),
+    requestId: text('request_id')
+      .notNull()
+      .references(() => priceRequest.id),
+    hotelId: text('hotel_id').notNull(),
+    roomId: text('room_id').notNull(),
+    rate: text('rate').notNull(), // the rate the shown price was for
+    wasMinor: integer('was_minor').notNull(), // the shown total
+    totalMinor: integer('total_minor'), // the lower total, or null: no lower price
+    answerAt: timestamp('answer_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    status: text('status').notNull(), // open | taken
+  },
+  (t) => [index('price_offer_request').on(t.requestId)],
+);
+
 /** Append-only history: every price, offer, booking and payment change. Never updated or deleted. */
 export const event = pgTable(
   'event',

@@ -8,6 +8,13 @@
       "when": 1798197499637,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798200370406,
+      "tag": "0001_hotels",
+      "breakpoints": true
     }
   ]
 }
