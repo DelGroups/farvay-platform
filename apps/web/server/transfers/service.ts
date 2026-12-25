@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
 import { z } from 'zod';
-import { CARS, CLASSES, ROADS, price as fixedPrice, type CarType, type Level } from '@/lib/transfers';
+import { CARS, CLASSES, findRoad, price as fixedPrice, type CarType, type Level } from '@/lib/transfers';
 import type { Db } from '../db';
 import { booking, offer, payment, provider, transferRequest } from '../db/schema';
 import { SAMPLE_TRANSFER_COMPANIES } from '../db/seed';
@@ -61,10 +61,7 @@ const actor = (userId: string) => `user:${userId}`;
 const AIRPORT = /airport|gyd/i;
 
 function knownRoad(from: string, to: string) {
-  const id = (s: string) => (AIRPORT.test(s) ? 'gyd' : /cent(re|er)|fountain|nizami/i.test(s) ? 'city-centre' : s.toLowerCase());
-  const a = id(from),
-    b = id(to);
-  return ROADS.find((r) => (r.from.id === a && r.to.id === b) || (r.from.id === b && r.to.id === a));
+  return findRoad(from, to) ?? undefined;
 }
 
 /** How long drivers may send offers, as in the approved design: shorter when the ride is soon. */
@@ -175,7 +172,9 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
 
     const base = baseMinor(road, input.car, input.level);
     const cancelUntil = new Date(pickupAt.getTime() - freeCancelHours * 3600_000);
-    const companies = input.mode === 'fixed' ? SAMPLE_TRANSFER_COMPANIES.slice(0, 1) : sampleBidders ? SAMPLE_TRANSFER_COMPANIES : [];
+    // Only companies that can meet every need (an English-speaking driver, a pet ...) answer.
+    const able = SAMPLE_TRANSFER_COMPANIES.filter((c) => !input.needs.some((n) => (c.cannot as readonly string[]).includes(n)));
+    const companies = input.mode === 'fixed' ? able.slice(0, 1) : sampleBidders ? able : [];
     for (const c of companies) {
       const total = input.mode === 'fixed' ? base : Math.round((base * c.k[input.car]) / 100) * 100;
       const oid = newId();

@@ -35,16 +35,44 @@ export type Road = {
   base: { sedan: number; van: number };
 };
 
+const GYD = { id: 'gyd', name: 'Heydar Aliyev International Airport (GYD)' };
+const CENTRE = { id: 'city-centre', name: 'Baku city centre' };
+const road = (id: string, from: Road['from'], to: Road['to'], km: number, minutes: number, sedan: number, van: number): Road => ({
+  id,
+  from,
+  to,
+  km,
+  minutes,
+  base: { sedan, van },
+});
+
+/** The fixed-price roads, as on the approved transfer and Baku pages (design ROAD table). */
 export const ROADS: Road[] = [
-  {
-    id: 'gyd-city-centre',
-    from: { id: 'gyd', name: 'Heydar Aliyev International Airport (GYD)' },
-    to: { id: 'city-centre', name: 'Baku city centre' },
-    km: 23,
-    minutes: 30,
-    base: { sedan: 28, van: 45 },
-  },
+  road('gyd-city-centre', GYD, CENTRE, 23, 30, 28, 45),
+  road('gyd-sea-breeze', GYD, { id: 'sea-breeze', name: 'Sea Breeze Resort' }, 34, 40, 38, 58),
+  road('city-centre-gobustan', CENTRE, { id: 'gobustan', name: 'Gobustan' }, 62, 70, 62, 95),
+  road('city-centre-gabala', CENTRE, { id: 'gabala', name: 'Gabala' }, 210, 195, 190, 270),
+  road('city-centre-shahdag', CENTRE, { id: 'shahdag', name: 'Shahdag ski resort' }, 212, 225, 200, 285),
 ];
+
+/** Place names people type, as the approved pages read them (airport, hotels in the centre, resorts). */
+const PLACES: [RegExp, string][] = [
+  [/airport|\bgyd\b/i, 'gyd'],
+  [/sea ?breeze/i, 'sea-breeze'],
+  [/gobustan/i, 'gobustan'],
+  [/gabala|qabala/i, 'gabala'],
+  [/shahdag/i, 'shahdag'],
+  [/cent(re|er)|old city|fairmont|fountain|nizami|^baku$/i, 'city-centre'],
+];
+export const placeId = (name: string) => PLACES.find(([re]) => re.test(name.trim()))?.[1] ?? null;
+
+/** The fixed-price road between two places, either way round, or null. */
+export function findRoad(from: string, to: string) {
+  const a = placeId(from),
+    b = placeId(to);
+  if (!a || !b) return null;
+  return ROADS.find((r) => (r.from.id === a && r.to.id === b) || (r.from.id === b && r.to.id === a)) ?? null;
+}
 
 export const TERMS = {
   currency: 'AZN',

@@ -3,10 +3,10 @@ import { provider, setting } from './schema';
 
 /** Sample transfer companies, the same ones the approved transfer design shows. Marked sample everywhere. */
 export const SAMPLE_TRANSFER_COMPANIES = [
-  { id: 'caspian', name: 'Caspian Line', rating: 49, reviews: 212, k: { sedan: 0.93, suv: 1.04, van: 0.93 }, afterMs: 1500, car: { sedan: 'Toyota Corolla', suv: 'Kia Sorento', van: 'Mercedes-Benz Vito' }, payOnSite: true },
-  { id: 'comfort', name: 'Baku Comfort', rating: 47, reviews: 86, k: { sedan: 0.86, suv: 0.97, van: 0.88 }, afterMs: 3600, car: { sedan: 'Honda Civic', suv: 'Hyundai Santa Fe', van: 'Hyundai Staria' }, payOnSite: false },
-  { id: 'abseron', name: 'Abşeron Transfer', rating: 48, reviews: 134, k: { sedan: 1.25, suv: 1.1, van: 1.07 }, afterMs: 6500, car: { sedan: 'Toyota Camry', suv: 'Toyota RAV4', van: 'Mercedes-Benz V-Class' }, payOnSite: true },
-  { id: 'nizami', name: 'Nizami Cars', rating: 46, reviews: 59, k: { sedan: 1.5, suv: 1.38, van: 0.98 }, afterMs: 10500, car: { sedan: 'Mercedes-Benz E-Class', suv: 'BMW X5', van: 'Mercedes-Benz Vito' }, payOnSite: true },
+  { id: 'caspian', name: 'Caspian Line', rating: 49, reviews: 212, k: { sedan: 0.93, suv: 1.04, van: 0.93 }, afterMs: 1500, car: { sedan: 'Toyota Corolla', suv: 'Kia Sorento', van: 'Mercedes-Benz Vito' }, payOnSite: true, cannot: [] },
+  { id: 'comfort', name: 'Baku Comfort', rating: 47, reviews: 86, k: { sedan: 0.86, suv: 0.97, van: 0.88 }, afterMs: 3600, car: { sedan: 'Honda Civic', suv: 'Hyundai Santa Fe', van: 'Hyundai Staria' }, payOnSite: false, cannot: ['english'] },
+  { id: 'abseron', name: 'Abşeron Transfer', rating: 48, reviews: 134, k: { sedan: 1.25, suv: 1.1, van: 1.07 }, afterMs: 6500, car: { sedan: 'Toyota Camry', suv: 'Toyota RAV4', van: 'Mercedes-Benz V-Class' }, payOnSite: true, cannot: ['pet'] },
+  { id: 'nizami', name: 'Nizami Cars', rating: 46, reviews: 59, k: { sedan: 1.5, suv: 1.38, van: 0.98 }, afterMs: 10500, car: { sedan: 'Mercedes-Benz E-Class', suv: 'BMW X5', van: 'Mercedes-Benz Vito' }, payOnSite: true, cannot: [] },
 ] as const;
 
 /** Product settings that are not business secrets. Commission and penalties are added in the database by Del, not here. */
@@ -18,8 +18,9 @@ export const DEFAULT_SETTINGS: Record<string, unknown> = {
   'transfer.sample_bidders': true,
 };
 
-export async function seedSamples(db: Db): Promise<void> {
-  await db
+export async function seedSamples(db: Db, opts: { companies?: boolean } = {}): Promise<void> {
+  if (opts.companies !== false)
+    await db
     .insert(provider)
     .values(
       SAMPLE_TRANSFER_COMPANIES.map((c) => ({
