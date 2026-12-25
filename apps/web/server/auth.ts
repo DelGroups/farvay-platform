@@ -13,7 +13,11 @@ async function build() {
   const db = await getDb();
   return betterAuth({
     appName: 'Farvay',
-    baseURL: process.env.BETTER_AUTH_URL ?? process.env.SITE_URL,
+    baseURL: process.env.BETTER_AUTH_URL ?? process.env.SITE_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined),
+    // Vercel names its own addresses (production, branch, this deployment) in standard variables; elsewhere these are empty.
+    trustedOrigins: [process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL]
+      .filter((h): h is string => Boolean(h))
+      .map((h) => `https://${h}`),
     secret: process.env.BETTER_AUTH_SECRET ?? (process.env.NODE_ENV === 'production' ? undefined : 'local-development-only-secret-0123456789'),
     database: drizzleAdapter(db, {
       provider: 'pg',
