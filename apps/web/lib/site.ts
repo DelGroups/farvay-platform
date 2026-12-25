@@ -10,6 +10,12 @@ export const PAGES = [
     summary: 'Start here: say what you need or pick a service in Baku.',
   },
   {
+    path: '/baku',
+    markdown: '/baku.md',
+    title: 'Baku: transfers, hotels and tickets',
+    summary: 'Fixed prices for transfers, tickets and hotels in Baku, the weather by month, and questions answered.',
+  },
+  {
     path: '/baku/transfers',
     markdown: '/baku/transfers.md',
     title: 'Private transfers in Baku',

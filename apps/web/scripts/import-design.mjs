@@ -8,7 +8,7 @@
 //   - relative picture and font paths become absolute paths under /assets
 //   - preview-only tags are removed
 //
-// Usage: node scripts/import-design.mjs <home|transfers|hotels> <path to the design's dist folder>
+// Usage: node scripts/import-design.mjs <home|baku|transfers|hotels> <path to the design's dist folder>
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,7 @@ const PREVIEW_TO_ROUTE = {
   SUn5rozSCPsdef2phYy4nv: '/', // Home (W02), approved
   '4xtjKw8BQvq6Y164wZxcAw': '/baku/transfers', // Transfer path (W09-W26), approved
   AR4NuBbFrdcqNQUPHxzHKW: '/baku/hotels', // Hotels, approved
-  TsibGRQDseS1ASiRvsVsh1: '/#baku', // Baku city page: not approved yet; Home opens its approved Baku scene at #baku
+  TsibGRQDseS1ASiRvsVsh1: '/baku', // Baku city page (W06), approved
 };
 
 const PAGES = {
@@ -29,6 +29,7 @@ const PAGES = {
     markdown: null,
     title: 'Farvay | Transfers, hotels and tickets in Baku',
   },
+  baku: { route: '/baku', markdown: 'baku.md' },
   transfers: { route: '/baku/transfers', markdown: 'transfers.md' },
   hotels: { route: '/baku/hotels', markdown: 'hotels.md' },
 };
@@ -42,7 +43,7 @@ function fail(msg) {
 
 const [name, distArg] = process.argv.slice(2);
 const page = PAGES[name];
-if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|transfers|hotels> <dist folder>');
+if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|baku|transfers|hotels> <dist folder>');
 const dist = path.resolve(distArg);
 if (!fs.existsSync(path.join(dist, 'index.html'))) fail(`No index.html in ${dist}`);
 

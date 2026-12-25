@@ -11,7 +11,7 @@ Rewriting them as React components now would risk changing the approved look and
 ## Decision
 
 - `apps/web/scripts/import-design.mjs` copies an approved design into `apps/web/designs/<name>.html` and its pictures into `apps/web/public/assets/<name>/`. It changes only what a real site needs: preview links become site addresses, relative file paths become absolute, preview-only tags go.
-- Next.js route handlers serve them as static pages at `/`, `/baku/transfers`, `/baku/hotels`, each with its markdown twin (`.md`, or `Accept: text/markdown`), canonical link and structured data.
+- Next.js route handlers serve them as static pages at `/`, `/baku`, `/baku/transfers`, `/baku/hotels`, each with its markdown twin (`.md`, or `Accept: text/markdown`), canonical link and structured data.
 - When the backend connects (sign-in, requests, offers, payment), each screen moves into React components one at a time. The Playwright agent tests in `apps/web/tests` are the safety net: the flow and the names must stay the same.
 - When Del approves a design change, re-run the import script with the new design build; never hand-edit `designs/*.html`.
 

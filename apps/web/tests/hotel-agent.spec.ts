@@ -50,3 +50,22 @@ test('reserve a room at the shown price', async ({ page }) => {
   await page.getByRole('button', { name: /^Reserve Twin room, breakfast included/ }).click();
   await expect.poll(() => page.evaluate(() => document.body.dataset.v)).toBe('details');
 });
+
+test('a hotel that confirms within 30 minutes, paid at the hotel', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/baku/hotels#hotel-lantern--x--2027-03-05--2027-03-07--2');
+  await page.getByRole('button', { name: /^Reserve Double room, breakfast included/ }).click();
+  await page.getByRole('radio', { name: /^Pay at the hotel/ }).check();
+  await page.locator('#d-name').fill('Anna Weber');
+  await page.locator('#d-mail').fill('anna@example.com');
+  await page.locator('#d-phone').fill('+49 151 2345678');
+  await page.getByRole('button', { name: 'Ask for this room' }).click();
+  await page.getByRole('button', { name: 'The card is fine' }).click();
+  await page.getByRole('button', { name: 'The hotel has no room' }).click();
+  await expect(page.locator('#no-room')).toHaveText(/has no room/);
+  await page.goBack();
+  await page.getByRole('button', { name: 'The hotel says yes' }).click();
+  // on a phone the price summary is folded, so read the text, not what is on screen
+  await expect(page.locator('#booked')).toHaveText(/To pay at the hotel\s*330 AZN/);
+  w.check();
+});

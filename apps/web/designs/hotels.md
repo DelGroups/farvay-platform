@@ -1,6 +1,6 @@
 # Hotels in Baku
 
-A hotel in Baku costs from 70 AZN a night for two people. Book the price you see at once, or ask the same hotels for a better one. Farvay sells it; the hotels are checked. Prices are for the whole room, final, with taxes, in Azerbaijani manat (AZN), and visible without an account. All hotels, prices and reviews here are samples.
+A hotel in Baku costs from 70 AZN a night for two people. Book at the price you see, or ask the same hotels for a better one. Farvay sells it; the hotels are checked. Prices are for the whole room, final, with taxes, in Azerbaijani manat (AZN), and visible without an account. All hotels, prices and reviews here are samples.
 
 ## Hotels, lowest price a night for two
 
@@ -23,7 +23,7 @@ A hotel in Baku costs from 70 AZN a night for two people. Book the price you see
 ## How to book
 
 1. Search: `/baku/hotels?area=&checkin=YYYY-MM-DD&checkout=YYYY-MM-DD&adults=&rooms=`, area is one of old-city, seafront, nizami, white-city.
-2. Open a hotel (`#hotel-<id>`), choose a room and press Reserve. Every room has a lower price without refund, and a price with breakfast and free cancellation until 2 days before.
+2. Open a hotel (`#hotel-<id>`), choose a room and press Reserve. Every room has a lower price without refund, and a price with breakfast and free cancellation until 2 days before. The hotel page says if the hotel confirms at once or within 30 minutes (then the price is only held on the card until it says yes), and if you can pay at the hotel (nothing online, the card is only checked, all of it at the reception; only with free cancellation).
 3. Type name, email and phone, pay on the bank's page. The voucher comes by email.
 
 ## Ask for a better price
@@ -34,7 +34,11 @@ A hotel in Baku costs from 70 AZN a night for two people. Book the price you see
 
 ### Can I book straight away?
 
-Yes. Every hotel shows a price you can book now. You choose a room, type your name, pay by card and you have the voucher.
+Yes. Many hotels confirm at once. The others answer within 30 minutes: the price is only held on your card, and it is taken when the hotel says yes. If it says no, the hold ends and you see similar hotels. Every hotel says which one it is before you book.
+
+### Can I pay at the hotel?
+
+With some hotels, for rooms with free cancellation. You pay nothing when you book. Your card is only checked, and you pay at the reception. The page says if the hotel takes cash or card. If you cancel after the free date or don’t come, the first night is taken from the card.
 
 ### What does it mean to ask for a better price?
 
@@ -46,11 +50,11 @@ Yes. The price you see is the whole price for all nights, with taxes and fees.
 
 ### Can I cancel?
 
-Choose a room with free cancellation. The last free day is written beside the price. Until then you get all of your money back.
+Choose a room with free cancellation. The last free day is written beside the price. Until then you get all of your money back. After it, the first night is usually charged.
 
 ### What if the hotel has no room when I arrive?
 
-We check your room with the hotel the day before you arrive, so this should not happen. If it does, you get a room of the same level or better, at the same price. If that is not possible, you get all of your money back, and a voucher of 20% of the price for anything on Farvay, valid for 12 months.
+We check your room with the hotel the day before you arrive, so this should not happen. If it does, the hotel has to find you a room of the same level or better, and pays any extra cost. If it can’t, we find one. If there is none, you get all of your money back, and a voucher of 20% of the price for anything on Farvay, valid for 12 months.
 
 ### What time can I go to my room?
 
