@@ -3,7 +3,8 @@ import { at, watch } from './helpers';
 
 // An AI agent's run through the whole transfer path, using only roles and visible names
 // (no CSS tricks, motion off). Ported from the approved design's own agent test.
-test('an agent books, changes and cancels a transfer', async ({ page }) => {
+test('an agent books, changes and cancels a transfer', async ({ page }, info) => {
+  const mail = `sample-${info.project.name}@example.com`; // one account per test run
   const w = watch(page);
   const bt = (n: string | RegExp, o: { exact?: boolean } = {}) => page.getByRole('button', { name: n, ...o });
   const ln = (n: string | RegExp) => page.getByRole('link', { name: n });
@@ -46,8 +47,11 @@ test('an agent books, changes and cancels a transfer', async ({ page }) => {
 
   await bt('Send to drivers').click();
   await expect(page.locator('#m14')).toHaveText(/email/);
-  await page.getByLabel('Email', { exact: true }).fill('sample@example.com');
+  await page.getByLabel('Email', { exact: true }).fill(mail);
   await bt('Send to drivers').click();
+  await page.getByLabel('6 digit code').fill('654321');
+  await bt('Confirm and send to drivers').click();
+  await expect(page.locator('#m14')).toHaveText(/code is not right/); // a wrong code is refused by the server
   await page.getByLabel('6 digit code').fill('123456');
   await bt('Confirm and send to drivers').click();
   await at(page, '#offers');
@@ -72,7 +76,7 @@ test('an agent books, changes and cancels a transfer', async ({ page }) => {
   await ln('Continue').click();
   await at(page, '#details');
   await expect(page.getByLabel('Flight number, if you have it')).toHaveValue('tk 336');
-  await expect(page.getByLabel('Email for the voucher')).toHaveValue('sample@example.com');
+  await expect(page.getByLabel('Email for the voucher')).toHaveValue(mail);
   await bt('Pay 26 AZN').click();
   await expect(page.locator('#e-name')).toHaveText(/name/);
   await page.getByLabel('Name on the driver’s sign').fill('Alex Morgan');
@@ -93,6 +97,10 @@ test('an agent books, changes and cancels a transfer', async ({ page }) => {
   await bt('The payment goes through').click();
   await at(page, '#booked');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Alex/);
+  // the booking is real: the same account sees it, paid, through the API
+  const api = async () => (await (await page.request.get('/api/v1/bookings')).json()).bookings;
+  const [b] = await api();
+  expect(b).toMatchObject({ status: 'paid', total: 26, currency: 'AZN', passengerName: 'Alex Morgan' });
 
   await ln('See my booking').click();
   await at(page, '#booking');
@@ -111,6 +119,11 @@ test('an agent books, changes and cancels a transfer', async ({ page }) => {
   await bt('Cancel, get 26 AZN back').click();
   await at(page, '#trips-cancelled');
   await expect(page.locator('#tab24')).toHaveText(/Cancelled by you, 26 AZN/);
+  expect((await api())[0]).toMatchObject({ id: b.id, status: 'cancelled' });
+  // the wrong code above was refused with a 400 on purpose
+  const refused = w.problems.filter((p) => /sign-in\/email-otp|status of 400/.test(p));
+  expect(refused.length).toBeLessThanOrEqual(2);
+  w.problems.splice(0, w.problems.length, ...w.problems.filter((p) => !refused.includes(p)));
   w.check();
 });
 

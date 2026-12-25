@@ -1,0 +1,264 @@
+/*
+ * Connects the approved transfer page to Farvay's booking API (ADR 0006).
+ *
+ * The approved design keeps its look and its own screens. This script only adds the real steps
+ * at the moments the design already has them:
+ *   - the email code (#f14)          -> sign in, then send the request to drivers
+ *   - opening the payment step (#pay) -> hold the chosen offer for 15 minutes, start the payment
+ *   - "The payment goes through/fails" -> the test payment gateway settles it
+ *   - "Cancel" in the booking          -> the booking is cancelled, money back if free
+ * Parts the API does not have yet (ride now, by the hour, a return trip, stops, codes, pay on site)
+ * keep the design's sample behaviour, and the page says so.
+ *
+ * It runs after the design's own script and uses its globals: S, ACT, go, toast, bad, cur, eff, CO, stage14.
+ */
+(() => {
+  'use strict';
+  if (typeof S === 'undefined' || typeof ACT === 'undefined') return;
+
+  const KEY = 'farvay-live';
+  let L = {};
+  try {
+    L = JSON.parse(sessionStorage.getItem(KEY) || '{}');
+  } catch {
+    L = {};
+  }
+  const keep = () => {
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify(L));
+    } catch {
+      /* private mode: the booking still works for this page view */
+    }
+  };
+  const key = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const $ = (s) => document.querySelector(s);
+  document.documentElement.dataset.live = 'on';
+
+  async function call(method, path, body, idem) {
+    const headers = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (idem) headers['Idempotency-Key'] = idem;
+    const r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
+    let j = null;
+    try {
+      j = await r.json();
+    } catch {
+      j = null;
+    }
+    if (!r.ok) {
+      const e = new Error((j && (j.error?.message || j.message)) || 'Something went wrong. Try again in a minute.');
+      e.code = (j && (j.error?.code || j.code)) || String(r.status);
+      e.status = r.status;
+      throw e;
+    }
+    return j;
+  }
+
+  /* ---------- what the API can book today ---------- */
+  const COMPANIES = new Set(CO.map((c) => c.id));
+  const NEEDS = { eng: 'english', big: 'big_item', pet: 'pet', chair: 'wheelchair' };
+  const tripIsLive = () => S.mode === 'later' && !S.both && !(S.stops && S.stops.length);
+  const payIsLive = () => tripIsLive() && COMPANIES.has(S.offer) && !S.code && S.how !== 'site';
+
+  function requestInput() {
+    const c = eff();
+    return {
+      from: S.from.trim(),
+      to: S.to.trim(),
+      pickupAt: `${S.when}:00+04:00`, // the page shows Baku time
+      car: c.car,
+      level: c.lvl,
+      people: +S.people,
+      bags: +S.bags,
+      childSeats: { baby: +S.seat0 || 0, toddler: +S.seat1 || 0, booster: +S.seat2 || 0 },
+      needs: (S.wish || []).map((w) => NEEDS[w]).filter(Boolean),
+      ...(S.flight && S.flight.trim() ? { flight: S.flight.trim().slice(0, 12) } : {}),
+      ...(S.note && S.note.trim() ? { note: S.note.trim().slice(0, 500) } : {}),
+      mode: 'offers',
+    };
+  }
+
+  /* ---------- 1. email code: sign in, then send the request ---------- */
+  let pass = false;
+  addEventListener(
+    'submit',
+    async (e) => {
+      if (e.target.id !== 'f14') return;
+      if (pass) {
+        pass = false;
+        return; // the design's own handler goes on to the offers
+      }
+      if (stage14 === 'ask') {
+        const mail = $('#r-mail').value.trim();
+        if (/^\S+@\S+\.\S+$/.test(mail))
+          call('POST', '/api/auth/email-otp/send-verification-otp', { email: mail, type: 'sign-in' }).catch((err) => toast(err.message));
+        return; // the design shows the code field
+      }
+      const code = $('#r-code');
+      if (!/^\d{6}$/.test(code.value)) return; // the design says the code has 6 digits
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const b = $('#b14');
+      b.disabled = true;
+      b.setAttribute('aria-busy', 'true');
+      try {
+        try {
+          await call('POST', '/api/auth/sign-in/email-otp', { email: S.email, otp: code.value });
+        } catch (err) {
+          bad(
+            code,
+            $('#m14'),
+            err.status === 429
+              ? 'Too many tries. Wait a minute, then try the code again.'
+              : 'That code is not right, or it is older than 10 minutes. Check the email, or press Change to get a new one.',
+          );
+          return;
+        }
+        L = { live: tripIsLive() };
+        if (L.live) {
+          const r = await call('POST', '/api/v1/transfers/requests', requestInput(), key());
+          L.request = r.request ? r.request.id : r.id;
+        }
+        keep();
+        pass = true;
+        $('#f14').requestSubmit();
+      } catch (err) {
+        toast(err.message);
+      } finally {
+        b.disabled = false;
+        b.removeAttribute('aria-busy');
+      }
+    },
+    true,
+  );
+
+  /* ---------- 2. payment step: hold the offer, start the payment ---------- */
+  const payBtn = () => $('#pay [data-act=paid]');
+  let preparing = null;
+
+  async function offerFor(company) {
+    for (let i = 0; i < 30; i++) {
+      const r = await call('GET', `/api/v1/transfers/requests/${L.request}/offers`);
+      const o = r.offers.find((x) => x.company.id === company);
+      if (o) return o;
+      await wait(500);
+    }
+    throw new Error('This offer is not there any more. Choose another one.');
+  }
+
+  async function preparePayment() {
+    const o = await offerFor(S.offer);
+    if (o.total !== cur().price) {
+      const e = new Error(`The price of this offer is now ${o.total} AZN. Look at it again before you pay.`);
+      e.code = 'price_changed';
+      throw e;
+    }
+    const phone = (S.phone || '').replace(/[()-]/g, ' ').replace(/\s+/g, ' ').trim();
+    const hold = await call(
+      'POST',
+      `/api/v1/transfers/offers/${o.id}/hold`,
+      {
+        ...(S.name && S.name.trim().length >= 2 ? { passengerName: S.name.trim().slice(0, 80) } : {}),
+        ...(/^\+[0-9 ]{7,18}$/.test(phone) ? { passengerPhone: phone } : {}),
+      },
+      `hold-${L.request}-${o.id}`,
+    );
+    const b = hold.booking || hold;
+    L.booking = b.id;
+    const p = await call('POST', `/api/v1/bookings/${b.id}/payment`, {}, key());
+    L.payment = p.payment.id;
+    keep();
+  }
+
+  function onPay() {
+    if (!L.request || !payIsLive()) {
+      if (L.request === undefined && !L.notice) return;
+      if (!L.notice) {
+        L.notice = true;
+        keep();
+        toast('This kind of trip is still a sample on this site, so this booking is not real yet');
+      }
+      return;
+    }
+    const b = payBtn();
+    if (b) {
+      b.disabled = true;
+      b.setAttribute('aria-busy', 'true');
+    }
+    preparing = preparePayment()
+      .catch((err) => {
+        L.payment = null;
+        keep();
+        toast(err.message);
+        if (['offer_taken', 'offer_expired', 'request_not_open', 'price_changed'].includes(err.code)) go('offers');
+        else if (err.status === 401) go('request');
+        else go('details');
+        throw err;
+      })
+      .finally(() => {
+        if (b) {
+          b.disabled = false;
+          b.removeAttribute('aria-busy');
+        }
+      });
+    preparing.catch(() => {});
+  }
+
+  async function settle(outcome) {
+    if (preparing) await preparing.catch(() => {});
+    if (!L.payment) return false;
+    const id = L.payment;
+    L.payment = null;
+    keep();
+    await fetch(`/pay/sandbox/${id}`, {
+      method: 'POST',
+      body: new URLSearchParams({ outcome }),
+      credentials: 'same-origin',
+      redirect: 'manual',
+    });
+    return true;
+  }
+
+  /* ---------- 3. the test payment ends ---------- */
+  const paid = ACT.paid;
+  ACT.paid = async () => {
+    if (!L.request || !payIsLive()) return paid();
+    const b = payBtn();
+    if (b) b.disabled = true;
+    try {
+      await settle('succeeded');
+      const r = await call('GET', `/api/v1/bookings/${L.booking}`);
+      if (r.booking.status !== 'paid') throw new Error('The payment did not go through. Try again.');
+      paid();
+    } catch (err) {
+      toast(err.message);
+      go('payment-failed');
+    } finally {
+      if (b) b.disabled = false;
+    }
+  };
+
+  /* ---------- 4. cancel ---------- */
+  const gone = ACT.gone;
+  ACT.gone = async () => {
+    if (!L.booking) return gone();
+    try {
+      await call('POST', `/api/v1/bookings/${L.booking}/cancel`, {}, `cancel-${L.booking}`);
+      gone();
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+
+  /* ---------- steps ---------- */
+  let last = location.hash;
+  function step() {
+    const h = location.hash;
+    if (h === '#pay' && last !== '#pay') onPay();
+    if (h === '#payment-failed' && last === '#pay' && L.request && payIsLive()) settle('failed').catch(() => {});
+    last = h;
+  }
+  addEventListener('hashchange', step);
+  if (location.hash === '#pay') onPay();
+})();

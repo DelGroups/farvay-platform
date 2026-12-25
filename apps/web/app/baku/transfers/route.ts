@@ -3,6 +3,11 @@ import { SITE_URL } from '@/lib/site';
 
 export const dynamic = 'force-static';
 
+// The approved page as it is, plus one script that connects its booking steps to the API (ADR 0006).
 export function GET() {
-  return htmlResponse(withHead(readDesign('transfers'), `<link rel="canonical" href="${SITE_URL}/baku/transfers">`));
+  const html = withHead(
+    readDesign('transfers'),
+    `<link rel="canonical" href="${SITE_URL}/baku/transfers"><script src="/live/transfers.js" defer></script>`,
+  );
+  return htmlResponse(html);
 }
