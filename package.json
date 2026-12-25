@@ -1,0 +1,14 @@
+{
+  "name": "farvay-platform",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "npm run dev -w @farvay/web",
+    "build": "npm run build -w @farvay/web",
+    "start": "npm run start -w @farvay/web",
+    "typecheck": "npm run typecheck -w @farvay/web",
+    "lint": "npm run lint -w @farvay/web",
+    "test:e2e": "npm run test:e2e -w @farvay/web"
+  }
+}
