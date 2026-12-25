@@ -21,7 +21,7 @@ const ld = {
 
 export function GET() {
   const head =
-    `<link rel="canonical" href="${SITE_URL}/">` +
+    `<link rel="canonical" href="${SITE_URL}/"><script src="/live/me.js"></script>` +
     `<link rel="alternate" type="text/markdown" href="/index.md" title="This page as plain text">` +
     `<script type="application/ld+json">${JSON.stringify(ld)}</script>`;
   return htmlResponse(withHead(readDesign('home'), head));

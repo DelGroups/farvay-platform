@@ -7,7 +7,7 @@ export const dynamic = 'force-static';
 export function GET() {
   const html = withHead(
     readDesign('transfers'),
-    `<link rel="canonical" href="${SITE_URL}/baku/transfers"><script src="/live/transfers.js" defer></script>`,
+    `<link rel="canonical" href="${SITE_URL}/baku/transfers"><script src="/live/me.js"></script><script src="/live/transfers.js" defer></script>`,
   );
   return htmlResponse(html);
 }

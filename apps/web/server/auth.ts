@@ -32,7 +32,8 @@ async function build() {
     socialProviders: await socialProviders(),
     // One traveller, one account: signing in with Google or Apple on the same email joins the email-code account.
     account: { accountLinking: { enabled: true, trustedProviders: ['google', 'apple'] } },
-    rateLimit: { enabled: true, window: 60, max: 30 },
+    // Reading who is signed in happens on every page, so it gets a wider limit than codes and sign-ins.
+    rateLimit: { enabled: true, window: 60, max: 30, customRules: { '/get-session': { window: 60, max: 300 } } },
     session: { expiresIn: 60 * 60 * 24 * 30 },
     // A deleted account comes back when its owner signs in within 30 days; after that, sign-in makes no session for it.
     databaseHooks: {
