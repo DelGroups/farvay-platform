@@ -313,16 +313,82 @@ export const partnerMember = pgTable(
 );
 
 /** Farvay's own people with access to the admin panel. Granted in the database only, never through the public API. */
-export const staffRole = pgTable('staff_role', {
-  userId: text('user_id')
+/* ---------- Admin panel (ADR 0010) ---------- */
+
+/**
+ * A person on the Farvay team, invited by email. Roles: owner, support, money, content; the server checks the role
+ * on every call. `sample` rows are made only for tests and never open on a real deployment.
+ */
+export const staffMember = pgTable(
+  'staff_member',
+  {
+    id: id(),
+    email: text('email').notNull().unique(),
+    role: text('role').notNull(),
+    /** Filled the first time the person signs in with the invited email. */
+    userId: text('user_id').references(() => user.id),
+    sample: boolean('sample').notNull().default(false),
+    addedBy: text('added_by').notNull(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index('staff_member_user').on(t.userId)],
+);
+
+/** A device check (passkey): face, fingerprint or screen lock. Table and columns as the Better Auth passkey plugin expects. */
+export const passkey = pgTable(
+  'passkey',
+  {
+    id: id(),
+    name: text('name'),
+    publicKey: text('public_key').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    credentialID: text('credential_id').notNull().unique(),
+    counter: integer('counter').notNull(),
+    deviceType: text('device_type').notNull(),
+    backedUp: boolean('backed_up').notNull(),
+    transports: text('transports'),
+    aaguid: text('aaguid'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [index('passkey_user').on(t.userId)],
+);
+
+/** One-time backup codes, kept only as hashes. A used code stays, marked used. */
+export const backupCode = pgTable(
+  'backup_code',
+  {
+    id: id(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    hash: text('hash').notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index('backup_code_user').on(t.userId)],
+);
+
+/**
+ * What the admin panel knows about one sign-in session: when the device was last checked, when the panel was last
+ * used, and when this run of the panel began (a new device check does not reset it).
+ */
+export const adminSession = pgTable('admin_session', {
+  sessionId: text('session_id')
     .primaryKey()
-    .references(() => user.id),
-  role: text('role').notNull(), // admin | support
-  grantedBy: text('granted_by').notNull(),
-  createdAt: created(),
+    .references(() => session.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  checkedAt: timestamp('checked_at', { withTimezone: true }),
+  /** A payout takes a device check of its own: the check it used is noted here and cannot pay twice. */
+  payoutCheckAt: timestamp('payout_check_at', { withTimezone: true }),
+  /** After a backup code: this session may add a new device. */
+  recoveredAt: timestamp('recovered_at', { withTimezone: true }),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
 });
 
-/** "Partner with us": a company asks to join. Farvay's team answers from the admin panel. */
 export const partnerApplication = pgTable('partner_application', {
   id: id(),
   service: text('service').notNull(), // transfer | hotel | ticket

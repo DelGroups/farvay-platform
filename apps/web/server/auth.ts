@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { anonymous, bearer, emailOTP } from 'better-auth/plugins';
+import { afterDeviceCheck, deviceGate, devicePlugin } from './admin/devices';
 import { authBaseURL } from './base-url';
 import { getDb, schema } from './db';
 import { sendSignInCode } from './email';
@@ -27,7 +28,7 @@ async function build() {
     secret: process.env.BETTER_AUTH_SECRET ?? (process.env.NODE_ENV === 'production' ? undefined : 'local-development-only-secret-0123456789'),
     database: drizzleAdapter(db, {
       provider: 'pg',
-      schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification },
+      schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification, passkey: schema.passkey },
     }),
     socialProviders: await socialProviders(),
     // One traveller, one account: signing in with Google or Apple on the same email joins the email-code account.
@@ -39,8 +40,11 @@ async function build() {
     databaseHooks: {
       session: { create: { before: async (s) => ((await restoreOnSignIn(db, s.userId)) ? { data: s } : false) } },
     },
+    // The admin panel's device check (ADR 0010): who may add a device, and what a check changes.
+    hooks: { before: deviceGate(db, sessionFor), after: afterDeviceCheck(db, sessionFor) },
     plugins: [
       bearer(),
+      devicePlugin(db, sessionFor),
       // Guest path to payment (agent-friendly SOP): book without an email code; sign in later and it all joins the account.
       anonymous({
         emailDomainName: 'guest.farvay.invalid',
@@ -63,6 +67,13 @@ export const SANDBOX_CODE = '123456';
 /** Test deployments without an email service accept the sample code 123456 (as the design shows). Never in a real launch. */
 export function sandboxCodes(): boolean {
   return process.env.SANDBOX_CODES === '1' || (process.env.NODE_ENV !== 'production' && !process.env.EMAIL_API_KEY);
+}
+
+/** The session a request carries (cookie or bearer), read without side effects on the request itself. */
+async function sessionFor(headers: Headers): Promise<{ session: { id: string; createdAt: Date; userId: string }; user: { id: string } } | null> {
+  const auth = (await g.__farvayAuth) as { api: { getSession: (a: unknown) => Promise<unknown> } } | undefined;
+  if (!auth) return null;
+  return (await auth.api.getSession({ headers, query: { disableCookieCache: true, disableRefresh: true } })) as Awaited<ReturnType<typeof sessionFor>>;
 }
 
 type Auth = Awaited<ReturnType<typeof build>>;

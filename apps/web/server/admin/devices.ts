@@ -1,0 +1,98 @@
+import { passkey } from '@better-auth/passkey';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { eq } from 'drizzle-orm';
+import type { Db } from '../db';
+import { adminSession, passkey as passkeyTable } from '../db/schema';
+import { ApiError } from '../errors';
+import { record } from '../events';
+import { deviceStep, endSession, memberFor, sessionLimits } from './access';
+
+/**
+ * The device check of the admin panel (ADR 0010), on the Better Auth passkey plugin (no hand-made cryptography).
+ * Passkeys here are only for the Farvay team: a passkey never signs anyone in on its own; it turns a recent
+ * email-code session into an admin session, or renews the check of one.
+ */
+
+type Sess = { session: { id: string; createdAt: Date; userId: string }; user: { id: string } };
+type Ctx = { headers?: Headers; context: { newSession?: { session: { id: string; userId: string } } | null } };
+type GetSession = (headers: Headers) => Promise<Sess | null>;
+
+const deny = (message: string, code: string) => new APIError('FORBIDDEN', { message, code });
+
+async function asStaff<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof ApiError) throw deny(e.message, e.code);
+    throw e;
+  }
+}
+
+export function devicePlugin(db: Db, getSession: GetSession) {
+  return passkey({
+    rpName: 'Farvay',
+    // The device must check the person (face, fingerprint or screen lock), not only be present.
+    authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
+    registration: {
+      afterVerification: async ({ ctx }) => {
+        const cur = ctx.headers ? await getSession(ctx.headers) : null;
+        if (!cur) throw deny('Sign in with your email code first.', 'sign_in_required');
+        const now = new Date();
+        const [old] = await db.select().from(adminSession).where(eq(adminSession.sessionId, cur.session.id));
+        // Adding a device checks the person too: this session is now an admin session.
+        await db
+          .insert(adminSession)
+          .values({ sessionId: cur.session.id, userId: cur.user.id, startedAt: old?.startedAt ?? now, checkedAt: now, lastSeenAt: now })
+          .onConflictDoUpdate({ target: adminSession.sessionId, set: { checkedAt: now, lastSeenAt: now, recoveredAt: null } });
+        await record(db, 'staff_member', cur.user.id, 'device.added', cur.user.id);
+      },
+    },
+    authentication: {
+      afterVerification: async ({ ctx, clientData }) => {
+        const [pk] = await db.select().from(passkeyTable).where(eq(passkeyTable.credentialID, clientData.id));
+        if (!pk) throw deny('This device is not known.', 'device_unknown');
+        await asStaff(() => memberFor(db, pk.userId));
+        const cur = ctx.headers ? await getSession(ctx.headers) : null;
+        if (!cur || cur.user.id !== pk.userId) throw deny('Sign in with your email code first. A device alone does not open the panel.', 'sign_in_required');
+        const step = await deviceStep(db, pk.userId, cur.session);
+        if (step.state?.checkedAt) {
+          const { idleMinutes } = await sessionLimits(db);
+          if ((Date.now() - step.state.lastSeenAt.getTime()) / 60000 > idleMinutes) throw deny('You were away. Sign in again.', 'session_ended');
+        } else if (!step.codeFresh) throw deny('The email code is too old. Sign in again.', 'code_too_old');
+      },
+    },
+  });
+}
+
+/** Adding a device is checked before the plugin runs. */
+export function deviceGate(db: Db, getSession: GetSession) {
+  return createAuthMiddleware(async (ctx) => {
+    if (ctx.path !== '/passkey/generate-register-options' && ctx.path !== '/passkey/verify-registration') return;
+    const cur = ctx.headers ? await getSession(ctx.headers) : null;
+    if (!cur) throw new APIError('UNAUTHORIZED', { message: 'Sign in with your email code first.', code: 'sign_in_required' });
+    await asStaff(() => memberFor(db, cur.user.id));
+    const step = await deviceStep(db, cur.user.id, cur.session);
+    if (!step.canAddDevice)
+      throw deny('A new device needs a backup code, an owner, or a fresh check on a device you already have.', 'device_add_not_allowed');
+  });
+}
+
+/** After a device check: the new session carries the admin state; the session it came from ends. */
+export function afterDeviceCheck(db: Db, getSession: GetSession) {
+  return createAuthMiddleware(async (ctx) => {
+    if (ctx.path !== '/passkey/verify-authentication') return;
+    const fresh = (ctx as unknown as Ctx).context.newSession;
+    if (!fresh) return;
+    const old = ctx.headers ? await getSession(ctx.headers) : null;
+    const [oldState] = old ? await db.select().from(adminSession).where(eq(adminSession.sessionId, old.session.id)) : [];
+    const now = new Date();
+    await db.insert(adminSession).values({
+      sessionId: fresh.session.id,
+      userId: fresh.session.userId,
+      startedAt: oldState?.startedAt ?? now,
+      checkedAt: now,
+      lastSeenAt: now,
+    });
+    if (old && old.session.id !== fresh.session.id) await endSession(db, old.session.id);
+  });
+}
