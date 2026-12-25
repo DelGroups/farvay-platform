@@ -5,7 +5,7 @@ Farvay books private transfers, hotels and tickets in Baku, Azerbaijan, with loc
 ## Services in Baku
 
 - [Private transfers](/baku/transfers): from Baku airport (GYD) to the city centre from 28 AZN for the whole car, about 30 minutes. Fixed price now, a car right now, by the hour, or ask drivers for offers. Plain text: [/baku/transfers.md](/baku/transfers.md)
-- [Hotels](/baku/hotels): book a room at the shown price, or ask hotels for a better price. Plain text: [/baku/hotels.md](/baku/hotels.md)
+- [Hotels](/baku/hotels): from 70 AZN a night for two people. Book a room at the shown price, or ask hotels for a better price. Plain text: [/baku/hotels.md](/baku/hotels.md)
 - Tickets: museums, attractions and events. Coming soon.
 
 ## How it works
