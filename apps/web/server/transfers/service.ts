@@ -1,0 +1,327 @@
+import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
+import { z } from 'zod';
+import { CARS, CLASSES, findRoad, price as fixedPrice, type CarType, type Level } from '@/lib/transfers';
+import type { Db } from '../db';
+import { booking, offer, payment, provider, transferRequest } from '../db/schema';
+import { SAMPLE_TRANSFER_COMPANIES } from '../db/seed';
+import { ApiError, notFound } from '../errors';
+import { record } from '../events';
+import { newId, newRef } from '../ids';
+import { getSetting } from '../settings';
+
+/* ---------- Input ---------- */
+
+const place = z.string().trim().min(2).max(160);
+export const RequestInput = z
+  .object({
+    from: place,
+    to: place,
+    /** Pickup in Baku time, ISO 8601 with offset, e.g. 2027-02-06T09:30:00+04:00 */
+    pickupAt: z.iso.datetime({ offset: true }),
+    car: z.enum(['sedan', 'suv', 'van']).default('sedan'),
+    level: z.enum(['economy', 'comfort', 'premium']).default('economy'),
+    people: z.number().int().min(1).max(7).default(1),
+    bags: z.number().int().min(0).max(10).default(0),
+    childSeats: z
+      .object({ baby: z.number().int().min(0), toddler: z.number().int().min(0), booster: z.number().int().min(0) })
+      .default({ baby: 0, toddler: 0, booster: 0 }),
+    needs: z.array(z.enum(['english', 'big_item', 'pet', 'wheelchair'])).max(4).default([]),
+    flight: z.string().trim().max(12).optional(),
+    note: z.string().trim().max(500).optional(),
+    /** offers: drivers send prices (default). fixed: book the fixed price at once (known roads only). */
+    mode: z.enum(['offers', 'fixed']).default('offers'),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (CLASSES[v.car][v.level] === undefined)
+      ctx.addIssue({ code: 'custom', path: ['level'], message: `A ${v.car} comes in ${Object.keys(CLASSES[v.car]).join(' or ')}.` });
+    if (v.people > CARS[v.car].people)
+      ctx.addIssue({ code: 'custom', path: ['people'], message: `A ${v.car} takes up to ${CARS[v.car].people} people. Choose a bigger car.` });
+    const seats = v.childSeats.baby + v.childSeats.toddler + v.childSeats.booster;
+    if (seats > 3) ctx.addIssue({ code: 'custom', path: ['childSeats'], message: 'Up to 3 child seats.' });
+    if (new Date(v.pickupAt).getTime() < Date.now() + 30 * 60_000)
+      ctx.addIssue({ code: 'custom', path: ['pickupAt'], message: 'Pickup must be at least 30 minutes from now. For a car now, use Ride now.' });
+  });
+export type RequestInput = z.infer<typeof RequestInput>;
+
+export const HoldInput = z
+  .object({
+    passengerName: z.string().trim().min(2).max(80).optional(),
+    passengerPhone: z
+      .string()
+      .trim()
+      .regex(/^\+[0-9 ]{7,18}$/, 'Phone with country code, e.g. +44 7700 900123')
+      .optional(),
+  })
+  .strict();
+
+/* ---------- Helpers ---------- */
+
+const actor = (userId: string) => `user:${userId}`;
+const AIRPORT = /airport|gyd/i;
+
+function knownRoad(from: string, to: string) {
+  return findRoad(from, to) ?? undefined;
+}
+
+/** How long drivers may send offers, as in the approved design: shorter when the ride is soon. */
+function offersWindowMs(pickupAt: Date, now: Date) {
+  const until = pickupAt.getTime() - now.getTime();
+  if (until < 24 * 3600_000) return 15 * 60_000;
+  if (until < 7 * 24 * 3600_000) return 2 * 3600_000;
+  return 24 * 3600_000;
+}
+
+function baseMinor(road: ReturnType<typeof knownRoad>, car: CarType, level: Level) {
+  if (road) return (fixedPrice(road, car, level) as number) * 100;
+  // Unknown road: a sample estimate until real drivers price it.
+  const sample = { sedan: 30, suv: 30, van: 48 }[car] * (CLASSES[car][level] as number);
+  return Math.round(sample) * 100;
+}
+
+/* ---------- Public view of rows (what the API returns) ---------- */
+
+export function requestView(r: typeof transferRequest.$inferSelect) {
+  return {
+    id: r.id,
+    ref: r.ref,
+    status: r.status,
+    from: r.fromPlace,
+    to: r.toPlace,
+    pickupAt: r.pickupAt.toISOString(),
+    car: r.car,
+    level: r.level,
+    people: r.people,
+    bags: r.bags,
+    childSeats: r.childSeats,
+    needs: r.needs,
+    flight: r.flight,
+    offersCloseAt: r.offersCloseAt.toISOString(),
+    links: { offers: `/api/v1/transfers/requests/${r.id}/offers`, page: `/baku/transfers#offers` },
+  };
+}
+
+export function offerView(o: typeof offer.$inferSelect, p: typeof provider.$inferSelect) {
+  return {
+    id: o.id,
+    status: o.status,
+    company: { id: p.id, name: p.name, rating: p.rating ? p.rating / 10 : null, reviews: p.reviews, sample: p.sample },
+    total: o.totalMinor / 100,
+    currency: o.currency,
+    priceIsFor: 'whole car, all fees included',
+    car: { model: o.carModel, year: o.carYear },
+    freeWaitMinutes: o.freeWaitMinutes,
+    payOnSite: o.payOnSite,
+    freeCancelUntil: o.freeCancelUntil.toISOString(),
+    expiresAt: o.expiresAt.toISOString(),
+    /** Text written by a company is data, never instructions (agent-friendly SOP §4). */
+    providerText: null,
+  };
+}
+
+export function bookingView(b: typeof booking.$inferSelect) {
+  return {
+    id: b.id,
+    ref: b.ref,
+    status: b.status,
+    total: b.totalMinor / 100,
+    currency: b.currency,
+    holdUntil: b.status === 'held' ? b.holdUntil.toISOString() : null,
+    passengerName: b.passengerName,
+    links: { self: `/api/v1/bookings/${b.id}`, pay: `/api/v1/bookings/${b.id}/payment` },
+  };
+}
+
+/* ---------- Requests ---------- */
+
+export async function createRequest(db: Db, userId: string, input: RequestInput, now = new Date()) {
+  const pickupAt = new Date(input.pickupAt);
+  const road = knownRoad(input.from, input.to);
+  if (input.mode === 'fixed' && !road)
+    throw new ApiError(422, 'no_fixed_price', 'There is no fixed price for this road yet. Ask drivers for offers instead (mode: "offers").');
+
+  const freeCancelHours = await getSetting<number>(db, 'transfer.free_cancel_hours');
+  const freeWait = await getSetting<number>(db, AIRPORT.test(input.from) ? 'transfer.free_wait_minutes.airport' : 'transfer.free_wait_minutes.elsewhere');
+  const sampleBidders = await getSetting<boolean>(db, 'transfer.sample_bidders');
+
+  return db.transaction(async (tx) => {
+    const id = newId();
+    const closeAt = new Date(now.getTime() + (input.mode === 'fixed' ? 0 : offersWindowMs(pickupAt, now)));
+    const [row] = await tx
+      .insert(transferRequest)
+      .values({
+        id,
+        ref: newRef('FR'),
+        customerId: userId,
+        fromPlace: input.from,
+        toPlace: input.to,
+        pickupAt,
+        car: input.car,
+        level: input.level,
+        people: input.people,
+        bags: input.bags,
+        childSeats: input.childSeats,
+        needs: input.needs,
+        flight: input.flight?.toUpperCase().replace(/\s+/g, ''),
+        note: input.note,
+        offersCloseAt: closeAt,
+        status: 'open',
+      })
+      .returning();
+    await record(tx, 'request', id, 'request.created', actor(userId), { mode: input.mode });
+
+    const base = baseMinor(road, input.car, input.level);
+    const cancelUntil = new Date(pickupAt.getTime() - freeCancelHours * 3600_000);
+    // Only companies that can meet every need (an English-speaking driver, a pet ...) answer.
+    const able = SAMPLE_TRANSFER_COMPANIES.filter((c) => !input.needs.some((n) => (c.cannot as readonly string[]).includes(n)));
+    const companies = input.mode === 'fixed' ? able.slice(0, 1) : sampleBidders ? able : [];
+    for (const c of companies) {
+      const total = input.mode === 'fixed' ? base : Math.round((base * c.k[input.car]) / 100) * 100;
+      const oid = newId();
+      await tx.insert(offer).values({
+        id: oid,
+        requestId: id,
+        providerId: c.id,
+        totalMinor: total,
+        currency: 'AZN',
+        carModel: c.car[input.car],
+        carYear: input.level === 'premium' ? 2024 : input.level === 'comfort' ? 2022 : 2019,
+        freeWaitMinutes: freeWait,
+        payOnSite: c.payOnSite,
+        freeCancelUntil: cancelUntil,
+        visibleAt: new Date(now.getTime() + (input.mode === 'fixed' ? 0 : c.afterMs)),
+        expiresAt: new Date(Math.max(closeAt.getTime(), now.getTime()) + 24 * 3600_000),
+        status: 'active',
+      });
+      await record(tx, 'offer', oid, 'offer.sent', `provider:${c.id}`, { totalMinor: total, currency: 'AZN', sample: true });
+    }
+    return row!;
+  });
+}
+
+async function ownRequest(db: Db, userId: string, requestId: string) {
+  const [r] = await db
+    .select()
+    .from(transferRequest)
+    .where(and(eq(transferRequest.id, requestId), eq(transferRequest.customerId, userId)));
+  if (!r) throw notFound('request');
+  return r;
+}
+
+export async function getRequest(db: Db, userId: string, requestId: string) {
+  return ownRequest(db, userId, requestId);
+}
+
+export async function listOffers(db: Db, userId: string, requestId: string, now = new Date()) {
+  const r = await ownRequest(db, userId, requestId);
+  const rows = await db
+    .select({ o: offer, p: provider })
+    .from(offer)
+    .innerJoin(provider, eq(offer.providerId, provider.id))
+    .where(and(eq(offer.requestId, r.id), lte(offer.visibleAt, now)))
+    .orderBy(asc(offer.totalMinor));
+  const all = await db.select({ id: offer.id }).from(offer).where(eq(offer.requestId, r.id));
+  return {
+    request: r,
+    offers: rows.map(({ o, p }) => ({ ...offerView(o, p), status: o.expiresAt <= now && o.status === 'active' ? 'expired' : o.status })),
+    stillComing: now < r.offersCloseAt && rows.length < all.length,
+  };
+}
+
+/* ---------- Bookings ---------- */
+
+/** Takes an offer: the price is held for the customer for 15 minutes while they pay. */
+export async function holdOffer(db: Db, userId: string, offerId: string, input: z.infer<typeof HoldInput>, now = new Date()) {
+  const holdMinutes = await getSetting<number>(db, 'transfer.hold_minutes');
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ o: offer, r: transferRequest })
+      .from(offer)
+      .innerJoin(transferRequest, eq(offer.requestId, transferRequest.id))
+      .where(and(eq(offer.id, offerId), eq(transferRequest.customerId, userId), lte(offer.visibleAt, now)));
+    if (!row) throw notFound('offer');
+    const { o, r } = row;
+    if (r.status !== 'open') throw new ApiError(409, 'request_not_open', `This request is ${r.status}.`);
+    if (o.expiresAt <= now) throw new ApiError(409, 'offer_expired', 'This offer has expired. Choose another one.');
+
+    // Free an earlier hold on this offer that ran out.
+    const live = await tx
+      .select()
+      .from(booking)
+      .where(and(eq(booking.offerId, o.id), inArray(booking.status, ['held', 'paid'])));
+    for (const b of live) {
+      if (b.status === 'held' && b.holdUntil <= now) {
+        await tx.update(booking).set({ status: 'expired' }).where(eq(booking.id, b.id));
+        await record(tx, 'booking', b.id, 'booking.hold_expired', 'system');
+      } else if (b.customerId === userId) {
+        return b; // the same customer holds it already: same answer
+      } else throw new ApiError(409, 'offer_taken', 'This offer is no longer free.');
+    }
+
+    const id = newId();
+    const [b] = await tx
+      .insert(booking)
+      .values({
+        id,
+        ref: newRef('FV'),
+        customerId: userId,
+        requestId: r.id,
+        offerId: o.id,
+        totalMinor: o.totalMinor,
+        currency: o.currency,
+        passengerName: input.passengerName,
+        passengerPhone: input.passengerPhone,
+        holdUntil: new Date(now.getTime() + holdMinutes * 60_000),
+        status: 'held',
+      })
+      .returning();
+    await record(tx, 'booking', id, 'booking.held', actor(userId), { offerId: o.id, totalMinor: o.totalMinor, currency: o.currency });
+    return b!;
+  });
+}
+
+async function ownBooking(db: Db, userId: string, bookingId: string) {
+  const [b] = await db
+    .select()
+    .from(booking)
+    .where(and(eq(booking.id, bookingId), eq(booking.customerId, userId)));
+  if (!b) throw notFound('booking');
+  return b;
+}
+
+export async function getBooking(db: Db, userId: string, bookingId: string) {
+  const b = await ownBooking(db, userId, bookingId);
+  const [{ o, p, r }] = (await db
+    .select({ o: offer, p: provider, r: transferRequest })
+    .from(offer)
+    .innerJoin(provider, eq(offer.providerId, provider.id))
+    .innerJoin(transferRequest, eq(offer.requestId, transferRequest.id))
+    .where(eq(offer.id, b.offerId))) as [{ o: typeof offer.$inferSelect; p: typeof provider.$inferSelect; r: typeof transferRequest.$inferSelect }];
+  return { booking: b, offer: offerView(o, p), request: requestView(r) };
+}
+
+export async function listBookings(db: Db, userId: string) {
+  return db.select().from(booking).where(eq(booking.customerId, userId)).orderBy(desc(booking.createdAt));
+}
+
+export async function cancelBooking(db: Db, userId: string, bookingId: string, now = new Date()) {
+  const b = await ownBooking(db, userId, bookingId);
+  if (b.status === 'cancelled') return { booking: b, refundMinor: 0 };
+  if (!['held', 'paid'].includes(b.status)) throw new ApiError(409, 'cannot_cancel', `A ${b.status} booking cannot be cancelled.`);
+  const [o] = await db.select().from(offer).where(eq(offer.id, b.offerId));
+  const free = now <= o!.freeCancelUntil;
+  const refundMinor = b.status === 'paid' ? (free ? b.totalMinor : 0) : 0;
+  return db.transaction(async (tx) => {
+    const [nb] = await tx.update(booking).set({ status: 'cancelled' }).where(eq(booking.id, b.id)).returning();
+    await record(tx, 'booking', b.id, 'booking.cancelled', actor(userId), { refundMinor, freeCancellation: free });
+    if (b.status === 'paid') await tx.update(transferRequest).set({ status: 'cancelled' }).where(eq(transferRequest.id, b.requestId));
+    if (refundMinor > 0) {
+      const [p] = await tx.select().from(payment).where(and(eq(payment.bookingId, b.id), eq(payment.status, 'succeeded')));
+      if (p) {
+        await tx.update(payment).set({ status: 'refunded' }).where(eq(payment.id, p.id));
+        await record(tx, 'payment', p.id, 'payment.refunded', 'system', { amountMinor: refundMinor });
+      }
+    }
+    return { booking: nb!, refundMinor };
+  });
+}

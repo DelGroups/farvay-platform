@@ -18,10 +18,10 @@ For any other trip, ask local drivers for offers: `/baku/transfers?from=&to=&pic
 
 ## Tickets, fixed prices
 
-- [Maiden Tower](/baku/tickets/maiden-tower): 15 AZN per person. Climb eight floors for a view over the Old City and the bay. Open daily, 10:00 to 18:00.
-- [Old City pass](/baku/tickets/old-city): 25 AZN per person. Maiden Tower and the Palace of the Shirvanshahs, a 15th century royal home, on one ticket. Open daily, 10:00 to 18:00.
-- [Heydar Aliyev Center](/baku/tickets/aliyev-center): 15 AZN per person. Zaha Hadid’s building without a straight edge, with exhibitions inside. 6 km from the seafront.
-- [Evening bay cruise](/baku/tickets/bay-cruise): 25 AZN per person. One hour on the water as the lights come on. Every day, 19:30, city pier.
+- [Maiden Tower](/baku/tickets/maiden-tower): 19 AZN per person. Climb eight floors for a view over the Old City and the bay. Open daily, 10:00 to 19:00.
+- [Palace of the Shirvanshahs](/baku/tickets/shirvanshahs-palace): 24 AZN per person. A royal home of the 15th century: courtyards, domes and a tomb with carved stone lace. Open daily, 10:00 to 19:00.
+- [Heydar Aliyev Center](/baku/tickets/aliyev-center): 15 AZN per person. Zaha Hadid’s building without a straight edge, with exhibitions inside. Open Tuesday to Sunday, from 11:00.
+- [Evening bay cruise](/baku/tickets/bay-cruise): 25 AZN per person. One hour on the water as the lights come on. Every evening at 16:30, 18:00 and 19:30.
 
 ## Hotels by area
 

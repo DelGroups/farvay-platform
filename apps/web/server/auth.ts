@@ -1,0 +1,60 @@
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { bearer, emailOTP } from 'better-auth/plugins';
+import { getDb, schema } from './db';
+import { sendSignInCode } from './email';
+
+/**
+ * Sign-in: an email code, no password (ADR 0005). The same code also makes a guest account,
+ * so a traveller can book without "creating an account" first.
+ * `bearer` lets AI agents and apps send the session as `Authorization: Bearer <token>`.
+ */
+async function build() {
+  const db = await getDb();
+  return betterAuth({
+    appName: 'Farvay',
+    baseURL: process.env.BETTER_AUTH_URL ?? process.env.SITE_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined),
+    // Vercel names its own addresses (production, branch, this deployment) in standard variables; elsewhere these are empty.
+    trustedOrigins: [process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL]
+      .filter((h): h is string => Boolean(h))
+      .map((h) => `https://${h}`),
+    secret: process.env.BETTER_AUTH_SECRET ?? (process.env.NODE_ENV === 'production' ? undefined : 'local-development-only-secret-0123456789'),
+    database: drizzleAdapter(db, {
+      provider: 'pg',
+      schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification },
+    }),
+    rateLimit: { enabled: true, window: 60, max: 30 },
+    session: { expiresIn: 60 * 60 * 24 * 30 },
+    plugins: [
+      bearer(),
+      emailOTP({
+        otpLength: 6,
+        expiresIn: 600,
+        allowedAttempts: 5,
+        sendVerificationOTP: ({ email, otp }) => sendSignInCode(email, otp),
+        generateOTP: () => (sandboxCodes() ? SANDBOX_CODE : undefined),
+      }),
+    ],
+  });
+}
+
+export const SANDBOX_CODE = '123456';
+
+/** Test deployments without an email service accept the sample code 123456 (as the design shows). Never in a real launch. */
+export function sandboxCodes(): boolean {
+  return process.env.SANDBOX_CODES === '1' || (process.env.NODE_ENV !== 'production' && !process.env.EMAIL_API_KEY);
+}
+
+type Auth = Awaited<ReturnType<typeof build>>;
+const g = globalThis as unknown as { __farvayAuth?: Promise<Auth> };
+export function getAuth(): Promise<Auth> {
+  g.__farvayAuth ??= build();
+  return g.__farvayAuth;
+}
+
+/** The signed-in user for this request (cookie or bearer token), or null. */
+export async function currentUser(request: Request): Promise<{ id: string; email: string } | null> {
+  const auth = await getAuth();
+  const s = await auth.api.getSession({ headers: request.headers });
+  return s ? { id: s.user.id, email: s.user.email } : null;
+}

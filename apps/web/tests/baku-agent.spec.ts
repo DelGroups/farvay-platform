@@ -29,3 +29,12 @@ test('the Baku panel opens the transfer page with the trip filled in', async ({ 
   await page.getByRole('button', { name: 'Get offers' }).click();
   await page.waitForURL(/\/baku\/transfers#transfer/);
 });
+
+test('a ticket on the Baku page opens that place on the ticket page', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/baku');
+  await page.getByRole('link', { name: 'Book Maiden Tower, 19 AZN' }).click();
+  await page.waitForURL(/\/baku\/tickets#ticket-maiden-tower/);
+  await expect(page.locator('.v.on h1').first()).toHaveText(/Maiden Tower/);
+  w.check();
+});

@@ -5,7 +5,7 @@ export function GET(request: Request) {
   const url = new URL(request.url);
   const from = url.searchParams.get('from') ?? 'gyd';
   const to = url.searchParams.get('to') ?? 'city-centre';
-  const road = ROADS.find((r) => r.from.id === from && r.to.id === to);
+  const road = ROADS.find((r) => (r.from.id === from && r.to.id === to) || (r.from.id === to && r.to.id === from));
   if (!road) {
     return Response.json(
       {
