@@ -1,6 +1,5 @@
 import { and, asc, desc, eq, gt, inArray, like } from 'drizzle-orm';
 import { z } from 'zod';
-import { findRoad, price, type CarType, type Level } from '@/lib/transfers';
 import { sandboxCodes } from '../auth';
 import type { Db } from '../db';
 import { booking, offer, partnerApplication, partnerMember, provider, setting, transferRequest, user } from '../db/schema';
@@ -67,13 +66,7 @@ export async function partnerMe(db: Db, p: Partner) {
 
 function requestForPartner(r: typeof transferRequest.$inferSelect) {
   // What a company needs to price the ride. Who the traveller is stays hidden until a booking is paid.
-  const road = findRoad(r.fromPlace, r.toPlace);
-  const fixed = road ? price(road, r.car as CarType, r.level as Level) : null;
   return {
-    km: road?.km ?? null,
-    minutes: road?.minutes ?? null,
-    /** The site's fixed price for this road and car, when there is one: a guide, not a rule. */
-    fixedPrice: fixed,
     id: r.id,
     ref: r.ref,
     from: r.fromPlace,
