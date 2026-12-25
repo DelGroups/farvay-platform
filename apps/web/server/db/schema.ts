@@ -12,6 +12,8 @@ export const user = pgTable('user', {
   email: text('email').notNull().unique(),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
+  /** A guest: booked without an email code yet (Better Auth anonymous). Joins the real account when they sign in. */
+  isAnonymous: boolean('is_anonymous').default(false),
   createdAt: created(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -191,6 +193,8 @@ export const hotelBooking = pgTable(
     freeCancelUntil: text('free_cancel_until'),
     guestName: text('guest_name').notNull(),
     guestPhone: text('guest_phone'),
+    /** Where the voucher goes (a guest has no real email on the account). */
+    guestEmail: text('guest_email'),
     /** awaiting_payment | waiting_hotel | confirmed | declined | cancelled | expired */
     status: text('status').notNull(),
     /** While waiting_hotel: the hotel must answer by this time. While awaiting_payment: pay by this time. */

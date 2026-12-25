@@ -19,6 +19,7 @@ CREATE TABLE "hotel_booking" (
 	"free_cancel_until" text,
 	"guest_name" text NOT NULL,
 	"guest_phone" text,
+	"guest_email" text,
 	"status" text NOT NULL,
 	"due_at" timestamp with time zone NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -63,6 +64,7 @@ CREATE TABLE "price_request" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "user" ADD COLUMN "is_anonymous" boolean DEFAULT false;--> statement-breakpoint
 ALTER TABLE "hotel_booking" ADD CONSTRAINT "hotel_booking_customer_id_user_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "hotel_payment" ADD CONSTRAINT "hotel_payment_booking_id_hotel_booking_id_fk" FOREIGN KEY ("booking_id") REFERENCES "public"."hotel_booking"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "price_offer" ADD CONSTRAINT "price_offer_request_id_price_request_id_fk" FOREIGN KEY ("request_id") REFERENCES "public"."price_request"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

@@ -154,3 +154,17 @@ test('ask for a better price, book it, and another customer sees none of it', as
   await other.dispose();
   await them.dispose();
 });
+
+test('a guest books without an email code, then signs in and the booking joins the account', async ({ playwright, baseURL }) => {
+  // a browser sends its Origin; with a session cookie, sign-in checks it
+  const guest = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.22', origin: baseURL! } });
+  expect((await guest.post('/api/auth/sign-in/anonymous')).status()).toBe(200);
+  const g = await book(guest, { hotelId: 'fountain', room: 'double', rate: 'low', guestEmail: 'late-signer@example.com' });
+  await press(guest, g.payment.id, 'succeeded');
+  expect((await status(guest, g.booking.id)).status).toBe('confirmed');
+
+  await signIn(guest, 'late-signer@example.com');
+  const mine = (await (await guest.get('/api/v1/hotels/bookings')).json()).bookings;
+  expect(mine.map((b: { id: string }) => b.id)).toContain(g.booking.id);
+  await guest.dispose();
+});

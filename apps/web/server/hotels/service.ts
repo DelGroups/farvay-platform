@@ -163,6 +163,8 @@ export const BookingInput = z
       .trim()
       .regex(/^\+[0-9 ]{7,18}$/, 'Phone with country code, e.g. +44 7700 900123')
       .optional(),
+    /** Where the voucher goes. */
+    guestEmail: z.email().max(200).optional(),
   })
   .strict();
 
@@ -255,6 +257,7 @@ export async function createBooking(db: Db, userId: string, input: z.infer<typeo
         freeCancelUntil: q.rate.freeCancellation ? lastFreeDay(s.checkIn, now) : null,
         guestName: input.guestName,
         guestPhone: input.guestPhone,
+        guestEmail: input.guestEmail,
         status: 'awaiting_payment',
         dueAt: new Date(now.getTime() + payMinutes * 60_000),
       })
@@ -457,12 +460,21 @@ export const PriceRequestInput = z
     /** The hotels to ask: one hotel, the hotels of an area, or all. */
     hotelIds: z.array(z.string().min(1).max(40)).min(1).max(20).optional(),
     area: z.string().min(1).max(40).optional(),
+    /** Or exactly which room and rate to ask about at each hotel (what the traveller was looking at). */
+    items: z
+      .array(z.object({ hotelId: z.string().min(1).max(40), room: z.string().min(1).max(40), rate: z.enum(['low', 'flex']) }).strict())
+      .min(1)
+      .max(20)
+      .optional(),
   })
   .strict();
 
 export async function createPriceRequest(db: Db, userId: string, input: z.infer<typeof PriceRequestInput>, now = new Date()) {
   const s = input.stay;
-  const list = HOTELS.filter((h) => (input.hotelIds ? input.hotelIds.includes(h.id) : !input.area || h.area === input.area));
+  const pick = new Map(input.items?.map((i) => [i.hotelId, i]));
+  const list = HOTELS.filter((h) =>
+    input.items ? pick.has(h.id) : input.hotelIds ? input.hotelIds.includes(h.id) : !input.area || h.area === input.area,
+  );
   if (!list.length) throw new ApiError(422, 'no_hotels', 'None of these hotels is on Farvay.');
   const holdHours = await getSetting<number>(db, 'hotel.better_price_hold_hours');
   const sample = await getSetting<boolean>(db, 'hotel.sample_answers');
@@ -474,7 +486,9 @@ export async function createPriceRequest(db: Db, userId: string, input: z.infer<
       .returning();
     await record(tx, 'price_request', id, 'price_request.sent', actor(userId), { hotels: list.map((h) => h.id) });
     for (const h of list) {
-      const best = cheapest(quotes(h, s, now));
+      const all = quotes(h, s, now);
+      const want = pick.get(h.id);
+      const best = want ? all.find((x) => x.room.id === want.room && x.rate.kind === want.rate) : cheapest(all);
       if (!best) continue;
       const [k, sec] = sample ? (SAMPLE_PRICE_ANSWERS[h.id] ?? [0, 60]) : [0, 2 * 3600];
       const answerAt = new Date(now.getTime() + sec * 1000);

@@ -1,5 +1,5 @@
 {
-  "id": "ea9db5e8-98c6-42f6-b155-1b8257c162d8",
+  "id": "554f9322-0bbe-4c9b-b2b6-17f0864eca0f",
   "prevId": "50beae24-f1dd-40a0-ba56-6a77ab35a271",
   "version": "7",
   "dialect": "postgresql",
@@ -474,6 +474,12 @@
         },
         "guest_phone": {
           "name": "guest_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guest_email": {
+          "name": "guest_email",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -1449,6 +1455,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "is_anonymous": {
+          "name": "is_anonymous",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
