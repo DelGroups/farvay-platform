@@ -51,6 +51,6 @@ Stop and ask in the issue. Do not guess on money, access control, or personal da
 ## This repository
 
 - **Public for now** (free GitHub Actions minutes). Never commit secrets, personal data or business documents (commission, penalties, contracts, internal plans). Business rules live in the project's private folder, not here.
-- `apps/web`: the Next.js site. Approved designs are served as they are (`docs/adr/0004-approved-designs-served-as-is.md`); bring in a new approved version with `npm run import-design -w @farvay/web -- <home|baku|transfers|hotels> <design dist folder>`.
+- `apps/web`: the Next.js site. Approved designs are served as they are (`docs/adr/0004-approved-designs-served-as-is.md`); bring in a new approved version with `npm run import-design -w @farvay/web -- <home|baku|transfers|hotels|tickets> <design dist folder>`.
 - Tests: `npm run build && npm run test:e2e` (Playwright: site checks + an agent run through each flow, on Del's laptop size 1361x585 and a 390 px phone).
 - Hosting: Vercel first, portable to Docker (`apps/web/Dockerfile`); no Vercel-only features.

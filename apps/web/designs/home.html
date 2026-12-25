@@ -263,7 +263,7 @@ const App=(()=>{
   if(m=t.match(/ (\d+) nights? /)){r.nights=+m[1];if(r.date){r.end=new Date(r.date);r.end.setDate(r.end.getDate()+r.nights)}}
   if(r.svc==='transfer'){const cut=s=>s.replace(/ (today|tonight|tomorrow|on|at|for|next|this|\d).*$/,'').trim(),nm=s=>!s?'':/airport|gyd/.test(s)?'Baku Airport (GYD)':/^((my|the|a|need|want|book|get) )*(hotel|flat|apartment|place|transfer|taxi|car|ride|driver|van)$/.test(s)?'':s.replace(/^(the|my) /,'').replace(/(^|[\s-])\S/g,c=>c.toUpperCase());
    m=t.match(/ from (.+?) to (.+)$/)||t.match(/^(?: (?:need|want|book|get|a|the|i|car|taxi|transfer|ride|driver|please)(?= ))* (.+?) to (.+)$/);if(m){r.from=nm(cut(m[1]+' '));r.to=nm(cut(m[2]+' '))}else if(/airport|gyd/.test(t))r.from='Baku Airport (GYD)';if(/ to (the |baku )?airport/.test(t)&&r.from==='Baku Airport (GYD)'&&!r.to)r.from=''}
-  if(r.svc==='ticket'){m=t.match(/ (concert|museum|show|tour|event|zoo|festival|match|opera|theatre|cruise) /);r.what=m?m[1][0].toUpperCase()+m[1].slice(1):''}
+  if(r.svc==='ticket'){m=t.match(/ (maiden tower|palace|heydar aliyev center|fire temple|mud volcanoes|boat|concert|museum|show|tour|event|zoo|festival|match|opera|theatre|cruise) /);r.what=m?m[1][0].toUpperCase()+m[1].slice(1):''}
   const c=[...Globe.names(),...CITIES].filter(n=>n&&n!=='Azerbaijan').find(n=>t.includes(' '+n.toLowerCase()+' '));if(c)r.other=c;r.baku=/ (baku|azerbaijan) /.test(t);return r}
  const CITIES=['Istanbul','Dubai','London','Paris','Rome','Tbilisi','Berlin','Moscow','Cairo','Doha','Madrid','Barcelona','Amsterdam','Vienna','Athens','Tokyo','New York','Bangkok','Delhi','Antalya','Milan','Prague','Batumi','Almaty','Tashkent','Abu Dhabi','Riyadh','Singapore'];
 
@@ -275,7 +275,7 @@ const App=(()=>{
   if(!r.svc){view('say');err(m,'Chista could not tell which service you need. Add “transfer”, “hotel” or “ticket”, or choose one below.');return say.focus()}
   req=r;got()});
  say.addEventListener('focus',()=>{Globe.ids();if(!say.value)tries(true)});say.addEventListener('input',()=>{tries(!say.value);err($('#sayMsg'))});
- function tries(on){const u=$('#tries');if(on&&!u.children.length)for(const t of['Airport to Fairmont Baku tomorrow, 9 pm, 3 people','Hotel near the sea, 14 to 17 March, 2 people','Concert tickets this weekend, 2 people']){const l=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>{say.value=t;tries(false);$('#sayForm').requestSubmit()};l.append(b);u.append(l)}u.hidden=!on;on&&see()}
+ function tries(on){const u=$('#tries');if(on&&!u.children.length)for(const t of['Airport to Fairmont Baku tomorrow, 9 pm, 3 people','Hotel near the sea, 14 to 17 March, 2 people','Museum tickets this weekend, 2 people']){const l=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>{say.value=t;tries(false);$('#sayForm').requestSubmit()};l.append(b);u.append(l)}u.hidden=!on;on&&see()}
  document.addEventListener('pointerdown',e=>{if(!e.target.closest('#ask'))tries(false)});document.addEventListener('focusin',e=>{if(!e.target.closest('[data-v=say]'))tries(false)});
 
  const field=(id,label,o={})=>`<div class="fv-control ${o.w?'w':''}"><label class="fv-label" for="${id}">${label}</label><input class="fv-input" id="${id}" type="${o.type||'text'}" ${o.ph?`placeholder="${o.ph}"`:''} ${o.min?`min="${o.min}"`:''} ${o.max?`max="${o.max}"`:''} value="${o.v||''}" autocomplete="off" ${o.type==='number'?'inputmode="numeric"':''}></div>`;
@@ -293,7 +293,7 @@ const App=(()=>{
   if(+g('people')<1&&g('people')){return err($('#gotMsg'),'Add at least one person.')}
   if(g('from'))r.from=g('from');if(g('to'))r.to=g('to');if(g('what'))r.what=g('what');if(g('date'))r.date=fromIso(g('date'));if(g('end'))r.end=fromIso(g('end'));if(g('time'))r.time=g('time');if(g('people'))r.people=+g('people');
   if(r.end&&r.end<=r.date)return err($('#gotMsg'),'Check out must be after check in.');
-  if($$('#gotForm input').length)got();else if(r.svc==='hotel')Go.hotel(r.raw,iso(r.date),iso(r.end),r.people);else if(r.svc==='transfer')Go.transfer(r.from,r.to);else toast('The request is ready. The next page, with the tickets, is designed after this one')});
+  if($$('#gotForm input').length)got();else if(r.svc==='hotel')Go.hotel(r.raw,iso(r.date),iso(r.end),r.people);else if(r.svc==='transfer')Go.transfer(r.from,r.to);else Go.ticket(r.raw+' '+(r.what||''),iso(r.date),r.people)});
 
  async function baku(s){closeMenu();if(root.classList.contains('in-city')){if(s||!City.live)City.play(s);return up()}
   if(Trip.at()>.6&&!(Many&&Many.on())){City.play(s);return Trip.places()}
@@ -315,15 +315,16 @@ const App=(()=>{
  return{mark,baku,soon,toast,go(){if(location.hash==='#baku')baku()}}
 })();
 
-// While we design, each service is its own artifact; on the site these are ordinary addresses, /baku/transfers and /baku/hotels.
-const Go=(()=>{const T='/baku/transfers#transfer',H='/baku/hotels#',Z=[[/airport|gyd/i,'gyd'],[/old city/i,'old-city'],[/fairmont/i,'fairmont'],[/sea breeze/i,'sea-breeze'],[/gobustan/i,'gobustan'],[/gabala/i,'gabala'],[/shahdag/i,'shahdag'],[/cent(re|er)/i,'city-centre']],z=t=>(Z.find(x=>x[0].test(t||''))||[])[1];
+// While we design, each service is its own artifact; on the site these are ordinary addresses, /baku/transfers, /baku/hotels and /baku/tickets.
+const Go=(()=>{const T='/baku/transfers#transfer',H='/baku/hotels#',K='/baku/tickets#',P=[[/maiden/i,'maiden-tower'],[/shirvan|palace/i,'shirvanshahs-palace'],[/aliyev|heydar/i,'aliyev-center'],[/cruise|boat/i,'bay-cruise']],Q=[[/museum|exhibition/i,'museum'],[/gobustan|temple|volcano|outside/i,'outside'],[/sea|water/i,'water'],[/old city/i,'old-city']],Z=[[/airport|gyd/i,'gyd'],[/old city/i,'old-city'],[/fairmont/i,'fairmont'],[/sea breeze/i,'sea-breeze'],[/gobustan/i,'gobustan'],[/gabala/i,'gabala'],[/shahdag/i,'shahdag'],[/cent(re|er)/i,'city-centre']],z=t=>(Z.find(x=>x[0].test(t||''))||[])[1];
  const A=[[/old city|inner city|icheri/i,'old-city'],[/\bsea|promenade|boulevard|\bbay\b/i,'seafront'],[/white city/i,'white-city'],[/nizami|fountain|cent(re|er)|metro/i,'nizami']],part=t=>(A.find(x=>x[0].test(t||''))||[,'all'])[1],plus=(d,n)=>new Date(+new Date(d+'T00:00Z')+n*864e5).toISOString().slice(0,10);
  const car=(a,b,c)=>T+(a&&b?`--${a}--${b}--${c||'sedan-economy'}`:''),stay=(where,from,to,n)=>`${H}results--${part(where)}`+(from?`--${from}--${to||plus(from,3)}--${n||2}`:'');
  const open=(u,say,label)=>{const a=document.createElement('a');a.href=u;a.className='fv-link';a.textContent=label;App.toast(say+' ');$('#toasts .fv-toast').append(a);a.click()};
- return{transfer:(a,b)=>open(car(z(a),z(b)),'Your trip is ready.','Open the transfer page'),hotel:(w,f,t,n)=>open(stay(w,f,t,n),'Your hotels are ready.','Open the hotels page'),
- links(){$$('a[data-next]').forEach(a=>{const h=a.getAttribute('href'),q=new URLSearchParams(h.split('?')[1]);if(h.startsWith('/baku/transfers'))a.href=car(q.get('from'),q.get('to'),q.get('car')&&q.get('car')+'-'+(q.get('level')||'economy'));else if(h.startsWith('/baku/hotels'))a.href=H+'results--'+q.get('area');else return;a.removeAttribute('data-next')})},
+ const see=(t,d,n)=>{const f=l=>(l.find(x=>x[0].test(t||''))||[])[1],p=f(P);return K+(p?`ticket-${p}`+(d?'--'+d:''):`tickets--${f(Q)||'all'}`+(d?`--${d}--${n||2}`:''))};
+ return{ticket:(t,d,n)=>open(see(t,d,n),'Your tickets are ready.','Open the tickets page'),transfer:(a,b)=>open(car(z(a),z(b)),'Your trip is ready.','Open the transfer page'),hotel:(w,f,t,n)=>open(stay(w,f,t,n),'Your hotels are ready.','Open the hotels page'),
+ links(){$$('a[data-next]').forEach(a=>{const h=a.getAttribute('href'),q=new URLSearchParams(h.split('?')[1]);if(h.startsWith('/baku/transfers'))a.href=car(q.get('from'),q.get('to'),q.get('car')&&q.get('car')+'-'+(q.get('level')||'economy'));else if(h.startsWith('/baku/hotels'))a.href=H+'results--'+q.get('area');else if(h.startsWith('/baku/tickets'))a.href=K+'ticket-'+h.split('/').pop();else return;a.removeAttribute('data-next')})},
  // the panel over the city: true when the next page exists
- form(f){const k=f.dataset.f;if(k==='transfer')this.transfer($('#c-from').value,$('#c-to').value);else if(k==='hotel'){const i=f.querySelectorAll('input');this.hotel(i[0].value,$('#c-stay').value,'',parseInt(i[2].value)||2)}else return false;return true}}})();
+ form(f){const k=f.dataset.f;if(k==='transfer')this.transfer($('#c-from').value,$('#c-to').value);else if(k==='hotel'){const i=f.querySelectorAll('input');this.hotel(i[0].value,$('#c-stay').value,'',parseInt(i[2].value)||2)}else if(k==='ticket')this.ticket('cruise');else return false;return true}}})();
 /* Baku: the approved moving scene. load() fetches the photo layers, play() draws the way, open(t) opens it from Baku's point on the Earth. */
 const City=(()=>{
  const host=$('#city'),scene=$('#scene'),q=s=>host.querySelector(s),qq=s=>[...host.querySelectorAll(s)],calm=matchMedia('(prefers-reduced-motion:reduce)').matches;

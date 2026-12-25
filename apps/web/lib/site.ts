@@ -27,4 +27,10 @@ export const PAGES = [
     title: 'Hotels in Baku',
     summary: 'Book a room at the shown price, or ask hotels for a better price.',
   },
+  {
+    path: '/baku/tickets',
+    markdown: '/baku/tickets.md',
+    title: 'Tickets in Baku',
+    summary: 'Tickets for sights, museums and events in Baku at a fixed price.',
+  },
 ] as const;
