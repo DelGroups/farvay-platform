@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { anonymous, bearer, emailOTP } from 'better-auth/plugins';
+import { authBaseURL } from './base-url';
 import { getDb, schema } from './db';
 import { sendSignInCode } from './email';
 import { moveGuestData } from './guests';
@@ -16,7 +17,7 @@ async function build() {
   const db = await getDb();
   return betterAuth({
     appName: 'Farvay',
-    baseURL: process.env.BETTER_AUTH_URL ?? process.env.SITE_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined),
+    baseURL: authBaseURL(),
     // Vercel names its own addresses (production, branch, this deployment) in standard variables; elsewhere these are empty.
     trustedOrigins: [process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL]
       .filter((h): h is string => Boolean(h))
