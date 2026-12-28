@@ -26,6 +26,10 @@ async function open(): Promise<Db> {
     // prepare: false works through connection poolers (Neon's pooled address, PgBouncer).
     const client = postgres(url, { max: 5, prepare: false });
     const db = drizzlePg(client, { schema });
+    // Previews share the live database for now (Vercel sets one DATABASE_URL for both): a preview never changes its
+    // tables or seeds it, unless MIGRATE_ON_START=1 is set for a preview that has a database of its own.
+    const preview = process.env.VERCEL_ENV === 'preview' && process.env.MIGRATE_ON_START !== '1';
+    if (preview) return db;
     if (process.env.MIGRATE_ON_START !== '0') {
       // Tables are created or updated on first use. A direct (unpooled) address is better for this when there is one.
       const direct = process.env.DATABASE_URL_UNPOOLED;

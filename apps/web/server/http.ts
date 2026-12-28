@@ -40,7 +40,7 @@ export async function publicApi(fn: () => Promise<Response>): Promise<Response> 
   }
 }
 
-function failure(e: unknown): Response {
+export function failure(e: unknown): Response {
   if (e instanceof ApiError) return json(errorBody(e.code, e.message, e.details), e.status);
   if (e instanceof ZodError)
     return json(
