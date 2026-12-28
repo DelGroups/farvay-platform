@@ -248,12 +248,12 @@ test('the work pages: support reads real requests and bookings, other roles and 
   expect(await (await sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: company })).json()).toMatchObject({ reminded: true, already: false });
   expect(await (await sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: company })).json()).toMatchObject({ already: true });
   expect((await sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: 'nobody' })).status()).toBe(404);
-  // Two quick presses for another company send one reminder.
+  // Two quick presses for another company send one reminder. (The test database answers one query at a time, so this
+  // guards the behaviour; the row lock is what makes it hold on the real database.)
   const other = work.partners.find((p: { service: string; id: string }) => p.service === 'transfer' && !p.id.startsWith('hotel-') && p.id !== company);
-  if (other) {
-    const both = await Promise.all([0, 1].map(() => sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: other.id }).then((r) => r.json())));
-    expect(both.filter((x: { already: boolean }) => !x.already)).toHaveLength(1);
-  }
+  expect(other, 'a second transfer company to remind').toBeTruthy();
+  const both = await Promise.all([0, 1].map(() => sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: other.id }).then((r) => r.json())));
+  expect(both.filter((x: { already: boolean }) => !x.already)).toHaveLength(1);
   expect((await owner.page.request.put('/api/v1/admin/rules', { data: { values: { 'limits.extraMinutes': 30 } } })).status()).toBe(200);
   const more = await sup.api.post(`/api/v1/admin/requests/${rid}/more-time`);
   expect(more.status(), await more.text()).toBe(200);

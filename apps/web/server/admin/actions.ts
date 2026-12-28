@@ -32,7 +32,8 @@ export async function remindPartner(db: Db, st: Staff, requestId: string, input:
   if (!p || p.service !== 'transfer') throw notFound('partner');
   // The request row is locked while we look, so two quick presses send one reminder, not two.
   const already = await db.transaction(async (tx) => {
-    await tx.select({ id: transferRequest.id }).from(transferRequest).where(eq(transferRequest.id, r.id)).for('update');
+    const [row] = await tx.select({ status: transferRequest.status }).from(transferRequest).where(eq(transferRequest.id, r.id)).for('update');
+    if (!row || row.status !== 'open') throw new ApiError(409, 'request_closed', 'This request is no longer open.');
     const [done] = await tx
       .select({ id: event.id })
       .from(event)
