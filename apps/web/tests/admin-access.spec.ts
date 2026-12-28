@@ -267,29 +267,41 @@ test('the work pages: support reads real requests and bookings, other roles and 
   }
   await expect(sup.page.getByText('Reminded').first()).toBeVisible();
 
-  // A company applies. Support cannot let it in; an owner can, and its email then opens the partner panel.
+  // A company applies. Nobody can approve it until the applicant shows the email is theirs (signs in with a code sent to it).
+  // Support cannot let it in; an owner can, and its email then opens the partner panel.
   const appEmail = `apply-${Date.now()}@demo-partner.example`;
   const sent = await rider.post('/api/v1/partner-applications', { data: { service: 'transfer', company: 'Test Lane Cars', email: appEmail } });
   expect(sent.status(), await sent.text()).toBe(201);
+  expect(await sent.json()).toMatchObject({ emailChecked: false, next: expect.stringContaining('confirm-email') });
   const appId = (await sent.json()).id as string;
   expect(await code(await sup.api.post(`/api/v1/admin/applications/${appId}/approve`))).toBe('not_allowed');
   expect(await code(await sup.api.post(`/api/v1/admin/applications/${appId}/decline`, { reason: 'No' }))).toBe('not_allowed');
-  const ok = await owner.api.post(`/api/v1/admin/applications/${appId}/approve`);
-  expect(ok.status(), await ok.text()).toBe(200);
-  expect(await code(await owner.api.post(`/api/v1/admin/applications/${appId}/approve`))).toBe('already_decided');
+  expect(await code(await owner.api.post(`/api/v1/admin/applications/${appId}/approve`))).toBe('email_not_checked');
+  const listed = (await (await owner.api.get('/api/v1/admin/work')).json()).applications.find((a: { id: string }) => a.id === appId);
+  expect(listed).toMatchObject({ emailChecked: false });
+  // Someone signed in with another email cannot confirm it, and gets the same answer as for a missing application.
+  expect(await code(await rider.post(`/api/v1/partner-applications/${appId}/confirm-email`))).toBe('application_not_found');
+  const stranger = await playwright.request.newContext({ baseURL });
+  expect((await stranger.post(`/api/v1/partner-applications/${appId}/confirm-email`)).status()).toBe(401);
+  await stranger.dispose();
   const newCo = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': `198.51.100.${100 + Math.floor(Math.random() * 50)}`, origin: baseURL! } });
   expect((await newCo.post('/api/auth/email-otp/send-verification-otp', { data: { email: appEmail, type: 'sign-in' } })).status()).toBe(200);
   expect((await newCo.post('/api/auth/sign-in/email-otp', { data: { email: appEmail, otp: '123456' } })).status()).toBe(200);
+  expect(await (await newCo.post(`/api/v1/partner-applications/${appId}/confirm-email`)).json()).toMatchObject({ emailChecked: true });
+  const ok = await owner.api.post(`/api/v1/admin/applications/${appId}/approve`);
+  expect(ok.status(), await ok.text()).toBe(200);
+  expect(await code(await owner.api.post(`/api/v1/admin/applications/${appId}/approve`))).toBe('already_decided');
   const co = await newCo.get('/api/v1/partner/me');
   expect(co.status(), await co.text()).toBe(200);
   expect(JSON.stringify(await co.json())).toContain('Test Lane Cars');
-  // Another application gets a no, with a reason.
+  // Another application gets a no, with a reason (it is never emailed to an address nobody confirmed).
   const second = await rider.post('/api/v1/partner-applications', { data: { service: 'hotel', company: 'Nope Hotel', email: `nope-${Date.now()}@demo-partner.example` } });
   const secondId = (await second.json()).id as string;
   expect((await owner.api.post(`/api/v1/admin/applications/${secondId}/decline`, { reason: 'We have enough for now' })).status()).toBe(200);
   expect(await code(await owner.api.post(`/api/v1/admin/applications/${secondId}/approve`))).toBe('already_decided');
-  // The same email cannot become owner of a second company.
-  const dup = await rider.post('/api/v1/partner-applications', { data: { service: 'transfer', company: 'Twice Cars', email: appEmail } });
+  // Applying while signed in with the same email confirms it at once. The same email still cannot own a second company.
+  const dup = await newCo.post('/api/v1/partner-applications', { data: { service: 'transfer', company: 'Twice Cars', email: appEmail } });
+  expect(await dup.json()).toMatchObject({ emailChecked: true });
   expect(await code(await owner.api.post(`/api/v1/admin/applications/${(await dup.json()).id}/approve`))).toBe('email_on_other_company');
   await newCo.dispose();
 

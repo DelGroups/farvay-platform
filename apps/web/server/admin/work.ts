@@ -129,7 +129,7 @@ export async function teamWork(db: Db) {
 
   return {
     partners,
-    applications: applications.map((a) => ({ id: a.id, service: a.service, company: a.company, contact: a.contactName, size: a.size, sentAt: a.createdAt })),
+    applications: applications.map((a) => ({ id: a.id, service: a.service, company: a.company, contact: a.contactName, size: a.size, emailChecked: !!a.emailCheck, sentAt: a.createdAt })),
     requests,
     bookings,
     since,

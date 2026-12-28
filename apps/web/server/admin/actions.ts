@@ -77,6 +77,10 @@ export async function approveApplication(db: Db, st: Staff, id: string) {
       if (!x) throw notFound('application');
       throw new ApiError(409, 'already_decided', `This application was already ${x.status}.`);
     }
+    // The applicant must have shown the email is theirs, or anyone could make someone else's address a company owner.
+    // A check made with the sample code on a test site only counts for a test team.
+    if (!(a.emailCheck === 'code' || (a.emailCheck === 'sample_code' && st.member.sample)))
+      throw new ApiError(409, 'email_not_checked', 'The applicant has not confirmed this email yet. It can be approved after they sign in with a code sent to it.');
     // One email works for one company in the partner panel: refuse rather than hide the new company.
     const [taken] = await tx.select({ id: partnerMember.id }).from(partnerMember).where(eq(partnerMember.email, a.email));
     if (taken) throw new ApiError(409, 'email_on_other_company', 'This email already works for another partner company. Ask them for another work email.');
@@ -107,6 +111,7 @@ export async function declineApplication(db: Db, st: Staff, id: string, input: z
     throw new ApiError(409, 'already_decided', `This application was already ${x.status}.`);
   }
   await record(db, 'partner_application', a.id, 'partner_application.declined', actor(st), { reason: input.reason });
-  await sendNotice(a.email, 'About your application to Farvay', `Thank you for applying. We cannot start now: ${input.reason}`);
+  // Staff-written words only go to an address the applicant proved is theirs.
+  if (a.emailCheck) await sendNotice(a.email, 'About your application to Farvay', `Thank you for applying. We cannot start now: ${input.reason}`);
   return { status: 'declined' };
 }

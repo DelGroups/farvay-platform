@@ -173,7 +173,8 @@
         on: 0,
         sent: when(a.sentAt),
         ask: esc(a.contact || ''),
-        of: esc(a.size || ''),
+        // Staff can only let a company in after the applicant confirmed the email by signing in with it.
+        of: esc([a.size, a.emailChecked ? '' : 'Email not confirmed yet'].filter(Boolean).join(' · ')),
         tel: '',
         papers: [],
       })),

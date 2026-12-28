@@ -57,6 +57,13 @@
       "when": 1798458200365,
       "tag": "0007_staff_may_enrol",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798488734849,
+      "tag": "0008_application_email_check",
+      "breakpoints": true
     }
   ]
 }

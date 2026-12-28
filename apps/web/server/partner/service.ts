@@ -252,9 +252,42 @@ export const ApplicationInput = z
   })
   .strict();
 
-export async function applyAsPartner(db: Db, input: z.infer<typeof ApplicationInput>) {
+type Me = { id: string; email: string } | null;
+
+/** Which email a signed-in person has proven with a code, or null (no sign-in, guest, deleted account). */
+async function provenEmail(db: Db, me: Me): Promise<string | null> {
+  if (!me) return null;
+  const [u] = await db.select().from(user).where(eq(user.id, me.id));
+  if (!u || !u.emailVerified || u.isAnonymous || u.deletedAt) return null;
+  return u.email.toLowerCase();
+}
+
+const emailCheck = () => (sandboxCodes() ? 'sample_code' : 'code');
+
+/**
+ * "Partner with us". Anyone may send it, but nobody can name someone else's email: the application waits until the
+ * applicant signs in with a code sent to that email (or already was signed in with it). Staff cannot approve it before.
+ */
+export async function applyAsPartner(db: Db, input: z.infer<typeof ApplicationInput>, me: Me = null) {
   const id = newId();
-  await db.insert(partnerApplication).values({ id, ...input, email: input.email.toLowerCase(), status: 'new' });
+  const email = input.email.toLowerCase();
+  const proven = (await provenEmail(db, me)) === email;
+  await db.insert(partnerApplication).values({ id, ...input, email, status: 'new', emailCheck: proven ? emailCheck() : null });
   await record(db, 'partner_application', id, 'partner_application.sent', 'public', { service: input.service });
-  return { id, status: 'new' };
+  if (proven) await record(db, 'partner_application', id, 'partner_application.email_checked', `user:${me!.id}`, { how: emailCheck() });
+  return { id, status: 'new', emailChecked: proven, ...(proven ? {} : { next: confirmHint(id) }) };
+}
+
+const confirmHint = (id: string) =>
+  `Sign in with an email code sent to the address in the application (POST /api/auth/email-otp/send-verification-otp, then /api/auth/sign-in/email-otp), then POST /api/v1/partner-applications/${id}/confirm-email.`;
+
+/** The applicant shows the email is theirs by being signed in with it. Other people get the same "not found" answer. */
+export async function confirmApplicationEmail(db: Db, id: string, me: Me) {
+  const email = await provenEmail(db, me);
+  const [a] = await db.select().from(partnerApplication).where(eq(partnerApplication.id, id));
+  if (!a || !email || a.email !== email) throw notFound('application');
+  if (a.emailCheck) return { id, emailChecked: true };
+  await db.update(partnerApplication).set({ emailCheck: emailCheck() }).where(eq(partnerApplication.id, id));
+  await record(db, 'partner_application', id, 'partner_application.email_checked', `user:${me!.id}`, { how: emailCheck() });
+  return { id, emailChecked: true };
 }
