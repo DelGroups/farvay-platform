@@ -21,7 +21,8 @@ today cannot be cancelled. Del has not confirmed this cancel rule as final; it i
 - The boat's seats: the page's sample numbers minus Farvay's own paid and still-payable orders, checked under a transaction lock per departure,
   so two people cannot take the last seat.
 - Payment: one sandbox payment per order, the same hosted-page flow as transfers and hotels (ADR 0002). Unpaid orders end after
-  `ticket.pay_minutes` (a database setting) and their seats go back; a payment that arrives too late is refunded at once.
+  `ticket.pay_minutes` (a database setting) and their seats go back; a payment that arrives too late, or after the order was
+  cancelled or expired (its payment voided), is refunded at once. Payment and cancel decide under the order's row lock.
 - Paid tickets get a short code each. Until a supplier exists the page marks them as a test booking, not valid at the gate.
 - Cancel: the whole order, free until the end of the day before its earliest visit; an unpaid order can always be cancelled.
 - Guests book without an email code (anonymous session); their orders join the account when they sign in. Orders show in My trips,

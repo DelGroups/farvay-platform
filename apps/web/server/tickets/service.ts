@@ -313,7 +313,18 @@ export async function settleTicketPayment(db: Db, paymentId: string, outcome: 's
     // The order row is locked first, the same order as cancelling, so the two cannot cross.
     const [o] = await tx.select().from(ticketOrder).where(eq(ticketOrder.id, p0.orderId)).for('update');
     const [p] = await tx.select().from(ticketPayment).where(eq(ticketPayment.id, paymentId)).for('update');
-    if (!o || !p || p.status !== 'pending') return p ?? p0; // repeated notice, or already voided: same answer
+    if (!o || !p) return p ?? p0;
+    if (p.status === 'voided' && outcome === 'succeeded') {
+      // The order ended (expired or cancelled) and the gateway still took the money: it goes straight back.
+      const [np] = await tx
+        .update(ticketPayment)
+        .set({ status: 'refunded', refundedMinor: p.amountMinor })
+        .where(and(eq(ticketPayment.id, p.id), eq(ticketPayment.status, 'voided')))
+        .returning();
+      await record(tx, 'ticket_payment', p.id, 'payment.refunded', 'system', { reason: 'paid_after_order_ended', amountMinor: p.amountMinor });
+      return np!;
+    }
+    if (p.status !== 'pending') return p; // repeated notice: same answer
     if (outcome === 'failed') {
       const [np] = await tx
         .update(ticketPayment)
