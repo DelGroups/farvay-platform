@@ -380,6 +380,16 @@ export async function settleHotelPayment(db: Db, paymentId: string, outcome: 'su
       return np!;
     }
     if (b.status !== 'awaiting_payment' || b.dueAt <= now) {
+      // Too late, or the booking ended meanwhile. Money taken for a charge goes straight back; a hold or a card check is let go.
+      if (p.kind === 'charge') {
+        const [np] = await tx
+          .update(hotelPayment)
+          .set({ status: 'refunded', refundedMinor: p.amountMinor })
+          .where(and(eq(hotelPayment.id, p.id), eq(hotelPayment.status, 'pending')))
+          .returning();
+        await record(tx, 'hotel_payment', p.id, 'payment.refunded', 'system', { reason: 'too_late', amountMinor: p.amountMinor });
+        return np!;
+      }
       const [np] = await tx.update(hotelPayment).set({ status: 'voided' }).where(and(eq(hotelPayment.id, p.id), eq(hotelPayment.status, 'pending'))).returning();
       await record(tx, 'hotel_payment', p.id, 'payment.voided', 'system', { reason: 'too_late' });
       return np!;
