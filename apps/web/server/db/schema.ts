@@ -404,5 +404,7 @@ export const partnerApplication = pgTable('partner_application', {
   size: text('size'),
   note: text('note'),
   status: text('status').notNull(), // new | approved | declined
+  // How the applicant proved the email is theirs: null (not yet) | 'code' (signed in with an email code) | 'sample_code' (test site).
+  emailCheck: text('email_check'),
   createdAt: created(),
 });
