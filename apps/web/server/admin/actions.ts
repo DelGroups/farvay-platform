@@ -30,12 +30,19 @@ export async function remindPartner(db: Db, st: Staff, requestId: string, input:
   const r = await openRequest(db, requestId);
   const [p] = await db.select().from(provider).where(eq(provider.id, input.partner));
   if (!p || p.service !== 'transfer') throw notFound('partner');
-  const [done] = await db
-    .select({ id: event.id })
-    .from(event)
-    .where(and(eq(event.entity, 'request'), eq(event.entityId, r.id), eq(event.type, 'request.reminded'), sql`${event.data}->>'partner' = ${p.id}`));
-  if (done) return { reminded: true, already: true };
-  await record(db, 'request', r.id, 'request.reminded', actor(st), { partner: p.id });
+  // The request row is locked while we look, so two quick presses send one reminder, not two.
+  const already = await db.transaction(async (tx) => {
+    const [row] = await tx.select({ status: transferRequest.status }).from(transferRequest).where(eq(transferRequest.id, r.id)).for('update');
+    if (!row || row.status !== 'open') throw new ApiError(409, 'request_closed', 'This request is no longer open.');
+    const [done] = await tx
+      .select({ id: event.id })
+      .from(event)
+      .where(and(eq(event.entity, 'request'), eq(event.entityId, r.id), eq(event.type, 'request.reminded'), sql`${event.data}->>'partner' = ${p.id}`));
+    if (done) return true;
+    await record(tx, 'request', r.id, 'request.reminded', actor(st), { partner: p.id });
+    return false;
+  });
+  if (already) return { reminded: true, already: true };
   const team = await db.select({ email: partnerMember.email }).from(partnerMember).where(eq(partnerMember.providerId, p.id));
   for (const m of team)
     await sendNotice(m.email, `A traveller is waiting: ${r.ref}`, `A request is waiting for your price: ${r.fromPlace} to ${r.toPlace}. Open the partner panel at /partner#requests to send an offer.`);
