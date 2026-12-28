@@ -25,6 +25,11 @@ export const DEFAULT_SETTINGS: Record<string, unknown> = {
   'hotel.better_price_hold_hours': 24,
   'hotel.sample_answers': true,
   'ticket.pay_minutes': 15,
+  /**
+   * Automatic prices for transfer companies (ADR 0012): off | sample_only | on. Only sample companies until Del decides
+   * whether a price may go out before a person at the company has seen the luggage.
+   */
+  'transfer.auto_price': 'sample_only',
 };
 
 /** How each sample hotel answers "ask for a better price", as in the approved design: price factor (0 = no lower price) and seconds to answer. */

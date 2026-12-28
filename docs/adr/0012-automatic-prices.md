@@ -1,6 +1,9 @@
 # ADR 0012: A transfer company's automatic prices
 
 Status: accepted, 2026-12-28. The luggage rule in it is a working default chosen by the coordinator; Del to confirm or change.
+Until Del decides whether a price may go out before a person at the company has seen the luggage (Del's luggage rules say
+the driver sees amount and size before giving a price), the database setting `transfer.auto_price` is `sample_only`:
+only sample companies send automatic prices. `off` stops all; `on` lets real companies use their rules too.
 
 ## Context
 

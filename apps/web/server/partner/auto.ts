@@ -133,11 +133,14 @@ export function autoDecision(
 
 /** Sends the automatic offers for a new request. Runs inside the request's own transaction. */
 export async function sendAutoOffers(db: Db, r: typeof transferRequest.$inferSelect, now = new Date()) {
+  // Farvay's own switch (a database setting): off, only sample companies (until Del decides), or on.
+  const mode = await getSetting<'off' | 'sample_only' | 'on'>(db, 'transfer.auto_price');
+  if (mode !== 'on' && mode !== 'sample_only') return 0;
   const rows = await db
     .select({ a: autoPrice, p: provider })
     .from(autoPrice)
     .innerJoin(provider, eq(provider.id, autoPrice.providerId))
-    .where(and(eq(autoPrice.on, true), eq(provider.service, 'transfer')));
+    .where(and(eq(autoPrice.on, true), eq(provider.service, 'transfer'), ...(mode === 'sample_only' ? [eq(provider.sample, true)] : [])));
   if (!rows.length) return 0;
   const cap = await getSetting<CapacityTable>(db, 'transfer.capacity').catch(() => null);
   if (!cap) return 0;

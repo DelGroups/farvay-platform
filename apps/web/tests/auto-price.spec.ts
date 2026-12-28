@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { findRoad } from '@/lib/transfers';
 import { getDb } from '@/server/db';
-import { autoPrice, offer, provider, user } from '@/server/db/schema';
+import { autoPrice, offer, provider, setting, user } from '@/server/db/schema';
 import { settlePayment, startPayment } from '@/server/payments';
 import { autoDecision, ruledPrice, saveAutoRules, type AutoInput } from '@/server/partner/auto';
 import { confirmLuggage, myBookings, type Partner } from '@/server/partner/service';
@@ -89,7 +89,19 @@ test('automatic prices go out only for requests that fit the rules, and the bags
   expect((await mine(still.id)).length).toBe(1);
   await db.update(autoPrice).set({ on: false }).where(eq(autoPrice.providerId, badId));
 
-  // Switched off: nothing more goes out.
+  // Farvay's own switch: only sample companies until Del decides; off stops every company.
+  const realId = `auto-real-${tag}`;
+  await db.insert(provider).values({ id: realId, name: 'Real Rules Cars', service: 'transfer', sample: false });
+  await db.insert(autoPrice).values({ providerId: realId, on: true, lowSedanMinor: 2000, lowSuvMinor: 3000, lowVanMinor: 3800, perKmMinor: 100, hours: 'all', cars: rules.cars, updatedAt: new Date() });
+  const sampleOnly = await ask({});
+  expect((await db.select().from(offer).where(eq(offer.requestId, sampleOnly.id))).filter((o) => o.providerId === realId)).toEqual([]);
+  expect((await mine(sampleOnly.id)).length).toBe(1);
+  await db.insert(setting).values({ key: 'transfer.auto_price', value: 'off' }).onConflictDoUpdate({ target: setting.key, set: { value: 'off' } });
+  expect(await mine((await ask({})).id)).toEqual([]);
+  await db.update(setting).set({ value: 'sample_only' }).where(eq(setting.key, 'transfer.auto_price'));
+  await db.update(autoPrice).set({ on: false }).where(eq(autoPrice.providerId, realId));
+
+  // Switched off by the company: nothing more goes out.
   await saveAutoRules(db, p, { ...rules, on: false });
   expect(await mine((await ask({})).id)).toEqual([]);
 });
