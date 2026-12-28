@@ -120,3 +120,34 @@ test('the account API: only your own account, and no sample person on the page',
   await page.goto('/account#help');
   await expect(page.locator('body')).not.toContainText('Anna Weber');
 });
+
+test('"Partner with us" really sends the application, and signing in with that email confirms it', async ({ page }, info) => {
+  const email = `apply-page-${info.project.name}-${Date.now()}@demo-partner.example`;
+  // Its own address, so the sign-in limit is not shared with the other sign-ins in this file.
+  await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': info.project.name === 'phone' ? '198.51.100.33' : '198.51.100.32' });
+  await page.goto('/account#partners');
+  await expect.poll(() => view(page)).toBe('partners');
+  const cookies = B(page, 'Only the needed ones').first();
+  if (await cookies.isVisible()) await cookies.click();
+  const form = page.locator('#f38');
+  await form.getByLabel('What you offer').selectOption('car');
+  await form.getByLabel('Company or driver name').fill('Page Lane Cars');
+  await form.getByLabel('Email').fill(email);
+  await form.getByLabel('Phone').fill('+994 50 123 45 67');
+  const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/partner-applications') && r.request().method() === 'POST');
+  await form.getByRole('button', { name: 'Send' }).click();
+  const res = await sent;
+  expect(res.status()).toBe(201);
+  const app = await res.json();
+  expect(app).toMatchObject({ emailChecked: false });
+  await expect.poll(() => view(page)).toBe('partner-sent');
+  await expect(page.locator('#toasts')).toContainText(`sign in with ${email}`);
+
+  // Signing in with that email on this device confirms it.
+  const confirmed = page.waitForResponse((r) => r.url().endsWith(`/api/v1/partner-applications/${app.id}/confirm-email`));
+  await page.goto('/account#sign-in');
+  await page.getByLabel('Your email').fill(email);
+  await B(page, 'Continue with email').click();
+  await code(page, '123456');
+  expect((await confirmed).status()).toBe(200);
+});

@@ -57,6 +57,7 @@
   /* ---------- who is signed in ---------- */
   function wear(m) {
     me = m;
+    confirmApplication();
     S.in = true;
     S.name = m.name || "";
     S.email = m.email || "";
@@ -198,6 +199,58 @@
     data ? data.upcoming.map((t) => trip(view(t))).join("") : sampleOffl();
   void sampleList;
   void sampleSoon;
+
+  /* ---------- "Partner with us" ---------- */
+  // The design checks the form and shows the thank-you page; then the application is really sent. If the person is not
+  // signed in with that email, staff cannot approve it until they are: we keep its number here and confirm it at the
+  // next sign-in on this device (or they can do it later through the API).
+  const PENDING = "farvay.application";
+  const SERVICE = { car: "transfer", room: "hotel", tick: "ticket" };
+  async function confirmApplication() {
+    let id = null;
+    try {
+      id = localStorage.getItem(PENDING);
+    } catch {
+      return;
+    }
+    if (!id) return;
+    try {
+      await call("POST", `/api/v1/partner-applications/${encodeURIComponent(id)}/confirm-email`);
+      localStorage.removeItem(PENDING);
+      toast("Your partner application is confirmed. We answer within two working days");
+    } catch (err) {
+      // Another email, or an old number: nothing to confirm here.
+      if (err.status === 404) localStorage.removeItem(PENDING);
+    }
+  }
+  addEventListener("submit", (e) => {
+    if (e.target.id !== "f38") return;
+    setTimeout(async () => {
+      if (location.hash !== "#partner-sent" && document.body.dataset.v !== "partner-sent") return;
+      const v = (sel) => (document.querySelector(sel)?.value || "").trim();
+      const email = v("#k-mail");
+      try {
+        const r = await call("POST", "/api/v1/partner-applications", {
+          service: SERVICE[v("#k-type")] || "transfer",
+          company: v("#k-co"),
+          email,
+          phone: v("#k-tel") || undefined,
+          size: v("#k-n") || undefined,
+        });
+        if (!r.emailChecked) {
+          try {
+            localStorage.setItem(PENDING, r.id);
+          } catch {
+            /* private mode: they can still confirm through the API */
+          }
+          toast(`One more step: sign in with ${email} to confirm it is your email`);
+        }
+      } catch (err) {
+        toast(err.message);
+        go("partners");
+      }
+    }, 0);
+  });
 
   /* ---------- email and code ---------- */
   addEventListener(
