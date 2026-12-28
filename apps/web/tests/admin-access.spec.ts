@@ -199,6 +199,60 @@ test('the server closes the panel when unused or too long, and asks the device a
   await ctx.close();
 });
 
+test('the work pages: support reads real requests and bookings, other roles and strangers do not', async ({ browser, playwright, baseURL }) => {
+  // A traveller (with a name that tries to be HTML) asks for offers.
+  const rider = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': `198.51.100.${60 + Math.floor(Math.random() * 30)}`, origin: baseURL! } });
+  const email = `work-rider-${Date.now()}@example.com`;
+  expect((await rider.post('/api/auth/email-otp/send-verification-otp', { data: { email, type: 'sign-in' } })).status()).toBe(200);
+  expect((await rider.post('/api/auth/sign-in/email-otp', { data: { email, otp: '123456' } })).status()).toBe(200);
+  expect((await rider.patch('/api/v1/me', { data: { name: '<b>Ana</b> Rider' } })).status()).toBe(200);
+  const made = await rider.post('/api/v1/transfers/requests', {
+    headers: { 'Idempotency-Key': `work-${Date.now()}` },
+    data: { from: 'Baku airport', to: 'City centre', pickupAt: new Date(Date.now() + 3 * 86400000).toISOString(), car: 'sedan', level: 'comfort', people: 2 },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const ref = (await made.json()).request.ref as string;
+  // Nobody who is not on the team reads it.
+  expect((await rider.get('/api/v1/admin/work')).status()).toBe(403);
+  expect(await code(await rider.get('/api/v1/admin/work', { headers: { cookie: '' } }))).toBe('sign_in_required');
+
+  const ctx = await browser.newContext();
+  const owner = await person(ctx, 'work@demo-admin.example');
+  await owner.signIn();
+  expect(await owner.run('addDevice')).toBe('ok');
+  for (const [m, role] of [['work-support@demo-admin.example', 'support'], ['work-money@demo-admin.example', 'money']])
+    expect([201, 409]).toContain((await owner.api.post('/api/v1/admin/staff', { email: m, role })).status());
+
+  const ctx2 = await browser.newContext();
+  const sup = await person(ctx2, 'work-support@demo-admin.example');
+  await sup.signIn();
+  expect(await sup.run('addDevice')).toBe('ok');
+  const w = await sup.api.get('/api/v1/admin/work');
+  expect(w.status()).toBe(200);
+  const work = await w.json();
+  const mine = work.requests.find((r: { ref: string }) => r.ref === ref);
+  expect(mine).toMatchObject({ traveller: '<b>Ana</b> Rider', people: 2, from: 'Baku airport' });
+  expect(mine).not.toHaveProperty('email');
+  expect(work.partners.length).toBeGreaterThan(0);
+
+  // The page shows the name as text, never as HTML.
+  await sup.page.goto('/admin#requests');
+  await expect(sup.page.getByRole('heading', { level: 1 })).toHaveText('Requests');
+  await expect(sup.page.locator('#main')).toContainText('<b>Ana</b> Rider');
+  await expect(sup.page.locator('#main b', { hasText: 'Ana' })).toHaveCount(0);
+  await expect(sup.page.getByRole('note')).toContainText('Real requests, bookings and companies');
+
+  // The money role does not read travellers' requests.
+  const ctx3 = await browser.newContext();
+  const money = await person(ctx3, 'work-money@demo-admin.example');
+  await money.signIn();
+  expect(await money.run('addDevice')).toBe('ok');
+  const no = await money.api.get('/api/v1/admin/work');
+  expect(no.status()).toBe(403);
+  expect(await code(no)).toBe('not_allowed');
+  await Promise.all([ctx.close(), ctx2.close(), ctx3.close(), rider.dispose()]);
+});
+
 // Runs last in this file: it takes the other test owners off the team.
 test('the background check does not keep an unused panel open', async ({ browser }) => {
   test.setTimeout(90000);

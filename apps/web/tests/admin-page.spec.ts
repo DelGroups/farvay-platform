@@ -53,6 +53,19 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   await expect(page.getByRole('note')).toContainText('Sample data');
   const me = await page.evaluate(() => fetch('/api/v1/admin/me').then((r) => r.json()));
   expect(me.me).toMatchObject({ role: 'support', codesLeft: 10, devices: 1 });
+  // Every page a support person can open draws without a script error, with real companies and bookings in it.
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  for (const h of ['requests', 'requests--none', 'bookings', 'bookings--today', 'partners', 'partners--new', 'live', 'support', 'dashboard']) {
+    await page.evaluate((x) => (location.hash = x), h);
+    await expect(page).toHaveURL(new RegExp(`#${h}$`));
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  }
+  await page.evaluate(() => (location.hash = 'partners'));
+  await page.locator('#main table a').first().click();
+  await expect(page).toHaveURL(/#partner-/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(errors).toEqual([]);
   // A support person sees their own work, not the money or people pages.
   await expect(page.locator('#nav')).toContainText('Bookings');
   await expect(page.locator('#nav')).not.toContainText('Payouts');

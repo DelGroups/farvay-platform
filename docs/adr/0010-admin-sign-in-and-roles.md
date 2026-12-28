@@ -45,3 +45,6 @@ sensitive steps, roles. The sample code 123456 accepted on test deployments must
 - The admin panel needs a real email service (`EMAIL_API_KEY`) and `SANDBOX_CODES` off before anyone can use it on the
   live site; until then it stays closed there.
 - Device checks need a named host (WebAuthn): tests run on `localhost`.
+
+## Work pages (2026-12-28)
+`GET /api/v1/admin/work` is for owners and support only, and read only. It returns open transfer requests with their visible offers, bookings from the last 30 days, the companies and new partner applications. A traveller appears by the name on their account (or "Guest"); no email or phone number is sent. The page escapes every one of these texts before the design shows them. Money, payouts, shares and partner papers stay samples, and the pages say so, until they are built.
