@@ -54,7 +54,8 @@ function hotelPage(r: NonNullable<Awaited<ReturnType<typeof getHotelPaymentForCh
   if (b.status === 'waiting_hotel')
     return page('Waiting for the hotel', `${tag}<h1>${name} answers within 30 minutes</h1><p>Booking ${esc(b.ref)}. In this test you choose the hotel’s answer.</p>${form('hotel_yes', 'The hotel says yes', true)}${form('hotel_no', 'The hotel has no room')}`);
   const word = { confirmed: 'Booked', declined: 'The hotel has no room', cancelled: 'Cancelled', expired: 'Not paid in time' }[b.status] ?? 'Not paid';
-  return page('Payment', `${tag}<h1>${esc(word)}</h1><p>Booking ${esc(b.ref)}, ${name}: ${total}.</p><p><a href="/api/v1/hotels/bookings/${esc(b.id)}">See the booking</a></p>`);
+  const back = p.status === 'refunded' ? ' The money went back to your card.' : '';
+  return page('Payment', `${tag}<h1>${esc(word)}</h1><p>Booking ${esc(b.ref)}, ${name}: ${total}.${back}</p><p><a href="/api/v1/hotels/bookings/${esc(b.id)}">See the booking</a></p>`);
 }
 
 function ticketPage(r: NonNullable<Awaited<ReturnType<typeof getTicketPaymentForCheckout>>>) {
@@ -79,7 +80,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { p, b } = r.row!;
   const amount = `${(p.amountMinor / 100).toFixed(0)} ${esc(p.currency)}`;
   if (p.status !== 'pending')
-    return page('Payment', `<span class="tag">Test payment</span><h1>${p.status === 'succeeded' ? 'Paid' : 'Not paid'}</h1><p>Booking ${esc(b.ref)}: ${amount}.</p><p><a href="/api/v1/bookings/${esc(b.id)}">See the booking</a></p>`);
+    return page('Payment', `<span class="tag">Test payment</span><h1>${p.status === 'succeeded' ? 'Paid' : p.status === 'refunded' ? 'Paid back' : 'Not paid'}</h1><p>Booking ${esc(b.ref)}: ${amount}.</p><p><a href="/api/v1/bookings/${esc(b.id)}">See the booking</a></p>`);
   return page(
     'Pay',
     `<span class="tag">Test payment, no real money</span><h1>Pay for booking ${esc(b.ref)}</h1><p>This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Farvay.</p><p class="sum">${amount}</p>

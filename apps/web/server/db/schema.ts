@@ -168,7 +168,7 @@ export const payment = pgTable('payment', {
   amountMinor: integer('amount_minor').notNull(),
   currency: text('currency').notNull(),
   idempotencyKey: text('idempotency_key').notNull().unique(),
-  status: text('status').notNull(), // pending | succeeded | failed | refunded
+  status: text('status').notNull(), // pending | succeeded | failed | refunded | voided (the hold was cancelled before the money came)
   createdAt: created(),
 });
 

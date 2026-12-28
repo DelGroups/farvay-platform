@@ -288,6 +288,7 @@ async function refresh(db: Db, b: typeof hotelBooking.$inferSelect, now = new Da
   if (b.dueAt > now || !['awaiting_payment', 'waiting_hotel'].includes(b.status)) return b;
   const next = b.status === 'awaiting_payment' ? 'expired' : 'declined';
   return db.transaction(async (tx) => {
+    await tx.select({ id: hotelBooking.id }).from(hotelBooking).where(eq(hotelBooking.id, b.id)).for('update');
     const [nb] = await tx
       .update(hotelBooking)
       .set({ status: next })
@@ -356,31 +357,44 @@ export async function getHotelPaymentForCheckout(db: Db, paymentId: string) {
 export async function settleHotelPayment(db: Db, paymentId: string, outcome: 'succeeded' | 'failed', now = new Date()) {
   const answerMinutes = await getSetting<number>(db, 'hotel.answer_minutes');
   return db.transaction(async (tx) => {
-    const [p] = await tx.select().from(hotelPayment).where(eq(hotelPayment.id, paymentId));
-    if (!p) throw notFound('payment');
+    const [p0] = await tx.select().from(hotelPayment).where(eq(hotelPayment.id, paymentId));
+    if (!p0) throw notFound('payment');
+    // The booking row is locked first, as cancelling and the hotel's answer do, so they cannot cross.
+    const [b] = await tx.select().from(hotelBooking).where(eq(hotelBooking.id, p0.bookingId)).for('update');
+    const [p] = await tx.select().from(hotelPayment).where(eq(hotelPayment.id, paymentId)).for('update');
+    if (!p || !b) return p ?? p0;
+    if (p.status === 'voided' && outcome === 'succeeded' && p.kind === 'charge') {
+      // The booking ended meanwhile and the gateway still took the money: it goes straight back.
+      const [np] = await tx
+        .update(hotelPayment)
+        .set({ status: 'refunded', refundedMinor: p.amountMinor })
+        .where(and(eq(hotelPayment.id, p.id), eq(hotelPayment.status, 'voided')))
+        .returning();
+      await record(tx, 'hotel_payment', p.id, 'payment.refunded', 'system', { reason: 'paid_after_booking_ended', amountMinor: p.amountMinor });
+      return np!;
+    }
     if (p.status !== 'pending') return p; // repeated notice: same answer
-    const [b] = await tx.select().from(hotelBooking).where(eq(hotelBooking.id, p.bookingId));
     if (outcome === 'failed') {
-      const [np] = await tx.update(hotelPayment).set({ status: 'failed' }).where(eq(hotelPayment.id, p.id)).returning();
+      const [np] = await tx.update(hotelPayment).set({ status: 'failed' }).where(and(eq(hotelPayment.id, p.id), eq(hotelPayment.status, 'pending'))).returning();
       await record(tx, 'hotel_payment', p.id, 'payment.failed', 'gateway:sandbox');
       return np!;
     }
-    if (b!.status !== 'awaiting_payment' || b!.dueAt <= now) {
-      const [np] = await tx.update(hotelPayment).set({ status: 'voided' }).where(eq(hotelPayment.id, p.id)).returning();
+    if (b.status !== 'awaiting_payment' || b.dueAt <= now) {
+      const [np] = await tx.update(hotelPayment).set({ status: 'voided' }).where(and(eq(hotelPayment.id, p.id), eq(hotelPayment.status, 'pending'))).returning();
       await record(tx, 'hotel_payment', p.id, 'payment.voided', 'system', { reason: 'too_late' });
       return np!;
     }
     const status = p.kind === 'charge' ? 'captured' : p.kind === 'hold' ? 'authorized' : 'verified';
-    const [np] = await tx.update(hotelPayment).set({ status }).where(eq(hotelPayment.id, p.id)).returning();
+    const [np] = await tx.update(hotelPayment).set({ status }).where(and(eq(hotelPayment.id, p.id), eq(hotelPayment.status, 'pending'))).returning();
     await record(tx, 'hotel_payment', p.id, `payment.${status}`, 'gateway:sandbox', { amountMinor: p.amountMinor });
-    const h = hotelById(b!.hotelId)!;
-    const atOnce = h.confirmsAtOnce || b!.rate === 'offer';
+    const h = hotelById(b.hotelId)!;
+    const atOnce = h.confirmsAtOnce || b.rate === 'offer';
     const next = atOnce ? 'confirmed' : 'waiting_hotel';
     await tx
       .update(hotelBooking)
-      .set({ status: next, dueAt: atOnce ? b!.dueAt : new Date(now.getTime() + answerMinutes * 60_000) })
-      .where(eq(hotelBooking.id, b!.id));
-    await record(tx, 'hotel_booking', b!.id, atOnce ? 'booking.confirmed' : 'booking.sent_to_hotel', 'system', { paymentId: p.id });
+      .set({ status: next, dueAt: atOnce ? b.dueAt : new Date(now.getTime() + answerMinutes * 60_000) })
+      .where(and(eq(hotelBooking.id, b.id), eq(hotelBooking.status, 'awaiting_payment')));
+    await record(tx, 'hotel_booking', b.id, atOnce ? 'booking.confirmed' : 'booking.sent_to_hotel', 'system', { paymentId: p.id });
     return np!;
   });
 }
@@ -388,13 +402,13 @@ export async function settleHotelPayment(db: Db, paymentId: string, outcome: 'su
 /** The hotel's answer within 30 minutes. From the hotel's own panel later; from the sandbox test page now. */
 export async function hotelAnswer(db: Db, bookingId: string, answer: 'yes' | 'no', by: string, now = new Date()) {
   return db.transaction(async (tx) => {
-    const [b] = await tx.select().from(hotelBooking).where(eq(hotelBooking.id, bookingId));
+    const [b] = await tx.select().from(hotelBooking).where(eq(hotelBooking.id, bookingId)).for('update');
     if (!b) throw notFound('booking');
     if (b.status !== 'waiting_hotel' || b.dueAt <= now) throw new ApiError(409, 'not_waiting', `This booking is ${b.status}.`);
     await tx
       .update(hotelBooking)
       .set({ status: answer === 'yes' ? 'confirmed' : 'declined' })
-      .where(eq(hotelBooking.id, b.id));
+      .where(and(eq(hotelBooking.id, b.id), eq(hotelBooking.status, 'waiting_hotel')));
     await record(tx, 'hotel_booking', b.id, answer === 'yes' ? 'booking.confirmed' : 'booking.declined', by);
     const pays = await tx
       .select()
@@ -416,19 +430,31 @@ export async function hotelAnswer(db: Db, bookingId: string, answer: 'yes' | 'no
 /* ---------- Cancelling ---------- */
 
 export async function cancelBooking(db: Db, userId: string, id: string, now = new Date()) {
-  const b = await ownBooking(db, userId, id);
-  if (b.status === 'cancelled') return { booking: b, refund: 0, charge: 0 };
-  if (!['awaiting_payment', 'waiting_hotel', 'confirmed'].includes(b.status))
-    throw new ApiError(409, 'cannot_cancel', `A ${b.status} booking cannot be cancelled.`);
-  const free = b.status !== 'confirmed' || (b.freeCancelUntil !== null && bakuToday(now) <= b.freeCancelUntil);
+  await ownBooking(db, userId, id); // 404 for anyone else; ends what has run out
   return db.transaction(async (tx) => {
-    const [nb] = await tx.update(hotelBooking).set({ status: 'cancelled' }).where(eq(hotelBooking.id, b.id)).returning();
+    // Decided under the booking's row lock, so a payment or the hotel's answer arriving now waits and then sees the cancel.
+    const [b] = await tx
+      .select()
+      .from(hotelBooking)
+      .where(and(eq(hotelBooking.id, id), eq(hotelBooking.customerId, userId)))
+      .for('update');
+    if (!b) throw notFound('booking');
+    if (b.status === 'cancelled') return { booking: b, refund: 0, charge: 0 };
+    if (!['awaiting_payment', 'waiting_hotel', 'confirmed'].includes(b.status))
+      throw new ApiError(409, 'cannot_cancel', `A ${b.status} booking cannot be cancelled.`);
+    const free = b.status !== 'confirmed' || (b.freeCancelUntil !== null && bakuToday(now) <= b.freeCancelUntil);
+    const [nb] = await tx
+      .update(hotelBooking)
+      .set({ status: 'cancelled' })
+      .where(and(eq(hotelBooking.id, b.id), eq(hotelBooking.status, b.status)))
+      .returning();
     let refund = 0,
       charge = 0;
     const pays = await tx
       .select()
       .from(hotelPayment)
-      .where(and(eq(hotelPayment.bookingId, b.id), inArray(hotelPayment.status, ['pending', 'authorized', 'verified', 'captured'])));
+      .where(and(eq(hotelPayment.bookingId, b.id), inArray(hotelPayment.status, ['pending', 'authorized', 'verified', 'captured'])))
+      .for('update');
     for (const p of pays) {
       if (p.status === 'captured') {
         // Paid online: everything back if free; after the free day, a no-refund rate keeps it all, a flexible one keeps the first night.
