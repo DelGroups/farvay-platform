@@ -184,7 +184,7 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
     return { it, p, combo, people, price: itemPrice(p, it.quantities, combo) };
   });
   const total = lines.reduce((s, l) => s + l.price, 0);
-  if (input.expectedTotal !== undefined && input.expectedTotal !== total)
+  if (input.expectedTotal !== undefined && Math.round(input.expectedTotal * 100) !== Math.round(total * 100))
     throw new ApiError(409, 'price_changed', `The price is now ${total} AZN.`, { total });
   if (input.items.some((i) => placeById(i.place)?.slots) && !input.phone)
     throw new ApiError(422, 'phone_needed', 'Give a phone number for the boat: we call only if the wind stops it.');
@@ -248,6 +248,7 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
 async function refresh(db: Db, o: typeof ticketOrder.$inferSelect, now = new Date()) {
   if (o.status !== 'awaiting_payment' || o.dueAt > now) return o;
   return db.transaction(async (tx) => {
+    await tx.select({ id: ticketOrder.id }).from(ticketOrder).where(eq(ticketOrder.id, o.id)).for('update');
     const [no] = await tx
       .update(ticketOrder)
       .set({ status: 'expired' })
@@ -307,27 +308,44 @@ export async function getTicketPaymentForCheckout(db: Db, paymentId: string) {
 /** What the gateway says after the card step. Paid: the tickets get their door codes. */
 export async function settleTicketPayment(db: Db, paymentId: string, outcome: 'succeeded' | 'failed', now = new Date()) {
   return db.transaction(async (tx) => {
-    const [p] = await tx.select().from(ticketPayment).where(eq(ticketPayment.id, paymentId));
-    if (!p) throw notFound('payment');
-    if (p.status !== 'pending') return p; // repeated notice: same answer
-    const [o] = await tx.select().from(ticketOrder).where(eq(ticketOrder.id, p.orderId));
+    const [p0] = await tx.select().from(ticketPayment).where(eq(ticketPayment.id, paymentId));
+    if (!p0) throw notFound('payment');
+    // The order row is locked first, the same order as cancelling, so the two cannot cross.
+    const [o] = await tx.select().from(ticketOrder).where(eq(ticketOrder.id, p0.orderId)).for('update');
+    const [p] = await tx.select().from(ticketPayment).where(eq(ticketPayment.id, paymentId)).for('update');
+    if (!o || !p || p.status !== 'pending') return p ?? p0; // repeated notice, or already voided: same answer
     if (outcome === 'failed') {
-      const [np] = await tx.update(ticketPayment).set({ status: 'failed' }).where(eq(ticketPayment.id, p.id)).returning();
+      const [np] = await tx
+        .update(ticketPayment)
+        .set({ status: 'failed' })
+        .where(and(eq(ticketPayment.id, p.id), eq(ticketPayment.status, 'pending')))
+        .returning();
       await record(tx, 'ticket_payment', p.id, 'payment.failed', 'gateway:sandbox');
       return np!;
     }
-    if (o!.status !== 'awaiting_payment' || o!.dueAt <= now) {
-      // Paid too late: the money goes straight back.
-      const [np] = await tx.update(ticketPayment).set({ status: 'refunded', refundedMinor: p.amountMinor }).where(eq(ticketPayment.id, p.id)).returning();
+    if (o.status !== 'awaiting_payment' || o.dueAt <= now) {
+      // Paid too late, or the order ended meanwhile: the money goes straight back.
+      const [np] = await tx
+        .update(ticketPayment)
+        .set({ status: 'refunded', refundedMinor: p.amountMinor })
+        .where(and(eq(ticketPayment.id, p.id), eq(ticketPayment.status, 'pending')))
+        .returning();
       await record(tx, 'ticket_payment', p.id, 'payment.refunded', 'system', { reason: 'too_late', amountMinor: p.amountMinor });
       return np!;
     }
-    const [np] = await tx.update(ticketPayment).set({ status: 'captured' }).where(eq(ticketPayment.id, p.id)).returning();
+    const [np] = await tx
+      .update(ticketPayment)
+      .set({ status: 'captured' })
+      .where(and(eq(ticketPayment.id, p.id), eq(ticketPayment.status, 'pending')))
+      .returning();
     await record(tx, 'ticket_payment', p.id, 'payment.captured', 'gateway:sandbox', { amountMinor: p.amountMinor });
-    await tx.update(ticketOrder).set({ status: 'paid' }).where(eq(ticketOrder.id, o!.id));
-    for (const i of await tx.select().from(ticketItem).where(eq(ticketItem.orderId, o!.id)))
+    await tx
+      .update(ticketOrder)
+      .set({ status: 'paid' })
+      .where(and(eq(ticketOrder.id, o.id), eq(ticketOrder.status, 'awaiting_payment')));
+    for (const i of await tx.select().from(ticketItem).where(eq(ticketItem.orderId, o.id)))
       await tx.update(ticketItem).set({ code: doorCode() }).where(eq(ticketItem.id, i.id));
-    await record(tx, 'ticket_order', o!.id, 'order.paid', 'system', { paymentId: p.id });
+    await record(tx, 'ticket_order', o.id, 'order.paid', 'system', { paymentId: p.id });
     return np!;
   });
 }
@@ -336,25 +354,32 @@ export async function settleTicketPayment(db: Db, paymentId: string, outcome: 's
 
 /** Free until the end of the day before the visit, for the whole order; a ticket for today cannot be cancelled. */
 export async function cancelOrder(db: Db, userId: string, id: string, now = new Date()) {
-  const o = await ownOrder(db, userId, id, now);
-  if (o.status === 'cancelled') return { order: orderView(o, await itemsOf(db, o.id)), refund: 0 };
-  if (!['awaiting_payment', 'paid'].includes(o.status)) throw new ApiError(409, 'cannot_cancel', `A ${o.status} order cannot be cancelled.`);
-  const items = await itemsOf(db, o.id);
-  const today = bakuToday(now);
-  if (o.status === 'paid' && items.some((i) => i.freeCancelUntil === null || i.freeCancelUntil < today))
-    throw new ApiError(409, 'too_late_to_cancel', 'Tickets can be cancelled until the end of the day before the visit.');
+  await ownOrder(db, userId, id, now); // 404 for anyone else; ends an unpaid order whose time ran out
   return db.transaction(async (tx) => {
+    // Everything is decided under the order's row lock, so a payment arriving now waits and then sees the cancel.
+    const [o] = await tx
+      .select()
+      .from(ticketOrder)
+      .where(and(eq(ticketOrder.id, id), eq(ticketOrder.customerId, userId)))
+      .for('update');
+    if (!o) throw notFound('order');
+    const items = await tx.select().from(ticketItem).where(eq(ticketItem.orderId, o.id));
+    if (o.status === 'cancelled') return { order: orderView(o, items), refund: 0 };
+    if (!['awaiting_payment', 'paid'].includes(o.status)) throw new ApiError(409, 'cannot_cancel', `A ${o.status} order cannot be cancelled.`);
+    const today = bakuToday(now);
+    if (o.status === 'paid' && items.some((i) => i.freeCancelUntil === null || i.freeCancelUntil < today))
+      throw new ApiError(409, 'too_late_to_cancel', 'Tickets can be cancelled until the end of the day before the visit.');
     const [no] = await tx
       .update(ticketOrder)
       .set({ status: 'cancelled' })
-      .where(and(eq(ticketOrder.id, o.id), inArray(ticketOrder.status, ['awaiting_payment', 'paid'])))
+      .where(and(eq(ticketOrder.id, o.id), eq(ticketOrder.status, o.status)))
       .returning();
-    if (!no) throw new ApiError(409, 'cannot_cancel', 'This order changed. Look at it again.');
     let refund = 0;
     for (const p of await tx
       .select()
       .from(ticketPayment)
-      .where(and(eq(ticketPayment.orderId, o.id), inArray(ticketPayment.status, ['pending', 'captured'])))) {
+      .where(and(eq(ticketPayment.orderId, o.id), inArray(ticketPayment.status, ['pending', 'captured'])))
+      .for('update')) {
       if (p.status === 'captured') {
         refund += p.amountMinor;
         await tx.update(ticketPayment).set({ status: 'refunded', refundedMinor: p.amountMinor }).where(eq(ticketPayment.id, p.id));

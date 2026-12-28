@@ -95,6 +95,12 @@ test('book at the shown price, pay, get door codes; another customer sees none o
   const trips = await (await request.get('/api/v1/me/trips')).json();
   expect(trips.cancelled).toContainEqual(expect.objectContaining({ id: a.order.id, kind: 'ticket', title: 'Maiden Tower and 1 more', total: 97 }));
 
+  // cancelled before paying: a payment that arrives after it changes nothing
+  const late = await (await order(request, { items: [{ place: 'maiden-tower', day: day(13), quantities: { adult: 1 } }] })).json();
+  expect((await request.post(`/api/v1/tickets/orders/${late.order.id}/cancel`, { headers: { 'Idempotency-Key': key() } })).status()).toBe(200);
+  await press(request, late.payment.id, 'succeeded');
+  expect((await (await request.get(`/api/v1/tickets/orders/${late.order.id}`)).json()).order).toMatchObject({ status: 'cancelled', tickets: [{ code: null }] });
+
   // a failed payment
   const f = await (await order(request, { items: [{ place: 'carpet-museum', day: day(12), quantities: { adult: 1 } }] })).json();
   await press(request, f.payment.id, 'failed');
