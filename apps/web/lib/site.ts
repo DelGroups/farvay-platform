@@ -1,5 +1,31 @@
-/** Public address of the site. Set SITE_URL on Vercel or the server; falls back to the planned domain. */
-export const SITE_URL = (process.env.SITE_URL ?? 'https://farvay.com').replace(/\/$/, '');
+/**
+ * Public address of the site, set in one place. Set SITE_URL (and MAIL_DOMAIN) on Vercel or the server once Farvay
+ * owns a domain. Until then: the Vercel production address, or localhost. Never an address Farvay does not own:
+ * farvay.com belongs to someone else, so links and mail to it would reach a stranger.
+ */
+export const SITE_URL = (
+  process.env.SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3000')
+).replace(/\/$/, '');
+
+/** Farvay's own email domain (for example farvay.app), once bought and verified with the email service. Empty until then. */
+export const MAIL_DOMAIN = (process.env.MAIL_DOMAIN ?? '').trim().toLowerCase();
+
+/** Help page that stands in for a contact email while Farvay has no email domain of its own. */
+export const HELP_URL = `${SITE_URL}/account#help`;
+
+/**
+ * Approved designs name the planned address farvay.com. Serve them with Farvay's real address instead:
+ * page links point to SITE_URL; contact emails use MAIL_DOMAIN, or point to the help page while there is none.
+ */
+export function withOwnAddress(text: string): string {
+  let out = text.replace(/https:\/\/(www\.)?farvay\.com/g, SITE_URL);
+  if (MAIL_DOMAIN) return out.replace(/\b([a-z0-9._-]+)@farvay\.com\b/gi, `$1@${MAIL_DOMAIN}`);
+  out = out.replace(/"email":"[^"]*@farvay\.com",?/g, '');
+  out = out.replace(/<a([^>]*?)href="mailto:[^"]*@farvay\.com"([^>]*)>[^<]*<\/a>/g, `<a$1href="${HELP_URL}"$2>our help page</a>`);
+  out = out.replace(/\b[a-z0-9._-]+@farvay\.com\b/gi, HELP_URL);
+  return out;
+}
 
 /** Every public page, its plain-text twin, and what it is about. One list for sitemap, llms.txt and markdown. */
 export const PAGES = [

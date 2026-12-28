@@ -1,6 +1,6 @@
 # The same site as on Vercel, for our own server. Build from the repository root:
 #   docker build -f apps/web/Dockerfile -t farvay-web .
-#   docker run -p 3000:3000 -e SITE_URL=https://farvay.com farvay-web
+#   docker run -p 3000:3000 -e SITE_URL=https://your-domain.example -e MAIL_DOMAIN=your-domain.example farvay-web
 FROM node:22-alpine AS deps
 WORKDIR /repo
 COPY package.json package-lock.json ./

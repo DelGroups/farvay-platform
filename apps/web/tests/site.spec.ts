@@ -79,3 +79,16 @@ test.describe('Home leads to the next page', () => {
     await page.waitForURL(/\/baku\/hotels#results--old-city/);
   });
 });
+
+// farvay.com belongs to someone else: no page, plain-text twin or machine file may send people or mail there.
+test('no address points to a domain Farvay does not own', async ({ request }) => {
+  const paths = ['/', '/baku', '/baku/transfers', '/baku/hotels', '/baku/tickets', '/account', '/partner', '/admin'];
+  const files = ['/llms.txt', '/sitemap.xml', '/robots.txt', '/openapi.json', '/.well-known/api-catalog', '/account.md', '/baku.md', '/index.md'];
+  for (const p of [...paths, ...files]) {
+    const body = await (await request.get(p)).text();
+    expect(body, p).not.toMatch(/farvay\.com/i);
+  }
+  // Until Farvay has its own email domain, contact links lead to the help page.
+  const account = await (await request.get('/account')).text();
+  expect(account).toContain('/account#help');
+});
