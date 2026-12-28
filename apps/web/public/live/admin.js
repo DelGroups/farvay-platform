@@ -108,9 +108,118 @@
         /* the team list stays short */
       }
     }
+    if (me.role === 'owner' || me.role === 'support') await loadWork();
     const want = (window.__farvayWant || '').replace(/^#/, '');
     window.__farvayWant = '';
     go(to || (want && !GATE.includes(viewOf('#' + want)) ? want : 'dashboard'));
+  }
+
+  /* ---------- the team's work: real requests, bookings and companies (read only for now) ---------- */
+  let realWork = false;
+  const SERVICE = { transfer: 'Rides', hotel: 'Hotels', ticket: 'Tickets' };
+  const bakuDay = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baku' }).format(d);
+  const dayDiff = (d) => Math.round((Date.parse(bakuDay(d)) - Date.parse(bakuDay(new Date()))) / 86400000);
+  const when = (iso) => {
+    const d = new Date(iso);
+    const t = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', hour: '2-digit', minute: '2-digit' }).format(d);
+    const n = dayDiff(d);
+    if (n === 0) return `Today, ${t}`;
+    if (n === 1) return `Tomorrow, ${t}`;
+    if (n === -1) return `Yesterday, ${t}`;
+    return `${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', weekday: 'short', day: 'numeric', month: 'short' }).format(d)}, ${t}`;
+  };
+  const fill = (arr, items) => {
+    arr.length = 0;
+    arr.push(...items);
+  };
+  // Every text from travellers or companies is escaped: the design puts these values into the page as HTML.
+  async function loadWork() {
+    let w;
+    try {
+      w = await call('GET', '/api/v1/admin/work');
+    } catch {
+      return; // the pages keep their samples and say so
+    }
+    if (typeof PART === 'undefined' || typeof REQS === 'undefined' || typeof BOOK === 'undefined') return;
+    // Sample pages still running on samples (live trips, complaints) point to the sample companies: keep them, hidden from the lists.
+    const samples = PART.filter((p) => !p.real).map((p) => ({ ...p, on: 0, gone: 1 }));
+    const since = (d) => (d ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', month: 'long', year: 'numeric' }).format(new Date(d)) : '');
+    fill(PART, [
+      ...w.partners.map((p) => ({
+        id: p.id,
+        real: 1,
+        n: esc(p.name) + (p.sample ? ' (sample)' : ''),
+        s: SERVICE[p.service] || p.service,
+        on: 1,
+        lv: 1,
+        sc: p.rating || 0,
+        rv: p.reviews || 0,
+        bk: p.bookings || 0,
+        ans: 'New',
+        no: 0,
+        can: 0,
+        since: since(p.since),
+        of: '',
+        tel: '',
+        bal: 0,
+        hold: 0,
+        papers: [],
+      })),
+      ...w.applications.map((a) => ({
+        id: 'app-' + a.id,
+        real: 1,
+        n: esc(a.company),
+        s: SERVICE[a.service] || a.service,
+        on: 0,
+        sent: when(a.sentAt),
+        ask: esc(a.contact || ''),
+        of: esc(a.size || ''),
+        tel: '',
+        papers: [],
+      })),
+      ...samples.filter((x) => !w.partners.some((p) => p.id === x.id)),
+    ]);
+    const t0 = typeof T0 === 'number' ? T0 : Date.now();
+    fill(
+      REQS,
+      w.requests.map((r) => ({
+        id: r.id,
+        t: esc(`${r.from} to ${r.to}`),
+        s: SERVICE[r.service] || 'Rides',
+        who: esc(r.traveller),
+        wh: when(r.at),
+        d: esc(`${r.people} ${r.people === 1 ? 'person' : 'people'}, ${r.bags} ${r.bags === 1 ? 'bag' : 'bags'}, ${r.car}`),
+        sug: '',
+        left: Math.max(0, Math.round((Date.parse(r.offersCloseAt) - t0) / 60000)),
+        of: 'offerShort',
+        offers: r.offers.map((o) => [o.partner, o.amount]),
+        saw: 0,
+      })),
+    );
+    const RIDE = { paid: 1, completed: 4 };
+    const STAY = { waiting_hotel: 0, confirmed: 1 };
+    fill(
+      BOOK,
+      w.bookings.map((b) => {
+        const ride = b.service === 'transfer';
+        const st = ride ? RIDE[b.status] : STAY[b.status];
+        return {
+          no: esc(b.ref),
+          t: esc(b.title),
+          s: SERVICE[b.service] || b.service,
+          who: esc(b.traveller),
+          p: b.partner,
+          wh: when(b.at),
+          day: dayDiff(new Date(b.at)),
+          az: b.amount,
+          st: st ?? 0,
+          steps: ride ? 'c' : 'h',
+          pay: b.paid ? 'Card, paid' : 'Pays at the hotel',
+          ...(st === undefined ? { off: 1, by: b.status === 'declined' ? 'the hotel' : 'the traveller or the partner', back: 0 } : {}),
+        };
+      }),
+    );
+    realWork = true;
   }
 
   async function nextStep() {
@@ -310,6 +419,7 @@
 
   /* ---------- work pages not yet connected: say clearly that they show samples ---------- */
   const REAL = ['signin', 'code', 'device', 'recover', 'lost', 'security', 'person'];
+  const WORK = ['requests', 'request', 'bookings', 'booking', 'partners', 'partner'];
   const designDraw = draw;
   // eslint-disable-next-line no-global-assign
   draw = function (...a) {
@@ -321,7 +431,10 @@
         const n = document.createElement('p');
         n.className = 'sample-note';
         n.setAttribute('role', 'note');
-        n.textContent = 'Sample data: this page is not connected yet. Nothing here is real and nothing you do here is saved.';
+        n.textContent =
+          realWork && WORK.includes(viewOf('#' + h))
+            ? 'Real requests, bookings and companies, read only. The buttons here do nothing yet, and money, papers and shares are samples.'
+            : 'Sample data: this page is not connected yet. Nothing here is real and nothing you do here is saved.';
         n.style.cssText = 'margin:0 0 16px;padding:10px 14px;border-radius:12px;background:#fff6e0;color:#5a4300;font-weight:600;box-shadow:0 1px 3px rgba(16,24,40,.08)';
         m.prepend(n);
       }
