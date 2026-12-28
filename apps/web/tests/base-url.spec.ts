@@ -8,6 +8,6 @@ test('sign-in links come back to the public address', ({}, info) => {
   const vercel = { VERCEL_URL: 'farvay-abc123-team.vercel.app', VERCEL_BRANCH_URL: 'farvay-git-x-team.vercel.app', VERCEL_PROJECT_PRODUCTION_URL: 'farvay.vercel.app' };
   expect(authBaseURL({ ...vercel, VERCEL_ENV: 'production' })).toBe('https://farvay.vercel.app');
   expect(authBaseURL({ ...vercel, VERCEL_ENV: 'preview' })).toBe('https://farvay-git-x-team.vercel.app');
-  expect(authBaseURL({ ...vercel, VERCEL_ENV: 'production', BETTER_AUTH_URL: 'https://farvay.com' })).toBe('https://farvay.com');
+  expect(authBaseURL({ ...vercel, VERCEL_ENV: 'production', BETTER_AUTH_URL: 'https://farvay.example' })).toBe('https://farvay.example');
   expect(authBaseURL({})).toBeUndefined();
 });

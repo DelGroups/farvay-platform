@@ -1,3 +1,10 @@
+import { MAIL_DOMAIN } from '@/lib/site';
+
+/** Sender: EMAIL_FROM, or hello@ Farvay's own verified domain. Never a domain Farvay does not own. */
+function sender(): string | null {
+  return process.env.EMAIL_FROM ?? (MAIL_DOMAIN ? `Farvay <hello@${MAIL_DOMAIN}>` : null);
+}
+
 /**
  * Outgoing email. No provider is chosen yet (Resend or Postmark, ADR 0001); until then codes are
  * only logged on the server, and test deployments accept the sample code (see auth.ts).
@@ -8,11 +15,13 @@ export async function sendSignInCode(email: string, code: string): Promise<void>
     if (process.env.NODE_ENV !== 'production') console.info(`[email] sign-in code for ${email}: ${code}`);
     return;
   }
+  const from = sender();
+  if (!from) throw new Error('No sender address: set MAIL_DOMAIN (a domain Farvay owns and verified with the email service) or EMAIL_FROM');
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: process.env.EMAIL_FROM ?? 'Farvay <hello@farvay.com>',
+      from,
       to: email,
       subject: `${code} is your Farvay code`,
       text: `Your Farvay code is ${code}. It works for 10 minutes. If you did not ask for it, you can ignore this email.`,
@@ -29,11 +38,16 @@ export async function sendNotice(email: string, subject: string, text: string): 
     return;
   }
   // A notice is sent after the change is saved: a failed email is logged, and never fails or undoes the change.
+  const from = sender();
+  if (!from) {
+    console.error(`[email] notice "${subject}" not sent: no sender address (MAIL_DOMAIN or EMAIL_FROM)`);
+    return;
+  }
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: process.env.EMAIL_FROM ?? 'Farvay <hello@farvay.com>', to: email, subject, text }),
+      body: JSON.stringify({ from, to: email, subject, text }),
     });
     if (!res.ok) console.error(`[email] notice "${subject}" not sent: the email service answered ${res.status}`);
   } catch {
