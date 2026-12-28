@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, inArray } from 'drizzle-orm';
 import { HOTELS } from '@/lib/hotels';
 import { CARS, LEVELS, luggagePieces, type CarType, type Level } from '@/lib/transfers';
 import type { Db } from '../db';
-import { booking, hotelBooking, offer, partnerApplication, provider, transferRequest, user } from '../db/schema';
+import { booking, event, hotelBooking, offer, partnerApplication, provider, transferRequest, user } from '../db/schema';
 
 /**
  * What the team works on, read only (ADR 0010): open transfer requests with their offers, recent bookings and the
@@ -10,6 +10,8 @@ import { booking, hotelBooking, offer, partnerApplication, provider, transferReq
  */
 
 const SINCE_DAYS = 30;
+/** At most this many rows of each list, newest or most urgent first, so the page stays fast and shows only what is needed. */
+const MAX_ROWS = 200;
 const az = (minor: number) => Math.round(minor) / 100;
 
 function who(u: { name: string | null } | null | undefined) {
@@ -21,7 +23,8 @@ function who(u: { name: string | null } | null | undefined) {
 export async function teamWork(db: Db) {
   const since = new Date(Date.now() - SINCE_DAYS * 86400000);
 
-  const companies = await db.select().from(provider).orderBy(provider.name);
+  const companies = await db.select().from(provider).orderBy(provider.name)
+    .limit(MAX_ROWS);
   const done = await db
     .select({ providerId: offer.providerId, n: count() })
     .from(booking)
@@ -29,7 +32,8 @@ export async function teamWork(db: Db) {
     .where(inArray(booking.status, ['paid', 'completed']))
     .groupBy(offer.providerId);
   const doneBy = new Map(done.map((d) => [d.providerId, d.n]));
-  const applications = await db.select().from(partnerApplication).where(eq(partnerApplication.status, 'new')).orderBy(desc(partnerApplication.createdAt));
+  const applications = await db.select().from(partnerApplication).where(eq(partnerApplication.status, 'new')).orderBy(desc(partnerApplication.createdAt))
+    .limit(MAX_ROWS);
 
   const partners = [
     ...companies.map((p) => ({
@@ -50,12 +54,19 @@ export async function teamWork(db: Db) {
     .from(transferRequest)
     .leftJoin(user, eq(user.id, transferRequest.customerId))
     .where(eq(transferRequest.status, 'open'))
-    .orderBy(transferRequest.offersCloseAt);
+    .orderBy(transferRequest.offersCloseAt)
+    .limit(MAX_ROWS);
   const offers = open.length
     ? await db
         .select({ requestId: offer.requestId, providerId: offer.providerId, totalMinor: offer.totalMinor, visibleAt: offer.visibleAt })
         .from(offer)
         .where(and(inArray(offer.requestId, open.map((o) => o.r.id)), inArray(offer.status, ['active', 'held'])))
+    : [];
+  const acts = open.length
+    ? await db
+        .select({ entityId: event.entityId, type: event.type, data: event.data })
+        .from(event)
+        .where(and(eq(event.entity, 'request'), inArray(event.entityId, open.map((o) => o.r.id)), inArray(event.type, ['request.reminded', 'request.more_time'])))
     : [];
   const now = Date.now();
   const requests = open.map(({ r, u }) => ({
@@ -70,6 +81,8 @@ export async function teamWork(db: Db) {
     bags: r.luggage ? luggagePieces(r.luggage) : r.bags,
     car: `${LEVELS[r.level as Level]?.name ?? r.level} ${(CARS[r.car as CarType]?.name ?? r.car).toLowerCase()}`,
     offersCloseAt: r.offersCloseAt,
+    reminded: acts.filter((a) => a.entityId === r.id && a.type === 'request.reminded').map((a) => String((a.data as { partner?: string }).partner)),
+    moreTime: acts.some((a) => a.entityId === r.id && a.type === 'request.more_time'),
     offers: offers.filter((o) => o.requestId === r.id && o.visibleAt.getTime() <= now).map((o) => ({ partner: o.providerId, amount: az(o.totalMinor) })),
   }));
 
@@ -80,12 +93,14 @@ export async function teamWork(db: Db) {
     .innerJoin(offer, eq(offer.id, booking.offerId))
     .leftJoin(user, eq(user.id, booking.customerId))
     .where(and(gte(booking.createdAt, since), inArray(booking.status, ['paid', 'completed', 'cancelled'])))
-    .orderBy(desc(transferRequest.pickupAt));
+    .orderBy(desc(transferRequest.pickupAt))
+    .limit(MAX_ROWS);
   const stays = await db
     .select()
     .from(hotelBooking)
     .where(and(gte(hotelBooking.createdAt, since), inArray(hotelBooking.status, ['waiting_hotel', 'confirmed', 'declined', 'cancelled'])))
-    .orderBy(desc(hotelBooking.checkIn));
+    .orderBy(desc(hotelBooking.checkIn))
+    .limit(MAX_ROWS);
 
   const bookings = [
     ...rides.map(({ b, r, o, u }) => ({
@@ -97,7 +112,7 @@ export async function teamWork(db: Db) {
       at: r.pickupAt,
       amount: az(b.totalMinor),
       status: b.status,
-      paid: b.status !== 'held',
+      payment: b.status === 'cancelled' ? 'cancelled' : 'card',
     })),
     ...stays.map((h) => ({
       ref: h.ref,
@@ -108,7 +123,7 @@ export async function teamWork(db: Db) {
       at: new Date(`${h.checkIn}T14:00:00+04:00`),
       amount: az(h.totalMinor),
       status: h.status,
-      paid: !h.payAtHotel,
+      payment: h.status === 'cancelled' || h.status === 'declined' ? 'cancelled' : h.payAtHotel ? 'at_hotel' : 'card',
     })),
   ];
 

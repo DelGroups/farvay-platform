@@ -242,6 +242,57 @@ test('the work pages: support reads real requests and bookings, other roles and 
   await expect(sup.page.locator('#main b', { hasText: 'Ana' })).toHaveCount(0);
   await expect(sup.page.getByRole('note')).toContainText('Real requests, bookings and companies');
 
+  // Support reminds a company (once) and gives the request more time (once, by the minutes in the rules).
+  const company = work.partners.find((p: { service: string; id: string }) => p.service === 'transfer' && !p.id.startsWith('hotel-')).id;
+  const rid = mine.id as string;
+  expect(await (await sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: company })).json()).toMatchObject({ reminded: true, already: false });
+  expect(await (await sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: company })).json()).toMatchObject({ already: true });
+  expect((await sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: 'nobody' })).status()).toBe(404);
+  expect((await owner.page.request.put('/api/v1/admin/rules', { data: { values: { 'limits.extraMinutes': 30 } } })).status()).toBe(200);
+  const more = await sup.api.post(`/api/v1/admin/requests/${rid}/more-time`);
+  expect(more.status(), await more.text()).toBe(200);
+  expect((await more.json()).minutes).toBe(30);
+  expect(await code(await sup.api.post(`/api/v1/admin/requests/${rid}/more-time`))).toBe('already_extended');
+  const again = (await (await sup.api.get('/api/v1/admin/work')).json()).requests.find((r: { id: string }) => r.id === rid);
+  expect(again).toMatchObject({ reminded: [company], moreTime: true });
+
+  // On the page: the request shows the reminder as done, and another company's Remind button works.
+  await sup.page.goto('/robots.txt');
+  await sup.page.goto(`/admin#request-${rid}`);
+  await expect(sup.page.getByRole('heading', { level: 1 })).toContainText('Baku airport to City centre');
+  const remind = sup.page.getByRole('button', { name: /^Remind / }).first();
+  if (await remind.count()) {
+    await remind.click();
+    await expect(sup.page.locator('#toast, [role=status]').first()).toContainText(/Reminded/);
+  }
+  await expect(sup.page.getByText('Reminded').first()).toBeVisible();
+
+  // A company applies. Support cannot let it in; an owner can, and its email then opens the partner panel.
+  const appEmail = `apply-${Date.now()}@demo-partner.example`;
+  const sent = await rider.post('/api/v1/partner-applications', { data: { service: 'transfer', company: 'Test Lane Cars', email: appEmail } });
+  expect(sent.status(), await sent.text()).toBe(201);
+  const appId = (await sent.json()).id as string;
+  expect(await code(await sup.api.post(`/api/v1/admin/applications/${appId}/approve`))).toBe('not_allowed');
+  expect(await code(await sup.api.post(`/api/v1/admin/applications/${appId}/decline`, { reason: 'No' }))).toBe('not_allowed');
+  const ok = await owner.api.post(`/api/v1/admin/applications/${appId}/approve`);
+  expect(ok.status(), await ok.text()).toBe(200);
+  expect(await code(await owner.api.post(`/api/v1/admin/applications/${appId}/approve`))).toBe('already_decided');
+  const newCo = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': `198.51.100.${100 + Math.floor(Math.random() * 50)}`, origin: baseURL! } });
+  expect((await newCo.post('/api/auth/email-otp/send-verification-otp', { data: { email: appEmail, type: 'sign-in' } })).status()).toBe(200);
+  expect((await newCo.post('/api/auth/sign-in/email-otp', { data: { email: appEmail, otp: '123456' } })).status()).toBe(200);
+  const co = await newCo.get('/api/v1/partner/me');
+  expect(co.status(), await co.text()).toBe(200);
+  expect(JSON.stringify(await co.json())).toContain('Test Lane Cars');
+  // Another application gets a no, with a reason.
+  const second = await rider.post('/api/v1/partner-applications', { data: { service: 'hotel', company: 'Nope Hotel', email: `nope-${Date.now()}@demo-partner.example` } });
+  const secondId = (await second.json()).id as string;
+  expect((await owner.api.post(`/api/v1/admin/applications/${secondId}/decline`, { reason: 'We have enough for now' })).status()).toBe(200);
+  expect(await code(await owner.api.post(`/api/v1/admin/applications/${secondId}/approve`))).toBe('already_decided');
+  // The same email cannot become owner of a second company.
+  const dup = await rider.post('/api/v1/partner-applications', { data: { service: 'transfer', company: 'Twice Cars', email: appEmail } });
+  expect(await code(await owner.api.post(`/api/v1/admin/applications/${(await dup.json()).id}/approve`))).toBe('email_on_other_company');
+  await newCo.dispose();
+
   // The money role does not read travellers' requests.
   const ctx3 = await browser.newContext();
   const money = await person(ctx3, 'work-money@demo-admin.example');
