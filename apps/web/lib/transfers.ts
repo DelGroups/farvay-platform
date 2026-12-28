@@ -22,53 +22,64 @@ export const CARS: Record<CarType, { name: string }> = {
  * Published maximum per class (type + level), Del 2026-12-28: an Economy sedan (C class) holds less than a Premium one
  * (D class or full size). Above it the class cannot be chosen, on the page and in the API. Farvay never suggests a car
  * from the luggage; whether the bags fit is the driver's call when pricing.
- * `pieces` = all pieces of luggage, `big` = large + extra large + special items.
- * SAMPLE numbers: the live values are the setting row `transfer.capacity` (replaceable without a code change), and
- * `people` stays equal to what the approved transfer page shows until that page is rebuilt with the researched numbers.
+ * Luggage is counted in points (LUGGAGE_POINTS); the page never shows points, only an example such as
+ * "2 large bags and 1 cabin bag". Numbers APPROVED by Del 2026-12-28 (docs in the project folder, vehicle-classes.md);
+ * the live values are the setting row `transfer.capacity`, replaceable without a code change.
  */
-export type Capacity = { people: number; pieces: number; big: number };
+export type Capacity = { people: number; points: number };
 export type CapacityTable = Record<string, Capacity>; // key `${car}.${level}`
 export const CAPACITY_SAMPLE: CapacityTable = {
-  'sedan.economy': { people: 3, pieces: 3, big: 1 },
-  'sedan.comfort': { people: 3, pieces: 4, big: 2 },
-  'sedan.premium': { people: 3, pieces: 4, big: 2 },
-  'suv.comfort': { people: 5, pieces: 6, big: 4 },
-  'suv.premium': { people: 5, pieces: 7, big: 4 },
-  'van.economy': { people: 7, pieces: 8, big: 6 },
-  'van.comfort': { people: 7, pieces: 10, big: 7 },
-  'van.premium': { people: 7, pieces: 10, big: 7 },
+  'sedan.economy': { people: 4, points: 7 },
+  'sedan.comfort': { people: 4, points: 8 },
+  'sedan.premium': { people: 4, points: 8 },
+  'suv.comfort': { people: 4, points: 10 },
+  'suv.premium': { people: 4, points: 10 },
+  'van.economy': { people: 7, points: 14 },
+  'van.comfort': { people: 7, points: 14 },
+  'van.premium': { people: 7, points: 16 },
 };
 export const capacityOf = (t: CapacityTable, car: CarType, level: Level): Capacity | undefined => t[`${car}.${level}`];
 
 /** Luggage sizes the traveller states with every request (approximate, shown beside each size). */
 export const BAG_SIZES = {
-  cabin: { name: 'Cabin bag', size: 'up to 55 × 40 × 20 cm' },
-  medium: { name: 'Medium suitcase', size: 'up to 68 × 45 × 27 cm' },
+  cabin: { name: 'Cabin bag', size: 'up to 55 × 40 × 23 cm' },
+  medium: { name: 'Medium suitcase', size: 'up to 68 × 45 × 28 cm' },
   large: { name: 'Large suitcase', size: 'up to 78 × 52 × 31 cm' },
-  xl: { name: 'Extra large', size: 'bigger than a large suitcase, or over 32 kg' },
+  xl: { name: 'Extra large', size: 'up to 85 × 58 × 34 cm; anything bigger is a special item' },
 } as const;
 export type BagSize = keyof typeof BAG_SIZES;
 
-/** Things that are not suitcases; each counts as a big piece. */
+/** Things that are not suitcases. `other` is described in the note and has no points: the driver judges it. */
 export const SPECIAL_ITEMS = {
   stroller: 'Stroller',
   wheelchair: 'Wheelchair',
-  sports: 'Sports gear (skis, golf, bike)',
+  skis_golf: 'Skis or golf bag',
+  bike: 'Bike',
   other: 'Something else big',
 } as const;
 export type SpecialItem = keyof typeof SPECIAL_ITEMS;
 
+/** Space each piece takes (1 point is about 35 litres; one backpack or handbag per person is free). Sports items (skis, golf, bike) go only in an SUV or a van. */
+export const LUGGAGE_POINTS: Record<BagSize | SpecialItem, number> = {
+  cabin: 1, medium: 2, large: 3, xl: 4,
+  stroller: 2, wheelchair: 3, skis_golf: 3, bike: 4, other: 0,
+};
+const SPORTS: SpecialItem[] = ['skis_golf', 'bike'];
+
 export type Luggage = Record<BagSize, number> & { special: { kind: SpecialItem; note?: string }[] };
 
 export const luggagePieces = (l: Luggage) => l.cabin + l.medium + l.large + l.xl + l.special.length;
-export const luggageBig = (l: Luggage) => l.large + l.xl + l.special.length;
+export const luggagePoints = (l: Luggage) =>
+  (['cabin', 'medium', 'large', 'xl'] as BagSize[]).reduce((n, k) => n + l[k] * LUGGAGE_POINTS[k], 0) +
+  l.special.reduce((n, i) => n + LUGGAGE_POINTS[i.kind], 0);
 
 /** Why these people and this luggage cannot go in this class, or null when they are within its published maximum. */
-export function overCapacity(c: Capacity, name: string, people: number, l: Luggage | null, bags: number): { field: string; message: string } | null {
+export function overCapacity(c: Capacity, car: CarType, name: string, people: number, l: Luggage | null): { field: string; message: string } | null {
   if (people > c.people) return { field: 'people', message: `A ${name} takes up to ${c.people} people. Choose a bigger car.` };
-  const pieces = l ? luggagePieces(l) : bags;
-  if (pieces > c.pieces) return { field: l ? 'luggage' : 'bags', message: `A ${name} takes up to ${c.pieces} pieces of luggage. Choose a bigger car.` };
-  if (l && luggageBig(l) > c.big) return { field: 'luggage', message: `A ${name} takes up to ${c.big} large or special pieces. Choose a bigger car.` };
+  if (!l) return null;
+  if (car === 'sedan' && l.special.some((i) => SPORTS.includes(i.kind)))
+    return { field: 'luggage', message: 'Skis, golf bags and bikes go only in an SUV or a van. Choose a bigger car.' };
+  if (luggagePoints(l) > c.points) return { field: 'luggage', message: `This luggage does not fit a ${name}. Choose a bigger car.` };
   return null;
 }
 /** Price factor on the road's base price. SUVs come only in Comfort and Premium. */
@@ -150,8 +161,7 @@ export function quotes(road: Road, capacity: CapacityTable = CAPACITY_SAMPLE) {
       level,
       name: `${LEVELS[level].name} ${CARS[car].name}`,
       people: capacity[`${car}.${level}`]?.people ?? 0,
-      bags: capacity[`${car}.${level}`]?.pieces ?? 0,
-      bigBags: capacity[`${car}.${level}`]?.big ?? 0,
+      luggagePoints: capacity[`${car}.${level}`]?.points ?? 0,
       carYear: LEVELS[level].year,
       inside: LEVELS[level].inside,
       price: price(road, car, level) as number,

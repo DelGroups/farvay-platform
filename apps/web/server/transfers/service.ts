@@ -160,7 +160,7 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
   const cap = capacityOf(await getSetting<CapacityTable>(db, 'transfer.capacity'), input.car, input.level);
   const name = `${LEVELS[input.level].name} ${CARS[input.car].name}`;
   if (!cap) throw new ApiError(422, 'class_not_offered', `There is no ${name}. Choose another level.`);
-  const over = overCapacity(cap, name, input.people, input.luggage ?? null, input.bags);
+  const over = overCapacity(cap, input.car, name, input.people, input.luggage ?? null);
   if (over) throw new ApiError(422, 'over_capacity', over.message, [{ field: over.field, message: over.message, maximum: cap }]);
 
   const freeCancelHours = await getSetting<number>(db, 'transfer.free_cancel_hours');

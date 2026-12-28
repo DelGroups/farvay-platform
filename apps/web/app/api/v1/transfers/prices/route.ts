@@ -1,4 +1,4 @@
-import { CAPACITY_SAMPLE, ROADS, TERMS, quotes, type CapacityTable } from '@/lib/transfers';
+import { CAPACITY_SAMPLE, LUGGAGE_POINTS, ROADS, TERMS, quotes, type CapacityTable } from '@/lib/transfers';
 import { getDb, hasDatabase } from '@/server/db';
 import { getSetting } from '@/server/settings';
 
@@ -24,6 +24,7 @@ export async function GET(request: Request) {
     {
       road: { id: road.id, from: road.from, to: road.to, km: road.km, minutes: road.minutes },
       terms: TERMS,
+      luggagePoints: LUGGAGE_POINTS,
       prices: quotes(road, hasDatabase() ? await getSetting<CapacityTable>(await getDb(), 'transfer.capacity') : CAPACITY_SAMPLE),
     },
     { headers: { 'Cache-Control': 'public, max-age=300' } },

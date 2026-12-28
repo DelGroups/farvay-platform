@@ -6,22 +6,26 @@ A private transfer from Baku airport to the city centre costs from 28 AZN and ta
 
 1. Fixed price, now. Airport to the city centre, for the whole car:
 
-| Class | People | Car | Inside | Price |
-|---|---|---|---|---|
-| Economy sedan | up to 3 | 2018 or newer | Air conditioning | 28 AZN |
-| Comfort sedan | up to 3 | 2021 or newer | More legroom, water, phone charger | 35 AZN |
-| Premium sedan | up to 3 | 2024 or newer | Leather seats, Wi-Fi, water, phone charger | 55 AZN |
-| Comfort SUV | up to 5 | 2021 or newer | More legroom, water, phone charger | 42 AZN |
-| Premium SUV | up to 5 | 2024 or newer | Leather seats, Wi-Fi, water, phone charger | 64 AZN |
-| Economy van | up to 7 | 2018 or newer | Air conditioning | 45 AZN |
-| Comfort van | up to 7 | 2021 or newer | More legroom, water, phone charger | 54 AZN |
-| Premium van | up to 7 | 2024 or newer | Leather seats, Wi-Fi, water, phone charger | 79 AZN |
+| Class | People | Luggage at most | Car | Inside | Price |
+|---|---|---|---|---|---|
+| Economy sedan | up to 4 | 2 large bags and 1 cabin bag | 2018 or newer | Air conditioning | 28 AZN |
+| Comfort sedan | up to 4 | 2 large bags and 1 medium bag | 2021 or newer | More legroom, water, phone charger | 35 AZN |
+| Premium sedan | up to 4 | 2 large bags and 1 medium bag | 2024 or newer | Leather seats, Wi-Fi, water, phone charger | 55 AZN |
+| Comfort SUV | up to 4 | 3 large bags and 1 cabin bag | 2021 or newer | More legroom, water, phone charger | 42 AZN |
+| Premium SUV | up to 4 | 3 large bags and 1 cabin bag | 2024 or newer | Leather seats, Wi-Fi, water, phone charger | 64 AZN |
+| Economy van | up to 7 | 4 large bags and 1 medium bag | 2018 or newer | Air conditioning | 45 AZN |
+| Comfort van | up to 7 | 4 large bags and 1 medium bag | 2021 or newer | More legroom, water, phone charger | 54 AZN |
+| Premium van | up to 7 | 5 large bags and 1 cabin bag | 2024 or newer | Leather seats, Wi-Fi, water, phone charger | 79 AZN |
 
-2. Ask for offers: `/baku/transfers?from=&to=&pickup=YYYY-MM-DDTHH:MM&car=sedan|suv|van&level=economy|comfort|premium&people=&bags=`. Asking is free. Within 24 hours of the ride offers close after 15 or 30 minutes; within a week after 30 minutes, 2 hours or 1 day; later rides can collect offers until 2 to 14 days before.
+2. Ask for offers: `/baku/transfers?from=&to=&pickup=YYYY-MM-DDTHH:MM&car=sedan|suv|van&level=economy|comfort|premium&people=&cabin=&medium=&large=&xl=&xlcm=85|100|120&pram=&wheelchair=&skis=&bike=` (bags by size, 0 to 9 each, needed before a request can be sent: cabin 55x40x23 cm, medium 68x45x28, large 78x52x31, xl anything bigger, with xlcm for its longest side; pram and wheelchair folded; skis also golf bags; bike in a case). Asking is free. Within 24 hours of the ride offers close after 15 or 30 minutes; within a week after 30 minutes, 2 hours or 1 day; later rides can collect offers until 2 to 14 days before.
 
 3. Ride now: `#transfer-now`. A car in about 4 to 16 minutes, the same fixed price day and night, free to cancel for 2 minutes.
 
 4. By the hour: `#transfer-by-the-hour`. 2, 4, 8 or 10 hours, 20 km included per hour. Economy sedan 18 AZN an hour, van 28 AZN an hour (samples).
+
+## How much each class takes
+
+The table above gives the most people and bags for each class. Other mixes are counted in points: cabin 1, medium 2, large 3, extra large 4, pram 2, wheelchair 3, ski or golf bag 3, bike case 4. Points per class: sedan economy 7, sedan comfort 8, sedan premium 8, suv comfort 10, suv premium 10, van economy 14, van comfort 14, van premium 16. Skis, golf bags and bikes go in an SUV or a van only. One small personal bag per person is not counted. A class can not be chosen above its limit: the page moves to the next class that takes everything and says so with the price. More than a van takes: book two cars. The driver still confirms the luggage.
 
 ## Extra fields
 

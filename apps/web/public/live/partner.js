@@ -82,6 +82,13 @@
     if (r.note) n.push(r.note);
     return n;
   };
+  // Luggage by size, in the panel's own keys (lx extra large, ll large, lm medium, lc cabin, ip pram, iw wheelchair, is ski or golf, ib bike).
+  function lugOf(l) {
+    if (!l) return {};
+    const n = (kind) => l.special.filter((i) => i.kind === kind).length;
+    return { lx: l.xl, ll: l.large, lm: l.medium, lc: l.cabin, ip: n('stroller'), iw: n('wheelchair'), is: n('skis_golf'), ib: n('bike') };
+  }
+  const otherBig = (l) => (l ? l.special.filter((i) => i.kind === 'other').map((i) => `Big item: ${i.note || 'see the note'}`) : []);
   function asRequest(r) {
     const left = minsLeft(r.offersCloseAt);
     return {
@@ -95,10 +102,11 @@
       min: r.minutes ? (r.minutes >= 60 ? `${Math.floor(r.minutes / 60)} h ${r.minutes % 60} min` : `${r.minutes} min`) : '',
       pp: r.people,
       bg: r.bags ? `${r.bags} ${r.bags === 1 ? 'bag' : 'bags'}` : 'None',
+      lg: lugOf(r.luggage),
       cls: `${cap(r.level)} ${CAR[r.car] || r.car}`,
       k: r.car === 'suv' ? 'sedan' : r.car,
       lv: LV[r.level] || 1,
-      need: needs(r),
+      need: needs(r).concat(otherBig(r.luggage)),
       fl: r.flight ? `Flight ${r.flight}` : '',
       left,
       of: left > 1440 ? 'offerFar' : left > 90 ? 'offerLong' : left > 30 ? 'offerMid' : 'offerShort',
@@ -119,6 +127,7 @@
       tel: b.passenger && b.passenger.phone ? b.passenger.phone : '',
       pp: r.people,
       bg: r.bags ? `${r.bags} ${r.bags === 1 ? 'bag' : 'bags'}` : 'None',
+      lg: lugOf(r.luggage),
       cls: `${cap(r.level)} ${CAR[r.car] || r.car}`,
       k: r.car === 'suv' ? 'sedan' : r.car,
       lv: LV[r.level] || 1,
@@ -127,7 +136,7 @@
       st: b.status === 'completed' ? 6 : 1,
       fl: r.flight ? `Flight ${r.flight}` : '',
       ad: r.from,
-      need: needs(r),
+      need: needs(r).concat(otherBig(r.luggage)),
     };
   }
   const fill = (list, items) => list.splice(0, list.length, ...items);
@@ -217,7 +226,7 @@
         if (!F.az) return bad('#o-az', '#e-az', 'Type a price.');
         const car = CARS.find((c) => c.id === F.car) || CARS[0];
         const id = arg;
-        call('POST', `/api/v1/partner/requests/${id}/offers`, { total: Number(F.az), carModel: car.t.split(',')[0], carYear: car.y }, key()).then(
+        call('POST', `/api/v1/partner/requests/${id}/offers`, { total: Number(F.az), carModel: car.t.split(',')[0], carYear: car.y, luggageChecked: !!(document.getElementById('lg-ok') || {}).checked }, key()).then(
           () => {
             S.sent[id] = { az: F.az, car: car.id, at: new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 16) };
             F = {};

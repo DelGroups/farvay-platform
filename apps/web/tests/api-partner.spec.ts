@@ -40,21 +40,26 @@ test('a company prices a request, the traveller books it, the company sees the b
   const base = { from: 'Baku airport', to: 'City centre', pickupAt: pickup(), car: 'sedan', level: 'comfort' };
   const seven = await traveller.post('/api/v1/transfers/requests', { headers: { 'Idempotency-Key': key() }, data: { ...base, people: 7 } });
   expect(seven.status()).toBe(422);
-  expect(await seven.text()).toContain('A Comfort sedan takes up to 3 people');
+  expect(await seven.text()).toContain('A Comfort sedan takes up to 4 people');
   const heavy = await traveller.post('/api/v1/transfers/requests', {
     headers: { 'Idempotency-Key': key() },
     data: { ...base, people: 2, luggage: { cabin: 0, medium: 0, large: 2, xl: 1, special: [] } },
   });
   expect(heavy.status()).toBe(422);
-  expect(await heavy.text()).toContain('large or special pieces');
+  expect(await heavy.text()).toContain('does not fit a Comfort sedan');
   const vanOk = await traveller.post('/api/v1/transfers/requests', {
     headers: { 'Idempotency-Key': key() },
-    data: { ...base, car: 'van', level: 'comfort', people: 7, luggage: { cabin: 2, medium: 0, large: 4, xl: 1, special: [{ kind: 'stroller' }] } },
+    data: { ...base, car: 'van', level: 'comfort', people: 7, luggage: { cabin: 2, medium: 0, large: 3, xl: 0, special: [{ kind: 'stroller' }] } },
   });
   expect(vanOk.status(), await vanOk.text()).toBe(201);
+  const golf = await traveller.post('/api/v1/transfers/requests', {
+    headers: { 'Idempotency-Key': key() },
+    data: { ...base, people: 1, luggage: { cabin: 0, medium: 0, large: 0, xl: 0, special: [{ kind: 'skis_golf' }] } },
+  });
+  expect(await golf.text()).toContain('only in an SUV or a van');
   const made = await traveller.post('/api/v1/transfers/requests', {
     headers: { 'Idempotency-Key': key() },
-    data: { from: 'Baku airport', to: 'City centre', pickupAt: pickup(), car: 'sedan', level: 'comfort', people: 2, luggage: { cabin: 2, medium: 0, large: 1, xl: 0, special: [{ kind: 'sports', note: 'Golf bag' }] } },
+    data: { from: 'Baku airport', to: 'City centre', pickupAt: pickup(), car: 'sedan', level: 'comfort', people: 2, luggage: { cabin: 2, medium: 0, large: 1, xl: 0, special: [{ kind: 'stroller' }] } },
   });
   expect(made.status()).toBe(201);
   const { request: req } = await made.json();
@@ -67,7 +72,7 @@ test('a company prices a request, the traveller books it, the company sees the b
   const seen = open.find((r: { id: string }) => r.id === req.id);
   expect(seen).toMatchObject({ from: 'Baku airport', to: 'City centre', level: 'comfort', people: 2, bags: 4, myOffer: null });
   // The driver sees every piece by size before pricing.
-  expect(seen.luggage).toEqual({ cabin: 2, medium: 0, large: 1, xl: 0, special: [{ kind: 'sports', note: 'Golf bag' }] });
+  expect(seen.luggage).toEqual({ cabin: 2, medium: 0, large: 1, xl: 0, special: [{ kind: 'stroller' }] });
   expect(JSON.stringify(seen)).not.toMatch(/rider-|customer|email/);
 
   // A car too old for Comfort is refused; then a price goes out, once.

@@ -20,16 +20,17 @@ test('an agent books, changes and cancels a transfer', async ({ page }, info) =>
 
   await tr.getByLabel('To', { exact: true }).fill('Fairmont Baku');
   await tr.getByLabel('Pickup', { exact: true }).fill('2027-02-06T09:30');
-  await tr.getByRole('button', { name: 'One person more' }).click();
-  await tr.getByRole('button', { name: 'One person more' }).click();
-  await expect(page.locator('#note9')).toHaveText(/4 people[\s\S]*SUV/);
-  await tr.getByRole('button', { name: 'One person less' }).click();
-  await tr.getByRole('button', { name: 'One person less' }).click();
+  // A sedan has a published maximum: above it the page says so (and the server refuses it too).
+  for (let i = 0; i < 3; i++) await tr.getByRole('button', { name: 'One person more' }).click();
+  await expect(page.locator('#sug9:visible, #limp:visible')).toHaveText(/up to 4 people/);
+  for (let i = 0; i < 3; i++) await tr.getByRole('button', { name: 'One person less' }).click();
 
   await bt('Get offers').click();
   await at(page, '#request');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Is everything right?');
 
+  // Luggage by size is part of every request; drivers see it before they price.
+  for (let i = 0; i < 2; i++) await page.locator('#request').getByRole('button', { name: 'One large bag more', exact: true }).click();
   await bt('Edit car').click();
   for (const [t, l, x] of [
     ['SUV', 'Premium', 'Premium SUV'],
