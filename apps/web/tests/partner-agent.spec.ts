@@ -58,6 +58,16 @@ test('a company signs in, prices a request and sees the booking', async ({ page,
   const offers = (await (await traveller.get(`/api/v1/transfers/requests/${req.id}/offers`)).json()).offers;
   const mine = offers.find((o: { company: { name: string } }) => o.company.name === 'Demo Transfers (sample)');
   expect(mine).toMatchObject({ total: 70 });
+
+  // Automatic prices: the rules are kept on the server (left switched off here, so no other test gets these offers).
+  await page.goto('/partner#auto');
+  await expect.poll(() => view(page)).toBe('auto');
+  await page.getByLabel('Sedan, AZN for a ride').fill('25');
+  await page.getByLabel('Sedan, AZN for a ride').dispatchEvent('change');
+  await page.getByRole('radio', { name: 'Only at night' }).check();
+  await expect
+    .poll(async () => (await (await page.request.get('/api/v1/partner/auto-prices')).json()).rules, { timeout: 5000 })
+    .toMatchObject({ on: false, low: { sedan: 25 }, hours: 'night' });
   w.check();
 });
 

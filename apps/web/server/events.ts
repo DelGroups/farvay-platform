@@ -21,7 +21,8 @@ export async function record(
     | 'staff_member'
     | 'setting'
     | 'ticket_order'
-    | 'ticket_payment',
+    | 'ticket_payment'
+    | 'auto_price',
   entityId: string,
   type: string,
   actor: string,

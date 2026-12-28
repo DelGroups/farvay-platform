@@ -31,7 +31,7 @@ code 123456 (accepted on test deployments) must never open a real company's pane
 - Panels stay out of search, the sitemap and llms.txt.
 
 ## Automatic prices and luggage (2026-12-28): working default chosen by the coordinator, Del to confirm
-Del has not answered this question directly; the coordinator chose this default so the work can go on. Automatic pricing for partners is not built yet. When it is built, an automatic price goes out only when the request's luggage is within the car class's published limit, and the driver confirms the luggage after booking. Any request over the limit waits for a person at the company. Keep this as one setting so it can be changed. (Working default chosen by the coordinator; Del to confirm or change. Nothing enforces it in code yet.)
+Del has not answered this question directly; the coordinator chose this default so the work can go on. An automatic price goes out only when the request's luggage is within the published limit of the car the company would send, and the company confirms the luggage after booking. Any other request waits for a person at the company. (Working default chosen by the coordinator; Del to confirm or change.) Built and enforced in code: ADR 0012.
 
 ## Letting a company in (2026-12-28)
 An owner approves a partner application with a fresh device check: the company becomes a provider and the applicant's email becomes its owner in the partner panel. Applications made while a test team decides only ever become sample companies. Saying no needs a reason, which is kept in the history and emailed to the applicant only if the applicant confirmed the email.

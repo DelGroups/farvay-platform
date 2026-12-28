@@ -128,6 +128,19 @@ test('a company prices a request, the traveller books it, the company sees the b
   );
   expect((await stranger.post(`/api/v1/partner/offers/${offer.id}/withdraw`, { headers: { 'Idempotency-Key': key() } })).status()).toBe(403);
   expect((await traveller.get('/api/v1/partner/bookings')).status()).toBe(403);
+
+  // Automatic prices: only the company's own office; a price a person gave needs no luggage confirmation afterwards.
+  expect((await (await playwright.request.newContext({ baseURL })).get('/api/v1/partner/auto-prices')).status()).toBe(401);
+  expect((await stranger.get('/api/v1/partner/auto-prices')).status()).toBe(403);
+  expect((await traveller.put('/api/v1/partner/auto-prices', { data: {} })).status()).toBe(403);
+  const rules = (await (await company.get('/api/v1/partner/auto-prices')).json()).rules;
+  expect(rules).toMatchObject({ on: false, hours: expect.any(String) });
+  const tooOld = await company.put('/api/v1/partner/auto-prices', { data: { ...rules, updatedAt: undefined, cars: [{ car: 'sedan', level: 'premium', model: 'Old', year: 2019 }] } });
+  expect((await tooOld.json()).error.code).toBe('car_too_old');
+  const lug = await company.post(`/api/v1/partner/bookings/${booking.id}/luggage`, { headers: { 'Idempotency-Key': key() }, data: { fits: true } });
+  expect((await lug.json()).error.code).toBe('nothing_to_confirm');
+  expect((await stranger.post(`/api/v1/partner/bookings/${booking.id}/luggage`, { headers: { 'Idempotency-Key': key() }, data: { fits: true } })).status()).toBe(403);
+  expect(won[0]).toMatchObject({ luggageToConfirm: false });
 });
 
 test('a company asks to join, with no sign-in', async ({ request }) => {

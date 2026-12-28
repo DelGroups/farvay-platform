@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import { capacityOf, CARS, CLASSES, findRoad, LEVELS, luggagePieces, overCapacity, price as fixedPrice, SPECIAL_ITEMS, type CapacityTable, type CarType, type Level, type SpecialItem } from '@/lib/transfers';
 import type { Db } from '../db';
+import { sendAutoOffers } from '../partner/auto';
 import { booking, offer, payment, provider, transferRequest } from '../db/schema';
 import { SAMPLE_TRANSFER_COMPANIES } from '../db/seed';
 import { ApiError, notFound } from '../errors';
@@ -219,6 +220,8 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
       });
       await record(tx, 'offer', oid, 'offer.sent', `provider:${c.id}`, { totalMinor: total, currency: 'AZN', sample: true });
     }
+    // Companies with automatic prices answer at once, by their own rules (ADR 0012).
+    if (input.mode === 'offers') await sendAutoOffers(tx as unknown as Db, row!, now);
     return row!;
   });
 }

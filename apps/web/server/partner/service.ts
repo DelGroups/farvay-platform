@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, like } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, like } from 'drizzle-orm';
 import { z } from 'zod';
 import { findRoad, price, type CarType, type Level } from '@/lib/transfers';
 import { sandboxCodes } from '../auth';
@@ -141,7 +141,7 @@ export const OfferInput = z
   })
   .strict();
 
-const LEVEL_YEAR: Record<string, number> = { economy: 2018, comfort: 2021, premium: 2024 };
+export const LEVEL_YEAR: Record<string, number> = { economy: 2018, comfort: 2021, premium: 2024 };
 
 export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.infer<typeof OfferInput>, now = new Date()) {
   onlyTransfers(p);
@@ -159,6 +159,21 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
     .from(offer)
     .where(and(eq(offer.requestId, r.id), eq(offer.providerId, p.company.id), inArray(offer.status, ['active', 'held', 'taken'])));
   if (already) throw new ApiError(409, 'already_offered', 'You already sent a price for this request. Withdraw it first to send a new one.');
+  const o = await insertOffer(db, r, p.company.id, input, `user:${p.userId}`, now, r.luggage ? { luggageChecked: r.luggage } : {});
+  return offerForPartner(o, now);
+}
+
+/** Writes an offer and its event. Shared by a person's offer and the company's automatic prices. */
+export async function insertOffer(
+  db: Db,
+  r: typeof transferRequest.$inferSelect,
+  providerId: string,
+  input: { total: number; carModel: string; carYear: number; payOnSite: boolean },
+  by: string,
+  now: Date,
+  extra: Record<string, unknown> = {},
+  auto = false,
+) {
   const freeCancelHours = await getSetting<number>(db, 'transfer.free_cancel_hours');
   const freeWait = await getSetting<number>(db, /airport|gyd/i.test(r.fromPlace) ? 'transfer.free_wait_minutes.airport' : 'transfer.free_wait_minutes.elsewhere');
   const id = newId();
@@ -168,7 +183,7 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
     .values({
       id,
       requestId: r.id,
-      providerId: p.company.id,
+      providerId,
       totalMinor,
       currency: 'AZN',
       carModel: input.carModel,
@@ -179,15 +194,11 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
       visibleAt: now,
       expiresAt: new Date(Math.max(r.offersCloseAt.getTime(), now.getTime()) + 24 * 3600e3),
       status: 'active',
+      auto,
     })
     .returning();
-  await record(db, 'offer', id, 'offer.sent', `user:${p.userId}`, {
-    providerId: p.company.id,
-    totalMinor,
-    currency: 'AZN',
-    ...(r.luggage ? { luggageChecked: r.luggage } : {}),
-  });
-  return offerForPartner(o!, now);
+  await record(db, 'offer', id, 'offer.sent', by, { providerId, totalMinor, currency: 'AZN', ...extra, ...(auto ? { auto: true } : {}) });
+  return o!;
 }
 
 export async function withdrawOffer(db: Db, p: Partner, offerId: string, now = new Date()) {
@@ -229,9 +240,44 @@ export async function myBookings(db: Db, p: Partner) {
     total: b.totalMinor / 100,
     currency: b.currency,
     car: { model: o.carModel, year: o.carYear },
+    /** An automatic price was booked before anyone looked at the bags: the company confirms they fit. */
+    luggageToConfirm: o.auto && !!r.luggage && !b.luggageConfirmedAt && b.status === 'paid',
+    luggageConfirmedAt: b.luggageConfirmedAt?.toISOString() ?? null,
     ride: requestForPartner(r),
     passenger: b.status === 'paid' || b.status === 'completed' ? { name: b.passengerName, phone: b.passengerPhone } : null,
   }));
+}
+
+export const LuggageAnswer = z.object({ fits: z.boolean() }).strict();
+
+/**
+ * The company's answer about the bags on a booked automatic price. Anyone on the company may give it (the driver too).
+ * "Fits" is recorded once. "Does not fit" is recorded for support, who follow the luggage rules (another car with the
+ * traveller's consent, or a replacement); this call does not change the booking itself.
+ */
+export async function confirmLuggage(db: Db, p: Partner, bookingId: string, input: z.infer<typeof LuggageAnswer>, now = new Date()) {
+  onlyTransfers(p);
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ b: booking, o: offer, r: transferRequest })
+      .from(booking)
+      .innerJoin(offer, eq(offer.id, booking.offerId))
+      .innerJoin(transferRequest, eq(transferRequest.id, booking.requestId))
+      .where(and(eq(booking.id, bookingId), eq(offer.providerId, p.company.id), inArray(booking.status, ['paid', 'completed', 'cancelled'])))
+      .for('update', { of: booking });
+    if (!row) throw notFound('booking');
+    const { b, o, r } = row;
+    if (!o.auto || !r.luggage) throw new ApiError(409, 'nothing_to_confirm', 'This booking was priced by a person who already saw the luggage.');
+    if (b.status !== 'paid') throw new ApiError(409, 'booking_not_active', `This booking is ${b.status}.`);
+    if (b.luggageConfirmedAt) return { id: b.id, luggageConfirmedAt: b.luggageConfirmedAt.toISOString(), fits: true };
+    if (input.fits) {
+      await tx.update(booking).set({ luggageConfirmedAt: now }).where(and(eq(booking.id, b.id), isNull(booking.luggageConfirmedAt)));
+      await record(tx, 'booking', b.id, 'booking.luggage_confirmed', `user:${p.userId}`, { luggage: r.luggage });
+      return { id: b.id, luggageConfirmedAt: now.toISOString(), fits: true };
+    }
+    await record(tx, 'booking', b.id, 'booking.luggage_does_not_fit', `user:${p.userId}`, { luggage: r.luggage });
+    return { id: b.id, luggageConfirmedAt: null, fits: false, next: 'Farvay support will call you about another car. The traveller is not charged more for bags they stated.' };
+  });
 }
 
 /* ---------- Partner with us ---------- */
