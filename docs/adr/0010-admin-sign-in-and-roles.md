@@ -31,7 +31,8 @@ sensitive steps, roles. The sample code 123456 accepted on test deployments must
 - **Owner reset**: an owner can reset another member's device (sessions, devices and codes removed).
 - **Session limits** from the settings (`rules.session.idleMinutes`, `maxHours`, `freshMinutes`; safe defaults 30 min,
   12 h, 5 min in code). The server ends the session itself when unused or too long. A device check renews the check
-  time, never the start time.
+  time, never the start time. Only real use counts: the page's background check (`GET /api/v1/admin/session`) asks
+  whether the session is open without renewing it; the page renews through `/me` only after a click, key or touch.
 - **Fresh check**: invites, roles, removals, device resets, backup codes and rule changes need a device check from the
   last `freshMinutes`. A payout (when payouts exist) needs a device check of its own from the last 2 minutes, usable once.
 - **Test sites**: with sample codes on, only `sample` members (made from `ADMIN_DEMO_EMAIL`, tests only) open; on a real

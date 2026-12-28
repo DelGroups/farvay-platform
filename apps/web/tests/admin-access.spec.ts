@@ -200,6 +200,31 @@ test('the server closes the panel when unused or too long, and asks the device a
 });
 
 // Runs last in this file: it takes the other test owners off the team.
+test('the background check does not keep an unused panel open', async ({ browser }) => {
+  test.setTimeout(90000);
+  const ctx = await browser.newContext();
+  const p = await person(ctx, 'quiet@demo-admin.example');
+  await p.signIn();
+  expect(await p.run('addDevice')).toBe('ok');
+  const set = (values: Record<string, number>) => p.page.request.put('/api/v1/admin/rules', { data: { values } });
+  const wait = (ms: number) => new Promise((d) => setTimeout(d, ms));
+  try {
+    expect((await set({ 'session.idleMinutes': 0.6 })).status()).toBe(200); // 36 seconds
+    // The rules call above was the last use. The page's minute check only asks; it never counts as use.
+    await wait(25000);
+    expect((await p.api.get('/api/v1/admin/session')).status()).toBe(200);
+    await wait(14000);
+    const gone = await p.api.get('/api/v1/admin/session');
+    expect(gone.status()).toBe(401);
+    expect(await gone.json()).toMatchObject({ error: { code: 'session_ended', details: { reason: 'away' } } });
+  } finally {
+    await p.signIn();
+    expect(await p.run('confirmDevice')).toBe('ok');
+    expect((await set({ 'session.idleMinutes': 30 })).status()).toBe(200);
+  }
+  await ctx.close();
+});
+
 test('an email code alone cannot remove the devices and add a new one', async ({ browser }) => {
   const ctx = await browser.newContext();
   const p = await person(ctx, 'probe@demo-check.example');

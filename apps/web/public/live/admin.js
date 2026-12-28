@@ -8,7 +8,8 @@
  *   - Your security: new backup codes, add a device, sign out everywhere else
  *   - the person's role and the team      -> /api/v1/admin/me and /api/v1/admin/staff; rules from the database
  * Every check is made again on the server; this script only follows what the server answers. The work pages
- * (requests, bookings, partners, money, content) still show the design's samples and keep nothing on the server.
+ * (requests, bookings, partners, money, content) still show the design's samples, keep nothing on the server,
+ * and carry a "Sample data" note so nobody acts on them.
  *
  * Runs after the design's script and uses its globals: S, F, v, arg, A, route, draw, go, toast, ask, Gate.
  */
@@ -17,6 +18,7 @@
   if (typeof S === 'undefined' || typeof A === 'undefined' || typeof route !== 'function') return;
   document.documentElement.dataset.live = 'on';
   const $ = (s) => document.querySelector(s);
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   async function call(method, path, body) {
     const headers = { Accept: 'application/json' };
@@ -40,6 +42,8 @@
   /* ---------- who may see what ---------- */
   const GATE = ['signin', 'code', 'device', 'recover', 'lost'];
   let me = null;
+  let freshUntil = 0;
+  let freshMs = 5 * 60000;
   let email = '';
   const viewOf = (h) => (h.replace(/^#/, '') || 'signin').split('--')[0].replace(/-.*$/, '');
   const designRoute = route;
@@ -91,8 +95,11 @@
     S.see = ROLE[me.role] || 'Support';
     S.codes = me.codesLeft;
     S.sure = Date.now();
+    freshUntil = new Date(me.session.freshUntil).getTime();
+    freshMs = me.session.freshMinutes * 60000;
     S.dev = Array.from({ length: Math.max(1, me.devices) }, (_, i) => (i === 0 ? ['This device', 'Face, fingerprint or screen lock', 'now'] : ['Another device', 'Added before', 'earlier']));
     S.ppl = [['You', S.see]];
+    lastUse = Date.now();
     if (me.role === 'owner') {
       try {
         const t = await call('GET', '/api/v1/admin/staff');
@@ -192,6 +199,12 @@
     }
   };
 
+  async function checkAgain() {
+    await window.farvayDevice.confirmDevice();
+    S.sure = Date.now();
+    freshUntil = Date.now() + freshMs;
+  }
+
   /* ---------- sensitive actions: the server asks for a fresh device check, then we try again ---------- */
   async function fresh(fn) {
     try {
@@ -203,8 +216,7 @@
         return null;
       }
       if (err.code !== 'fresh_check_needed') throw err;
-      await window.farvayDevice.confirmDevice();
-      S.sure = Date.now();
+      await checkAgain();
       return fn();
     }
   }
@@ -221,7 +233,7 @@
           if (!r) return;
           S.codes = r.codes.length;
           draw();
-          const list = r.codes.map((c) => `<li>${c}</li>`).join('');
+          const list = r.codes.map((c) => `<li>${esc(c)}</li>`).join('');
           setTimeout(
             () =>
               ask(
@@ -243,8 +255,15 @@
 
   A.adddev = async function () {
     try {
-      await fresh(() => call('GET', '/api/v1/admin/me'));
-      await window.farvayDevice.addDevice('Another device');
+      // One more device needs a recent device check; ask for it first when the last one is too old.
+      if (Date.now() > freshUntil - 15000) await checkAgain();
+      try {
+        await window.farvayDevice.addDevice('Another device');
+      } catch (err) {
+        if (err.code !== 'device_add_not_allowed') throw err;
+        await checkAgain();
+        await window.farvayDevice.addDevice('Another device');
+      }
       S.dev.push(['New device', 'Face, fingerprint or screen lock', 'now']);
       draw();
       toast('Added. It opens the panel from now on');
@@ -263,18 +282,52 @@
     }
   };
 
-  /* ---------- the session ends on the server: show "you were away" ---------- */
+  /* ---------- the session ends on the server when unused: show "you were away" ----------
+   * Only real use keeps the panel open: a click, a key or a touch on the page renews the session (at most once a
+   * minute); otherwise the minute check only asks whether the session is still open and does not count as use. */
+  let lastUse = 0;
+  let lastRenew = 0;
+  const used = () => {
+    lastUse = Date.now();
+  };
+  ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach((t) => document.addEventListener(t, used, { capture: true, passive: true }));
+  const away = () => {
+    me = null;
+    go('signin--away');
+  };
   setInterval(async () => {
-    if (!me || document.hidden) return;
+    if (!me) return;
+    const active = !document.hidden && lastUse > lastRenew && Date.now() - lastUse < 60000;
     try {
-      await call('GET', '/api/v1/admin/me');
+      if (active) {
+        lastRenew = Date.now();
+        await call('GET', '/api/v1/admin/me');
+      } else await call('GET', '/api/v1/admin/session');
     } catch (err) {
-      if (err.code === 'session_ended' || err.status === 401) {
-        me = null;
-        go('signin--away');
-      }
+      if (err.code === 'session_ended' || err.status === 401) away();
     }
   }, 60000);
+
+  /* ---------- work pages not yet connected: say clearly that they show samples ---------- */
+  const REAL = ['signin', 'code', 'device', 'recover', 'lost', 'security', 'person'];
+  const designDraw = draw;
+  // eslint-disable-next-line no-global-assign
+  draw = function (...a) {
+    const out = designDraw.apply(this, a);
+    const h = location.hash.replace(/^#/, '');
+    if (me && !REAL.includes(viewOf('#' + h)) && h !== 'settings--people') {
+      const m = $('#main');
+      if (m && !m.querySelector('.sample-note')) {
+        const n = document.createElement('p');
+        n.className = 'sample-note';
+        n.setAttribute('role', 'note');
+        n.textContent = 'Sample data: this page is not connected yet. Nothing here is real and nothing you do here is saved.';
+        n.style.cssText = 'margin:0 0 16px;padding:10px 14px;border-radius:12px;background:#fff6e0;color:#5a4300;font-weight:600;box-shadow:0 1px 3px rgba(16,24,40,.08)';
+        m.prepend(n);
+      }
+    }
+    return out;
+  };
 
   /* ---------- already signed in and checked: go straight in ---------- */
   call('GET', '/api/v1/admin/next')

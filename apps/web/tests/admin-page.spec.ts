@@ -34,6 +34,7 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   await page.getByRole('button', { name: 'Add this device' }).click();
   await expect(page).toHaveURL(/#security$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your security');
+  await expect(page.locator('.sample-note')).toHaveCount(0); // this page is real
 
   // Ten backup codes, made on the server and shown once.
   await page.getByRole('button', { name: 'Make new codes' }).click();
@@ -48,6 +49,8 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   // The panel opens its work pages now, and the server agrees about who this is.
   await page.goto('/admin#dashboard');
   await expect(page).toHaveURL(/#dashboard$/);
+  // Work pages not yet connected say so, so nobody acts on made-up bookings.
+  await expect(page.getByRole('note')).toContainText('Sample data');
   const me = await page.evaluate(() => fetch('/api/v1/admin/me').then((r) => r.json()));
   expect(me.me).toMatchObject({ role: 'support', codesLeft: 10, devices: 1 });
   // A support person sees their own work, not the money or people pages.
@@ -65,4 +68,5 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Is it you?');
   await page.getByRole('button', { name: 'Confirm on this device' }).click();
   await expect(page).toHaveURL(/#bookings$/);
+  await expect(page.locator('.sample-note')).toBeVisible();
 });

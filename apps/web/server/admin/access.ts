@@ -119,6 +119,8 @@ export type Need = {
   roles?: readonly Role[];
   /** 'sensitive': a device check in the last freshMinutes. 'payout': a device check of its own, used once. */
   fresh?: 'sensitive' | 'payout';
+  /** Only check that the session is still open; do not count this call as use (the page's background check). */
+  quiet?: boolean;
 };
 
 /** The gate in front of every admin call. */
@@ -142,7 +144,7 @@ export async function requireStaff(db: Db, s: { userId: string; session: { id: s
       reason: idle ? 'away' : 'long',
     });
   }
-  if (now - state.lastSeenAt.getTime() > 20000)
+  if (!need.quiet && now - state.lastSeenAt.getTime() > 20000)
     await db.update(adminSession).set({ lastSeenAt: new Date(now) }).where(eq(adminSession.sessionId, s.session.id));
   const role = member.role as Role;
   if (need.roles && !need.roles.includes(role)) throw new ApiError(403, 'not_allowed', 'Your role cannot do this. Ask an owner.');

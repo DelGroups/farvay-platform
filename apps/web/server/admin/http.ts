@@ -1,5 +1,6 @@
 import { getAuth } from '../auth';
 import { getDb, type Db } from '../db';
+import { ApiError } from '../errors';
 import { failure, json } from '../http';
 import { requireStaff, type Need, type Staff } from './access';
 
@@ -24,7 +25,20 @@ export async function adminApi(request: Request, need: Need, fn: (ctx: { db: Db;
     const staff = await requireStaff(db, s, need);
     return await fn({ db, staff, request });
   } catch (e) {
-    return failure(e);
+    const res = failure(e);
+    if (e instanceof ApiError && e.code === 'session_ended') await clearCookies(request, res);
+    return res;
+  }
+}
+
+/** The server ended the session: clear its cookies too, so the next sign-in starts clean (an old cookie would undo it). */
+async function clearCookies(request: Request, res: Response) {
+  try {
+    const auth = await getAuth();
+    const out = await auth.api.signOut({ headers: request.headers, asResponse: true });
+    for (const c of out.headers.getSetCookie()) res.headers.append('set-cookie', c);
+  } catch {
+    /* the answer still says the session ended */
   }
 }
 

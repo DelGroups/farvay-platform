@@ -108,7 +108,8 @@ async function seedTeam(db: Db) {
   // "email" makes a test owner; "email:support" (or money, content) a test member with that role.
   for (const [i, entry] of demos.entries()) {
     const [email, role] = entry.split(':');
-    const r = role && ['support', 'money', 'content'].includes(role) ? role : 'owner';
+    if (role && !['owner', 'support', 'money', 'content'].includes(role)) throw new Error(`ADMIN_DEMO_EMAIL: unknown role "${role}"`);
+    const r = role || 'owner';
     await db.insert(staffMember).values({ id: `demo-owner-${i}`, email: email!, role: r, sample: true, mayEnrol: true, addedBy: 'system' }).onConflictDoNothing();
   }
 }
