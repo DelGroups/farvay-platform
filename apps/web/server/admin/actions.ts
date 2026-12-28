@@ -47,15 +47,19 @@ export async function moreTime(db: Db, st: Staff, requestId: string) {
   const r = await openRequest(db, requestId);
   const minutes = Number(await getSetting<number | null>(db, 'rules.limits.extraMinutes'));
   if (!(minutes > 0)) throw new ApiError(422, 'rule_not_set', 'Set "Minutes added by one press" in the rules first.');
-  const [done] = await db
-    .select({ id: event.id })
-    .from(event)
-    .where(and(eq(event.entity, 'request'), eq(event.entityId, r.id), eq(event.type, 'request.more_time')));
-  if (done) throw new ApiError(409, 'already_extended', 'This request already had more time.');
-  const until = new Date(r.offersCloseAt.getTime() + minutes * 60000);
-  await db.transaction(async (tx) => {
-    await tx.update(transferRequest).set({ offersCloseAt: until }).where(eq(transferRequest.id, r.id));
-    await record(tx, 'request', r.id, 'request.more_time', actor(st), { minutes, from: r.offersCloseAt.toISOString(), to: until.toISOString() });
+  // The row is locked while we look, so two quick presses cannot both add time.
+  const until = await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(transferRequest).where(eq(transferRequest.id, r.id)).for('update');
+    if (!row || row.status !== 'open') throw new ApiError(409, 'request_closed', 'This request is no longer open.');
+    const [done] = await tx
+      .select({ id: event.id })
+      .from(event)
+      .where(and(eq(event.entity, 'request'), eq(event.entityId, r.id), eq(event.type, 'request.more_time')));
+    if (done) throw new ApiError(409, 'already_extended', 'This request already had more time.');
+    const to = new Date(Math.max(Date.now(), row.offersCloseAt.getTime()) + minutes * 60000);
+    await tx.update(transferRequest).set({ offersCloseAt: to }).where(eq(transferRequest.id, r.id));
+    await record(tx, 'request', r.id, 'request.more_time', actor(st), { minutes, from: row.offersCloseAt.toISOString(), to: to.toISOString() });
+    return to;
   });
   return { offersCloseAt: until, minutes };
 }
@@ -73,6 +77,9 @@ export async function approveApplication(db: Db, st: Staff, id: string) {
       if (!x) throw notFound('application');
       throw new ApiError(409, 'already_decided', `This application was already ${x.status}.`);
     }
+    // One email works for one company in the partner panel: refuse rather than hide the new company.
+    const [taken] = await tx.select({ id: partnerMember.id }).from(partnerMember).where(eq(partnerMember.email, a.email));
+    if (taken) throw new ApiError(409, 'email_on_other_company', 'This email already works for another partner company. Ask them for another work email.');
     const providerId = newId();
     // A test team's decision only ever makes a sample company.
     await tx.insert(provider).values({ id: providerId, name: a.company, service: a.service, sample: st.member.sample });

@@ -288,6 +288,9 @@ test('the work pages: support reads real requests and bookings, other roles and 
   const secondId = (await second.json()).id as string;
   expect((await owner.api.post(`/api/v1/admin/applications/${secondId}/decline`, { reason: 'We have enough for now' })).status()).toBe(200);
   expect(await code(await owner.api.post(`/api/v1/admin/applications/${secondId}/approve`))).toBe('already_decided');
+  // The same email cannot become owner of a second company.
+  const dup = await rider.post('/api/v1/partner-applications', { data: { service: 'transfer', company: 'Twice Cars', email: appEmail } });
+  expect(await code(await owner.api.post(`/api/v1/admin/applications/${(await dup.json()).id}/approve`))).toBe('email_on_other_company');
   await newCo.dispose();
 
   // The money role does not read travellers' requests.
