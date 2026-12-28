@@ -29,3 +29,9 @@ code 123456 (accepted on test deployments) must never open a real company's pane
 - Previews share the live database for now (one `DATABASE_URL` for production and preview), so a preview never runs
   migrations or seeds; it does only when `MIGRATE_ON_START=1` is set for a preview that has a database of its own.
 - Panels stay out of search, the sitemap and llms.txt.
+
+## Automatic prices and luggage (2026-12-28)
+Automatic pricing for partners is not built yet. When it is, an automatic price goes out only when the request's luggage is within the car class's published limit, and the driver confirms the luggage after booking. Any request over the limit waits for a person at the company. Keep this as one setting so it can be changed. (Coordinator's recommendation, applied while Del is away; Del may change it.)
+
+## Letting a company in (2026-12-28)
+An owner approves a partner application with a fresh device check: the company becomes a provider and the applicant's email becomes its owner in the partner panel. Applications made while a test team decides only ever become sample companies. Saying no needs a reason, which is kept in the history and emailed to the applicant.

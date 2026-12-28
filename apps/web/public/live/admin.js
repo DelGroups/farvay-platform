@@ -190,7 +190,8 @@
         wh: when(r.at),
         d: esc(`${r.people} ${r.people === 1 ? 'person' : 'people'}, ${r.bags} ${r.bags === 1 ? 'bag' : 'bags'}, ${r.car}`),
         sug: '',
-        left: Math.max(0, Math.round((Date.parse(r.offersCloseAt) - t0) / 60000)),
+        // The design adds S.req[id].add to the time left; the server's closing time already holds it.
+        left: Math.max(0, Math.round((Date.parse(r.offersCloseAt) - t0) / 60000) - (r.moreTime ? extra() : 0)),
         of: 'offerShort',
         offers: r.offers.map((o) => [o.partner, o.amount]),
         saw: 0,
@@ -214,13 +215,109 @@
           az: b.amount,
           st: st ?? 0,
           steps: ride ? 'c' : 'h',
-          pay: b.paid ? 'Card, paid' : 'Pays at the hotel',
+          pay: { card: 'Card, paid', at_hotel: 'Pays at the hotel', cancelled: 'Cancelled. Any refund follows the rules' }[b.payment] || '',
           ...(st === undefined ? { off: 1, by: b.status === 'declined' ? 'the hotel' : 'the traveller or the partner', back: 0 } : {}),
         };
       }),
     );
+    S.req = {};
+    for (const r of w.requests) {
+      const st = {};
+      for (const p of r.reminded) st['r' + p] = 1;
+      if (r.moreTime) st.add = extra();
+      S.req[r.id] = st;
+    }
     realWork = true;
   }
+  const extra = () => Number((window.FARVAY_RULES || {})['limits.extraMinutes']) || 0;
+  const reload = async () => {
+    await loadWork();
+    draw();
+  };
+
+  /* ---------- the work buttons that are connected (each one is recorded on the server with your name) ---------- */
+  document.addEventListener(
+    'click',
+    async (e) => {
+      const b = e.target.closest && e.target.closest('[data-rem]');
+      if (!b || !realWork || viewOf(location.hash) !== 'request') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const id = arg;
+      b.disabled = true;
+      try {
+        await call('POST', `/api/v1/admin/requests/${encodeURIComponent(id)}/remind`, { partner: b.dataset.rem });
+        S.req[id] = { ...(S.req[id] || {}), ['r' + b.dataset.rem]: 1 };
+        draw();
+        toast('Reminded. Their team has an email');
+      } catch (err) {
+        b.disabled = false;
+        if (err.code === 'session_ended') return away();
+        failed(err);
+      }
+    },
+    true,
+  );
+  document.addEventListener(
+    'submit',
+    (e) => {
+      if (e.target.id !== 'f-off' || !realWork) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      toast('Not connected yet. Ask the company to send the price in its panel');
+    },
+    true,
+  );
+  const designMore = A.more;
+  A.more = async function () {
+    if (!realWork) return designMore();
+    const id = arg;
+    try {
+      const r = await call('POST', `/api/v1/admin/requests/${encodeURIComponent(id)}/more-time`);
+      await reload();
+      toast(`${r.minutes} minutes more for offers`);
+    } catch (err) {
+      if (err.code === 'session_ended') return away();
+      failed(err);
+    }
+  };
+  const appId = (id) => (String(id).startsWith('app-') ? String(id).slice(4) : null);
+  const designLetin = A.letin;
+  A.letin = async function () {
+    const id = appId(arg);
+    if (!realWork || !id) return designLetin();
+    try {
+      const r = await fresh(() => call('POST', `/api/v1/admin/applications/${encodeURIComponent(id)}/approve`));
+      if (!r) return;
+      await loadWork();
+      go('partners');
+      toast('They can take requests now. They have an email');
+    } catch (err) {
+      failed(err);
+    }
+  };
+  const designRefuse = A.refuse;
+  A.refuse = function () {
+    const id = appId(arg);
+    if (!realWork || !id) return designRefuse();
+    const n = P(arg).n;
+    ask(
+      `Say no to ${n}?`,
+      rad('rw', ['Papers are not real', 'No insurance', 'Too few cars or rooms', 'We have enough for now']) + '<p>They get an email with the reason.</p>',
+      'Say no',
+      async () => {
+        try {
+          await call('POST', `/api/v1/admin/applications/${encodeURIComponent(id)}/decline`, { reason: val('rw') });
+          await loadWork();
+          go('partners--new');
+          toast('They have an email with the reason');
+        } catch (err) {
+          failed(err);
+        }
+      },
+      1,
+    );
+  };
 
   async function nextStep() {
     const n = await call('GET', '/api/v1/admin/next');
@@ -433,7 +530,7 @@
         n.setAttribute('role', 'note');
         n.textContent =
           realWork && WORK.includes(viewOf('#' + h))
-            ? 'Real requests, bookings and companies, read only. The buttons here do nothing yet, and money, papers and shares are samples.'
+            ? 'Real requests, bookings and companies. Remind, more time, letting a company in and saying no are real and recorded with your name. Other buttons, money, papers and shares are still samples.'
             : 'Sample data: this page is not connected yet. Nothing here is real and nothing you do here is saved.';
         n.style.cssText = 'margin:0 0 16px;padding:10px 14px;border-radius:12px;background:#fff6e0;color:#5a4300;font-weight:600;box-shadow:0 1px 3px rgba(16,24,40,.08)';
         m.prepend(n);
