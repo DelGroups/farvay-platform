@@ -403,7 +403,7 @@ export const partnerApplication = pgTable('partner_application', {
   phone: text('phone'),
   size: text('size'),
   note: text('note'),
-  status: text('status').notNull(), // new | approved | declined
+  status: text('status').notNull(), // new | approved | declined | withdrawn (the email's owner said it was not them)
   // How the applicant proved the email is theirs: null (not yet) | 'code' (signed in with an email code) | 'sample_code' (test site).
   emailCheck: text('email_check'),
   createdAt: created(),

@@ -143,15 +143,33 @@ test('"Partner with us" really sends the application, and signing in with that e
   await expect.poll(() => view(page)).toBe('partner-sent');
   await expect(page.locator('#toasts')).toContainText(`sign in with ${email}`);
 
-  // Signing in with that email on this device confirms it.
-  const confirmed = page.waitForResponse((r) => r.url().endsWith("/api/v1/partner-applications/confirm-mine"));
+  // Someone else also sends an application with this email.
+  const other = await page.request.post('/api/v1/partner-applications', { data: { service: 'hotel', company: 'Not <b>Mine</b> Hotel', email } });
+  expect(other.status()).toBe(201);
+  const otherId = (await other.json()).id as string;
+
+  // Signing in with that email proves the email, not who applied: the page asks about each application, newest first.
   await page.goto('/account#sign-in');
   await page.getByLabel('Your email').fill(email);
+  // The code exists once the server has sent it.
+  const codeSent = page.waitForResponse((r) => r.url().endsWith('/api/auth/email-otp/send-verification-otp'));
   await B(page, 'Continue with email').click();
+  expect((await codeSent).status()).toBe(200);
   await code(page, '123456');
-  const done = await confirmed;
-  expect(done.status()).toBe(200);
-  expect(await done.json()).toMatchObject({ confirmed: 1 });
-  // Signing in again finds nothing more to confirm.
-  expect(await (await page.request.post('/api/v1/partner-applications/confirm-mine')).json()).toMatchObject({ confirmed: 0 });
+  const dialog = page.getByRole('dialog', { name: 'Did you apply to work with Farvay?' });
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await expect(dialog).toContainText('Not <b>Mine</b> Hotel');
+  const gone = page.waitForResponse((r) => r.url().endsWith(`/api/v1/partner-applications/${otherId}/not-mine`));
+  await dialog.getByRole('button', { name: 'Not me' }).click();
+  expect((await gone).status()).toBe(200);
+
+  // Next time it asks about the one this person really sent.
+  await page.goto('/robots.txt');
+  await page.goto('/account');
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await expect(dialog).toContainText('Page Lane Cars');
+  const yes = page.waitForResponse((r) => r.url().endsWith(`/api/v1/partner-applications/${app.id}/confirm-email`));
+  await dialog.getByRole('button', { name: 'Yes, it was me' }).click();
+  expect((await yes).status()).toBe(200);
+  expect(await (await page.request.get('/api/v1/partner-applications/mine')).json()).toEqual({ applications: [] });
 });

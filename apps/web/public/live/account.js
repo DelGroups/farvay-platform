@@ -201,21 +201,67 @@
   void sampleSoon;
 
   /* ---------- "Partner with us" ---------- */
-  // The design checks the form and shows the thank-you page; then the application is really sent. If the person is not
-  // signed in with that email, staff cannot approve it until they are: signing in with it later, on any device,
-  // confirms every waiting application for that email (the server does it; nothing is kept on this device).
+  // The design checks the form and shows the thank-you page; then the application is really sent. Staff cannot approve
+  // it until the owner of that email says "yes, I applied". Signing in proves the email is theirs, not that they applied
+  // (anyone can type an email into the form), so after sign-in we ask, one application at a time, with the company
+  // name shown as text. "Not me" closes the application for good.
   const SERVICE = { car: "transfer", room: "hotel", tick: "ticket" };
-  let confirming = false;
+  const NAMES = { transfer: "cars with a driver", hotel: "hotel rooms", ticket: "tickets" };
+  const text = (v) =>
+    String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  let asking = false;
   async function confirmApplication() {
-    if (confirming) return;
-    confirming = true;
+    if (asking || typeof box !== "function") return;
+    let list = [];
     try {
-      const r = await call("POST", "/api/v1/partner-applications/confirm-mine");
-      if (r.confirmed > 0)
-        toast("Your partner application is confirmed. We answer within two working days");
+      list = (await call("GET", "/api/v1/partner-applications/mine")).applications;
     } catch {
-      /* nothing waiting, or not signed in */
+      return;
     }
+    const a = list[0];
+    if (!a) return;
+    asking = true;
+    const dlg = document.querySelector("#dask");
+    let answered = false;
+    // "Not me" is the dialog's second button; closing it any other way just asks again next time.
+    const notMe = async (e) => {
+      if (!e.target.closest("[data-x]") || answered) return;
+      answered = true;
+      try {
+        await call("POST", `/api/v1/partner-applications/${encodeURIComponent(a.id)}/not-mine`);
+        toast("Thank you. That application is closed and nobody can use it");
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+    dlg.addEventListener("click", notMe, true);
+    dlg.addEventListener(
+      "close",
+      () => {
+        dlg.removeEventListener("click", notMe, true);
+        asking = false;
+      },
+      { once: true },
+    );
+    box({
+      t: "Did you apply to work with Farvay?",
+      p: `Someone sent an application to offer ${text(NAMES[a.service] || a.service)} with your email. Only say yes if it was you.`,
+      sum: [
+        ["Company", text(a.company)],
+        ["Sent", text(new Date(a.sentAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }))],
+      ],
+      yes: "Yes, it was me",
+      no: "Not me",
+      async do() {
+        answered = true;
+        try {
+          await call("POST", `/api/v1/partner-applications/${encodeURIComponent(a.id)}/confirm-email`);
+          toast("Thank you. We answer within two working days");
+        } catch (err) {
+          toast(err.message);
+        }
+      },
+    });
   }
   addEventListener("submit", (e) => {
     if (e.target.id !== "f38") return;

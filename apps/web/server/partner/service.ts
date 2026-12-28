@@ -296,18 +296,32 @@ export async function confirmApplicationEmail(db: Db, id: string, me: Me) {
 const needsCheck = (current: string | null) => !current || (current === 'sample_code' && emailCheck() === 'code');
 
 /**
- * Signing in with an email proves it, so every waiting application for that email is confirmed then, on any device.
- * Returns how many were confirmed now.
+ * Applications sent with my email that still need my check. Signing in proves the email is mine, not that I applied:
+ * anyone can type my email into the form. So the page asks "Did you apply for <company>?" and only a yes confirms.
  */
-export async function confirmMyApplications(db: Db, me: Me) {
+export async function myWaitingApplications(db: Db, me: Me) {
   const email = await provenEmail(db, me);
-  if (!email) return { confirmed: 0 };
-  const waiting = (await db.select().from(partnerApplication).where(and(eq(partnerApplication.email, email), eq(partnerApplication.status, 'new')))).filter(
-    (a) => needsCheck(a.emailCheck),
-  );
-  for (const a of waiting) {
-    await db.update(partnerApplication).set({ emailCheck: emailCheck() }).where(eq(partnerApplication.id, a.id));
-    await record(db, 'partner_application', a.id, 'partner_application.email_checked', `user:${me!.id}`, { how: emailCheck() });
-  }
-  return { confirmed: waiting.length };
+  if (!email) return { applications: [] };
+  const rows = await db
+    .select()
+    .from(partnerApplication)
+    .where(and(eq(partnerApplication.email, email), eq(partnerApplication.status, 'new')))
+    .orderBy(desc(partnerApplication.createdAt))
+    .limit(20);
+  return {
+    applications: rows.filter((a) => needsCheck(a.emailCheck)).map((a) => ({ id: a.id, company: a.company, service: a.service, sentAt: a.createdAt })),
+  };
+}
+
+/** "Not me": someone used my email without asking. The application is closed, kept in the history, and never approved. */
+export async function disownApplication(db: Db, id: string, me: Me) {
+  const email = await provenEmail(db, me);
+  const [a] = await db
+    .update(partnerApplication)
+    .set({ status: 'withdrawn' })
+    .where(and(eq(partnerApplication.id, id), eq(partnerApplication.status, 'new'), eq(partnerApplication.email, email ?? '')))
+    .returning();
+  if (!a || !email) throw notFound('application');
+  await record(db, 'partner_application', id, 'partner_application.not_mine', `user:${me!.id}`, {});
+  return { id, status: 'withdrawn' };
 }
