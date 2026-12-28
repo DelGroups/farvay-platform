@@ -49,8 +49,10 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   await page.goto('/admin#dashboard');
   await expect(page).toHaveURL(/#dashboard$/);
   const me = await page.evaluate(() => fetch('/api/v1/admin/me').then((r) => r.json()));
-  expect(me.me).toMatchObject({ role: 'owner', codesLeft: 10, devices: 1 });
-  await expect(page.locator('#nav')).toContainText('Settings');
+  expect(me.me).toMatchObject({ role: 'support', codesLeft: 10, devices: 1 });
+  // A support person sees their own work, not the money or people pages.
+  await expect(page.locator('#nav')).toContainText('Bookings');
+  await expect(page.locator('#nav')).not.toContainText('Payouts');
 
   // Next time: email, code, and the device already added.
   await page.evaluate(() => fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }));

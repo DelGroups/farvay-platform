@@ -105,6 +105,10 @@ async function seedTeam(db: Db) {
     .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  for (const [i, email] of demos.entries())
-    await db.insert(staffMember).values({ id: `demo-owner-${i}`, email, role: 'owner', sample: true, mayEnrol: true, addedBy: 'system' }).onConflictDoNothing();
+  // "email" makes a test owner; "email:support" (or money, content) a test member with that role.
+  for (const [i, entry] of demos.entries()) {
+    const [email, role] = entry.split(':');
+    const r = role && ['support', 'money', 'content'].includes(role) ? role : 'owner';
+    await db.insert(staffMember).values({ id: `demo-owner-${i}`, email: email!, role: r, sample: true, mayEnrol: true, addedBy: 'system' }).onConflictDoNothing();
+  }
 }
