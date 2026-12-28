@@ -319,6 +319,32 @@ test('the work pages: support reads real requests and bookings, other roles and 
   const no = await money.api.get('/api/v1/admin/work');
   expect(no.status()).toBe(403);
   expect(await code(no)).toBe('not_allowed');
+
+  // Money: owners and the money team read card payments and refunds; support and travellers do not.
+  const fixed = await rider.post('/api/v1/transfers/requests', {
+    headers: { 'Idempotency-Key': `work-fixed-${Date.now()}` },
+    data: { from: 'Baku airport', to: 'City centre', pickupAt: new Date(Date.now() + 3 * 86400000).toISOString(), car: 'sedan', level: 'economy', people: 1, mode: 'fixed' },
+  });
+  const { offers: fx } = await fixed.json();
+  const { booking: fb } = await (await rider.post(`/api/v1/transfers/offers/${fx[0].id}/hold`, { headers: { 'Idempotency-Key': `h-${Date.now()}` }, data: {} })).json();
+  const fp = await (await rider.post(`/api/v1/bookings/${fb.id}/payment`, { headers: { 'Idempotency-Key': `p-${Date.now()}` } })).json();
+  await rider.post(`/pay/sandbox/${fp.payment.id}`, { form: { outcome: 'succeeded' }, maxRedirects: 0 });
+  await rider.post(`/api/v1/bookings/${fb.id}/cancel`, { headers: { 'Idempotency-Key': `c-${Date.now()}` } });
+  const m = await money.api.get('/api/v1/admin/money');
+  expect(m.status(), await m.text()).toBe(200);
+  const mm = await m.json();
+  expect(mm.payments.find((x: { ref: string }) => x.ref === fb.ref)).toMatchObject({ service: 'transfer', traveller: '<b>Ana</b> Rider', status: 'refunded' });
+  expect(mm.refunds.find((x: { ref: string }) => x.ref === fb.ref)).toMatchObject({ amount: fb.total ?? expect.any(Number), why: expect.any(String) });
+  expect(JSON.stringify(mm)).not.toMatch(/@example\.com|\+994/);
+  expect((await owner.api.get('/api/v1/admin/money')).status()).toBe(200);
+  expect(await code(await sup.api.get('/api/v1/admin/money'))).toBe('not_allowed');
+  expect((await rider.get('/api/v1/admin/money')).status()).toBe(403);
+  // On the page the name is text, never HTML.
+  await money.page.goto('/admin#payments');
+  await expect(money.page.getByRole('heading', { level: 1 })).toHaveText('Payments');
+  await expect(money.page.locator('#main')).toContainText(fb.ref);
+  await expect(money.page.locator('#main b', { hasText: 'Ana' })).toHaveCount(0);
+  await expect(money.page.getByRole('note')).toContainText('Real payments and refunds');
   await Promise.all([ctx.close(), ctx2.close(), ctx3.close(), rider.dispose()]);
 });
 
