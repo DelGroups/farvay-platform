@@ -127,13 +127,16 @@ export async function moneyMoves(db: Db) {
     })),
     refunds: back.slice(0, MAX_ROWS).map((r) => {
       const e = reasons.find((x) => x.entityId === r.id);
-      const reason = (e?.data as { reason?: string } | null)?.reason;
+      const data = e?.data as { reason?: string; amountMinor?: number } | null;
+      const reason = data?.reason;
+      // Transfer payments keep no refunded amount on the row; the refund's event holds what really went back.
+      const back = r.service === 'transfer' && typeof data?.amountMinor === 'number' ? az(data.amountMinor) : r.refunded;
       return {
         service: r.service,
         ref: r.ref,
         traveller: r.traveller,
         at: (e?.at ?? r.at).toISOString(),
-        amount: r.refunded,
+        amount: back,
         why: reason ? (WHY[reason] ?? reason) : 'Cancelled by the traveller, by the rule',
       };
     }),
