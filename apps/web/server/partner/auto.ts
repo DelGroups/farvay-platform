@@ -15,6 +15,7 @@ import { insertOffer, LEVEL_YEAR, type Partner } from './service';
  * Luggage (working default chosen by the coordinator, Del to confirm): an automatic price goes out only when the stated
  * luggage is within the published limit of the car the company would send, and has no item the driver must judge
  * ("something else big"). Nobody has looked at the bags yet, so after booking the company confirms that they fit.
+ * Before launch: a company that Farvay suspends (no-show rules) must be skipped here too.
  */
 
 const LEVEL_RANK: Record<Level, number> = { economy: 1, comfort: 2, premium: 3 };
@@ -138,7 +139,8 @@ export async function sendAutoOffers(db: Db, r: typeof transferRequest.$inferSel
     .innerJoin(provider, eq(provider.id, autoPrice.providerId))
     .where(and(eq(autoPrice.on, true), eq(provider.service, 'transfer')));
   if (!rows.length) return 0;
-  const cap = await getSetting<CapacityTable>(db, 'transfer.capacity');
+  const cap = await getSetting<CapacityTable>(db, 'transfer.capacity').catch(() => null);
+  if (!cap) return 0;
   const taken = await db
     .select({ providerId: offer.providerId })
     .from(offer)
@@ -146,19 +148,26 @@ export async function sendAutoOffers(db: Db, r: typeof transferRequest.$inferSel
   let sent = 0;
   for (const { a, p } of rows) {
     if (taken.some((t) => t.providerId === p.id)) continue;
-    const d = autoDecision(view(a), r, cap, now);
-    if ('skip' in d) continue;
-    await insertOffer(
-      db,
-      r,
-      p.id,
-      { total: d.total, carModel: d.car.model, carYear: d.car.year, payOnSite: false },
-      `auto:${p.id}`,
-      now,
-      { km: d.km, carLevel: d.car.level, luggageToConfirm: !!r.luggage },
-      true,
-    );
-    sent++;
+    // One company's rules can never stop the traveller's request: each runs in its own savepoint, and a failure is skipped.
+    try {
+      const d = autoDecision(view(a), r, cap, now);
+      if ('skip' in d) continue;
+      await db.transaction(async (sp) =>
+        insertOffer(
+          sp as unknown as Db,
+          r,
+          p.id,
+          { total: d.total, carModel: d.car.model, carYear: d.car.year, payOnSite: false },
+          `auto:${p.id}`,
+          now,
+          { km: d.km, carLevel: d.car.level, luggageToConfirm: !!r.luggage },
+          true,
+        ),
+      );
+      sent++;
+    } catch (e) {
+      console.error('auto price skipped', p.id, e instanceof Error ? e.message : e);
+    }
   }
   return sent;
 }

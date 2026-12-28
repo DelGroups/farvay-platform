@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { findRoad } from '@/lib/transfers';
 import { getDb } from '@/server/db';
-import { offer, provider, user } from '@/server/db/schema';
+import { autoPrice, offer, provider, user } from '@/server/db/schema';
 import { settlePayment, startPayment } from '@/server/payments';
 import { autoDecision, ruledPrice, saveAutoRules, type AutoInput } from '@/server/partner/auto';
 import { confirmLuggage, myBookings, type Partner } from '@/server/partner/service';
@@ -80,6 +80,14 @@ test('automatic prices go out only for requests that fit the rules, and the bags
   expect(await confirmLuggage(db, { ...p, role: 'driver' }, held.id, { fits: true })).toMatchObject({ fits: true });
   expect((await myBookings(db, p)).find((b) => b.id === held.id)).toMatchObject({ luggageToConfirm: false });
   expect(await confirmLuggage(db, p, held.id, { fits: true })).toMatchObject({ fits: true }); // once is enough
+
+  // Bad saved rules for one company never stop a traveller's request.
+  const badId = `auto-bad-${tag}`;
+  await db.insert(provider).values({ id: badId, name: 'Broken Rules (sample)', service: 'transfer', sample: true });
+  await db.insert(autoPrice).values({ providerId: badId, on: true, lowSedanMinor: 2000, lowSuvMinor: 3000, lowVanMinor: 3800, perKmMinor: 100, hours: 'all', cars: 'not a list' as never, updatedAt: new Date() });
+  const still = await ask({});
+  expect((await mine(still.id)).length).toBe(1);
+  await db.update(autoPrice).set({ on: false }).where(eq(autoPrice.providerId, badId));
 
   // Switched off: nothing more goes out.
   await saveAutoRules(db, p, { ...rules, on: false });
