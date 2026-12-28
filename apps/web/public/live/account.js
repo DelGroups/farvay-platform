@@ -202,25 +202,19 @@
 
   /* ---------- "Partner with us" ---------- */
   // The design checks the form and shows the thank-you page; then the application is really sent. If the person is not
-  // signed in with that email, staff cannot approve it until they are: we keep its number here and confirm it at the
-  // next sign-in on this device (or they can do it later through the API).
-  const PENDING = "farvay.application";
+  // signed in with that email, staff cannot approve it until they are: signing in with it later, on any device,
+  // confirms every waiting application for that email (the server does it; nothing is kept on this device).
   const SERVICE = { car: "transfer", room: "hotel", tick: "ticket" };
+  let confirming = false;
   async function confirmApplication() {
-    let id = null;
+    if (confirming) return;
+    confirming = true;
     try {
-      id = localStorage.getItem(PENDING);
+      const r = await call("POST", "/api/v1/partner-applications/confirm-mine");
+      if (r.confirmed > 0)
+        toast("Your partner application is confirmed. We answer within two working days");
     } catch {
-      return;
-    }
-    if (!id) return;
-    try {
-      await call("POST", `/api/v1/partner-applications/${encodeURIComponent(id)}/confirm-email`);
-      localStorage.removeItem(PENDING);
-      toast("Your partner application is confirmed. We answer within two working days");
-    } catch (err) {
-      // Another email, or an old number: nothing to confirm here.
-      if (err.status === 404) localStorage.removeItem(PENDING);
+      /* nothing waiting, or not signed in */
     }
   }
   addEventListener("submit", (e) => {
@@ -237,14 +231,8 @@
           phone: v("#k-tel") || undefined,
           size: v("#k-n") || undefined,
         });
-        if (!r.emailChecked) {
-          try {
-            localStorage.setItem(PENDING, r.id);
-          } catch {
-            /* private mode: they can still confirm through the API */
-          }
+        if (!r.emailChecked)
           toast(`One more step: sign in with ${email} to confirm it is your email`);
-        }
       } catch (err) {
         toast(err.message);
         go("partners");

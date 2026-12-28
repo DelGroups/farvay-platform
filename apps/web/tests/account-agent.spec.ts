@@ -144,10 +144,14 @@ test('"Partner with us" really sends the application, and signing in with that e
   await expect(page.locator('#toasts')).toContainText(`sign in with ${email}`);
 
   // Signing in with that email on this device confirms it.
-  const confirmed = page.waitForResponse((r) => r.url().endsWith(`/api/v1/partner-applications/${app.id}/confirm-email`));
+  const confirmed = page.waitForResponse((r) => r.url().endsWith("/api/v1/partner-applications/confirm-mine"));
   await page.goto('/account#sign-in');
   await page.getByLabel('Your email').fill(email);
   await B(page, 'Continue with email').click();
   await code(page, '123456');
-  expect((await confirmed).status()).toBe(200);
+  const done = await confirmed;
+  expect(done.status()).toBe(200);
+  expect(await done.json()).toMatchObject({ confirmed: 1 });
+  // Signing in again finds nothing more to confirm.
+  expect(await (await page.request.post('/api/v1/partner-applications/confirm-mine')).json()).toMatchObject({ confirmed: 0 });
 });

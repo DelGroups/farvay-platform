@@ -286,8 +286,28 @@ export async function confirmApplicationEmail(db: Db, id: string, me: Me) {
   const email = await provenEmail(db, me);
   const [a] = await db.select().from(partnerApplication).where(eq(partnerApplication.id, id));
   if (!a || !email || a.email !== email) throw notFound('application');
-  if (a.emailCheck) return { id, emailChecked: true };
+  if (!needsCheck(a.emailCheck)) return { id, emailChecked: true };
   await db.update(partnerApplication).set({ emailCheck: emailCheck() }).where(eq(partnerApplication.id, id));
   await record(db, 'partner_application', id, 'partner_application.email_checked', `user:${me!.id}`, { how: emailCheck() });
   return { id, emailChecked: true };
+}
+
+/** A check is still needed when there is none, or when the only one was made with the sample code and real codes are on now. */
+const needsCheck = (current: string | null) => !current || (current === 'sample_code' && emailCheck() === 'code');
+
+/**
+ * Signing in with an email proves it, so every waiting application for that email is confirmed then, on any device.
+ * Returns how many were confirmed now.
+ */
+export async function confirmMyApplications(db: Db, me: Me) {
+  const email = await provenEmail(db, me);
+  if (!email) return { confirmed: 0 };
+  const waiting = (await db.select().from(partnerApplication).where(and(eq(partnerApplication.email, email), eq(partnerApplication.status, 'new')))).filter(
+    (a) => needsCheck(a.emailCheck),
+  );
+  for (const a of waiting) {
+    await db.update(partnerApplication).set({ emailCheck: emailCheck() }).where(eq(partnerApplication.id, a.id));
+    await record(db, 'partner_application', a.id, 'partner_application.email_checked', `user:${me!.id}`, { how: emailCheck() });
+  }
+  return { confirmed: waiting.length };
 }
