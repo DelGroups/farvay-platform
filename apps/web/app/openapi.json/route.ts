@@ -45,7 +45,28 @@ const spec = {
                   car: { type: 'string', enum: ['sedan', 'suv', 'van'], default: 'sedan' },
                   level: { type: 'string', enum: ['economy', 'comfort', 'premium'], default: 'economy' },
                   people: { type: 'integer', minimum: 1, maximum: 7 },
-                  bags: { type: 'integer', minimum: 0 },
+                  bags: { type: 'integer', minimum: 0, description: 'Pieces of luggage. Worked out from luggage when luggage is given.' },
+                  luggage: {
+                    type: 'object',
+                    description:
+                      'Every piece of luggage by size, stated in full; drivers price with it. Each class (type + level) has a published maximum of people and luggage points (cabin 1, medium 2, large 3, extra large 4, stroller 2, wheelchair 3, skis or golf 3, bike 4; see /api/v1/transfers/prices). Skis, golf bags and bikes go only in an SUV or a van. Above the maximum the request is refused with 422 over_capacity. Farvay does not pick the car for you.',
+                    required: ['cabin', 'medium', 'large', 'xl'],
+                    properties: {
+                      cabin: { type: 'integer', minimum: 0, description: 'Cabin bags, up to 55 x 40 x 23 cm' },
+                      medium: { type: 'integer', minimum: 0, description: 'Medium suitcases, up to 68 x 45 x 28 cm' },
+                      large: { type: 'integer', minimum: 0, description: 'Large suitcases, up to 78 x 52 x 31 cm' },
+                      xl: { type: 'integer', minimum: 0, description: 'Up to 85 x 58 x 34 cm; anything bigger is a special item' },
+                      special: {
+                        type: 'array',
+                        maxItems: 5,
+                        items: {
+                          type: 'object',
+                          required: ['kind'],
+                          properties: { kind: { type: 'string', enum: ['stroller', 'wheelchair', 'skis_golf', 'bike', 'other'] }, note: { type: 'string', maxLength: 80 } },
+                        },
+                      },
+                    },
+                  },
                   childSeats: { type: 'object', properties: { baby: { type: 'integer' }, toddler: { type: 'integer' }, booster: { type: 'integer' } } },
                   needs: { type: 'array', items: { type: 'string', enum: ['english', 'big_item', 'pet', 'wheelchair'] } },
                   flight: { type: 'string' },
@@ -219,7 +240,7 @@ const spec = {
                           level: { type: 'string', enum: ['economy', 'comfort', 'premium'] },
                           name: { type: 'string' },
                           people: { type: 'integer' },
-                          bags: { type: 'integer' },
+                          luggagePoints: { type: 'integer', description: 'Most luggage points this class takes (see luggagePoints at the top level)' },
                           carYear: { type: 'string' },
                           inside: { type: 'string' },
                           price: { type: 'number' },

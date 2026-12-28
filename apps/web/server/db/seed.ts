@@ -1,3 +1,4 @@
+import { CAPACITY_SAMPLE } from '@/lib/transfers';
 import type { Db } from './index';
 import { partnerMember, provider, setting } from './schema';
 
@@ -16,6 +17,8 @@ export const DEFAULT_SETTINGS: Record<string, unknown> = {
   'transfer.free_wait_minutes.airport': 60,
   'transfer.free_wait_minutes.elsewhere': 15,
   'transfer.sample_bidders': true,
+  /** Published people and luggage maximum per class. Sample until the researched numbers replace it. */
+  'transfer.capacity': CAPACITY_SAMPLE,
   'hotel.pay_minutes': 15,
   'hotel.answer_minutes': 30,
   'hotel.better_price_hold_hours': 24,

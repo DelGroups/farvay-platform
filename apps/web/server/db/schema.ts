@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import type { Luggage } from '@/lib/transfers';
 
 const id = () => text('id').primaryKey();
 const created = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -92,6 +93,8 @@ export const transferRequest = pgTable(
     level: text('level').notNull(), // economy | comfort | premium
     people: integer('people').notNull(),
     bags: integer('bags').notNull().default(0),
+    /** Every piece by size, as the traveller stated it (Luggage in lib/transfers.ts). Null on requests made before 2026-12-28. */
+    luggage: jsonb('luggage').$type<Luggage>(),
     childSeats: jsonb('child_seats').$type<{ baby: number; toddler: number; booster: number }>().notNull(),
     needs: jsonb('needs').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     flight: text('flight'),

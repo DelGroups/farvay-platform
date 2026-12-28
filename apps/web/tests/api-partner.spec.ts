@@ -35,11 +35,31 @@ test('a company prices a request, the traveller books it, the company sees the b
   expect(closed.status()).toBe(403);
   expect((await closed.json()).error.code).toBe('panel_closed_here');
 
-  // The traveller asks for offers.
+  // The traveller asks for offers. Seven people never fit a sedan, and luggage above the car's published maximum is refused.
   await signIn(traveller, `rider-${Date.now()}@example.com`);
+  const base = { from: 'Baku airport', to: 'City centre', pickupAt: pickup(), car: 'sedan', level: 'comfort' };
+  const seven = await traveller.post('/api/v1/transfers/requests', { headers: { 'Idempotency-Key': key() }, data: { ...base, people: 7 } });
+  expect(seven.status()).toBe(422);
+  expect(await seven.text()).toContain('A Comfort sedan takes up to 4 people');
+  const heavy = await traveller.post('/api/v1/transfers/requests', {
+    headers: { 'Idempotency-Key': key() },
+    data: { ...base, people: 2, luggage: { cabin: 0, medium: 0, large: 2, xl: 1, special: [] } },
+  });
+  expect(heavy.status()).toBe(422);
+  expect(await heavy.text()).toContain('does not fit a Comfort sedan');
+  const vanOk = await traveller.post('/api/v1/transfers/requests', {
+    headers: { 'Idempotency-Key': key() },
+    data: { ...base, car: 'van', level: 'comfort', people: 7, luggage: { cabin: 2, medium: 0, large: 3, xl: 0, special: [{ kind: 'stroller' }] } },
+  });
+  expect(vanOk.status(), await vanOk.text()).toBe(201);
+  const golf = await traveller.post('/api/v1/transfers/requests', {
+    headers: { 'Idempotency-Key': key() },
+    data: { ...base, people: 1, luggage: { cabin: 0, medium: 0, large: 0, xl: 0, special: [{ kind: 'skis_golf' }] } },
+  });
+  expect(await golf.text()).toContain('only in an SUV or a van');
   const made = await traveller.post('/api/v1/transfers/requests', {
     headers: { 'Idempotency-Key': key() },
-    data: { from: 'Baku airport', to: 'City centre', pickupAt: pickup(), car: 'sedan', level: 'comfort', people: 2, note: 'Two bags' },
+    data: { from: 'Baku airport', to: 'City centre', pickupAt: pickup(), car: 'sedan', level: 'comfort', people: 2, luggage: { cabin: 2, medium: 0, large: 1, xl: 0, special: [{ kind: 'stroller' }] } },
   });
   expect(made.status()).toBe(201);
   const { request: req } = await made.json();
@@ -50,25 +70,32 @@ test('a company prices a request, the traveller books it, the company sees the b
   expect(me).toMatchObject({ company: { id: 'demo-partner', sample: true }, role: 'owner', rules: {} });
   const open = (await (await company.get('/api/v1/partner/requests')).json()).requests;
   const seen = open.find((r: { id: string }) => r.id === req.id);
-  expect(seen).toMatchObject({ from: 'Baku airport', to: 'City centre', level: 'comfort', people: 2, myOffer: null });
+  expect(seen).toMatchObject({ from: 'Baku airport', to: 'City centre', level: 'comfort', people: 2, bags: 4, myOffer: null });
+  // The driver sees every piece by size before pricing.
+  expect(seen.luggage).toEqual({ cabin: 2, medium: 0, large: 1, xl: 0, special: [{ kind: 'stroller' }] });
   expect(JSON.stringify(seen)).not.toMatch(/rider-|customer|email/);
 
   // A car too old for Comfort is refused; then a price goes out, once.
   const old = await company.post(`/api/v1/partner/requests/${req.id}/offers`, {
     headers: { 'Idempotency-Key': key() },
-    data: { total: 30, carModel: 'Toyota Corolla', carYear: 2019 },
+    data: { total: 30, carModel: 'Toyota Corolla', carYear: 2019, luggageChecked: true },
   });
   expect((await old.json()).error.code).toBe('car_too_old');
+  const unchecked = await company.post(`/api/v1/partner/requests/${req.id}/offers`, {
+    headers: { 'Idempotency-Key': key() },
+    data: { total: 21.5, carModel: 'Toyota Camry', carYear: 2023 },
+  });
+  expect((await unchecked.json()).error.code).toBe('luggage_not_checked');
   const k = key();
   const sent = await company.post(`/api/v1/partner/requests/${req.id}/offers`, {
     headers: { 'Idempotency-Key': k },
-    data: { total: 21.5, carModel: 'Toyota Camry', carYear: 2023 },
+    data: { total: 21.5, carModel: 'Toyota Camry', carYear: 2023, luggageChecked: true },
   });
   expect(sent.status()).toBe(201);
   const { offer } = await sent.json();
   const twice = await company.post(`/api/v1/partner/requests/${req.id}/offers`, {
     headers: { 'Idempotency-Key': key() },
-    data: { total: 20, carModel: 'Toyota Camry', carYear: 2023 },
+    data: { total: 20, carModel: 'Toyota Camry', carYear: 2023, luggageChecked: true },
   });
   expect((await twice.json()).error.code).toBe('already_offered');
 

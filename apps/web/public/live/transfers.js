@@ -61,6 +61,15 @@
   const tripIsLive = () => S.mode === 'later' && !S.both && !(S.stops && S.stops.length);
   const payIsLive = () => tripIsLive() && COMPANIES.has(S.offer) && !S.code && S.how !== 'site';
 
+  // Every piece by size, as the page's luggage step collects it (lc cabin, lm medium, ll large, lx extra large; ip pram, iw wheelchair, is ski or golf, ib bike).
+  function luggageInput() {
+    const n = (v) => Math.max(0, Math.min(20, +v || 0));
+    const many = (kind, v) => Array.from({ length: Math.min(5, n(v)) }, () => ({ kind }));
+    const special = [...many('stroller', S.ip), ...many('wheelchair', S.iw), ...many('skis_golf', S.is), ...many('bike', S.ib)];
+    if (S.oth && String(S.oth).trim()) special.push({ kind: 'other', note: String(S.oth).trim().slice(0, 80) });
+    return { cabin: n(S.lc), medium: n(S.lm), large: n(S.ll), xl: n(S.lx), special: special.slice(0, 5) };
+  }
+
   function requestInput() {
     const c = eff();
     return {
@@ -71,6 +80,7 @@
       level: c.lvl,
       people: +S.people,
       bags: +S.bags,
+      luggage: luggageInput(),
       childSeats: { baby: +S.seat0 || 0, toddler: +S.seat1 || 0, booster: +S.seat2 || 0 },
       needs: (S.wish || []).map((w) => NEEDS[w]).filter(Boolean),
       ...(S.flight && S.flight.trim() ? { flight: S.flight.trim().slice(0, 12) } : {}),
