@@ -248,13 +248,19 @@ test('the work pages: support reads real requests and bookings, other roles and 
   expect(await (await sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: company })).json()).toMatchObject({ reminded: true, already: false });
   expect(await (await sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: company })).json()).toMatchObject({ already: true });
   expect((await sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: 'nobody' })).status()).toBe(404);
+  // Two quick presses for another company send one reminder.
+  const other = work.partners.find((p: { service: string; id: string }) => p.service === 'transfer' && !p.id.startsWith('hotel-') && p.id !== company);
+  if (other) {
+    const both = await Promise.all([0, 1].map(() => sup.api.post(`/api/v1/admin/requests/${rid}/remind`, { partner: other.id }).then((r) => r.json())));
+    expect(both.filter((x: { already: boolean }) => !x.already)).toHaveLength(1);
+  }
   expect((await owner.page.request.put('/api/v1/admin/rules', { data: { values: { 'limits.extraMinutes': 30 } } })).status()).toBe(200);
   const more = await sup.api.post(`/api/v1/admin/requests/${rid}/more-time`);
   expect(more.status(), await more.text()).toBe(200);
   expect((await more.json()).minutes).toBe(30);
   expect(await code(await sup.api.post(`/api/v1/admin/requests/${rid}/more-time`))).toBe('already_extended');
   const again = (await (await sup.api.get('/api/v1/admin/work')).json()).requests.find((r: { id: string }) => r.id === rid);
-  expect(again).toMatchObject({ reminded: [company], moreTime: true });
+  expect(again).toMatchObject({ reminded: expect.arrayContaining([company]), moreTime: true });
 
   // On the page: the request shows the reminder as done, and another company's Remind button works.
   await sup.page.goto('/robots.txt');
