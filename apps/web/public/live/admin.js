@@ -115,6 +115,7 @@
   }
 
   /* ---------- the team's work: real requests, bookings and companies (read only for now) ---------- */
+  const unconfirmed = new Set(); // applications whose email the applicant has not confirmed yet
   let realWork = false;
   const SERVICE = { transfer: 'Rides', hotel: 'Hotels', ticket: 'Tickets' };
   const bakuDay = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baku' }).format(d);
@@ -144,6 +145,8 @@
     // Sample pages still running on samples (live trips, complaints) point to the sample companies: keep them, hidden from the lists.
     const samples = PART.filter((p) => !p.real).map((p) => ({ ...p, on: 0, gone: 1 }));
     const since = (d) => (d ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', month: 'long', year: 'numeric' }).format(new Date(d)) : '');
+    unconfirmed.clear();
+    for (const a of w.applications) if (!a.emailChecked) unconfirmed.add(a.id);
     fill(PART, [
       ...w.partners.map((p) => ({
         id: p.id,
@@ -287,6 +290,8 @@
   A.letin = async function () {
     const id = appId(arg);
     if (!realWork || !id) return designLetin();
+    if (unconfirmed.has(id))
+      return toast('Not yet: the applicant has not confirmed the email. They do that by signing in with it on Farvay.');
     try {
       const r = await fresh(() => call('POST', `/api/v1/admin/applications/${encodeURIComponent(id)}/approve`));
       if (!r) return;

@@ -120,3 +120,56 @@ test('the account API: only your own account, and no sample person on the page',
   await page.goto('/account#help');
   await expect(page.locator('body')).not.toContainText('Anna Weber');
 });
+
+test('"Partner with us" really sends the application, and signing in with that email confirms it', async ({ page }, info) => {
+  const email = `apply-page-${info.project.name}-${Date.now()}@demo-partner.example`;
+  // Its own address, so the sign-in limit is not shared with the other sign-ins in this file.
+  await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': info.project.name === 'phone' ? '198.51.100.33' : '198.51.100.32' });
+  await page.goto('/account#partners');
+  await expect.poll(() => view(page)).toBe('partners');
+  const cookies = B(page, 'Only the needed ones').first();
+  if (await cookies.isVisible()) await cookies.click();
+  const form = page.locator('#f38');
+  await form.getByLabel('What you offer').selectOption('car');
+  await form.getByLabel('Company or driver name').fill('Page Lane Cars');
+  await form.getByLabel('Email').fill(email);
+  await form.getByLabel('Phone').fill('+994 50 123 45 67');
+  const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/partner-applications') && r.request().method() === 'POST');
+  await form.getByRole('button', { name: 'Send' }).click();
+  const res = await sent;
+  expect(res.status()).toBe(201);
+  const app = await res.json();
+  expect(app).toMatchObject({ emailChecked: false });
+  await expect.poll(() => view(page)).toBe('partner-sent');
+  await expect(page.locator('#toasts')).toContainText(`sign in with ${email}`);
+
+  // Someone else also sends an application with this email.
+  const other = await page.request.post('/api/v1/partner-applications', { data: { service: 'hotel', company: 'Not <b>Mine</b> Hotel', email } });
+  expect(other.status()).toBe(201);
+  const otherId = (await other.json()).id as string;
+
+  // Signing in with that email proves the email, not who applied: the page asks about each application, newest first.
+  await page.goto('/account#sign-in');
+  await page.getByLabel('Your email').fill(email);
+  // The code exists once the server has sent it.
+  const codeSent = page.waitForResponse((r) => r.url().endsWith('/api/auth/email-otp/send-verification-otp'));
+  await B(page, 'Continue with email').click();
+  expect((await codeSent).status()).toBe(200);
+  await code(page, '123456');
+  const dialog = page.getByRole('dialog', { name: 'Did you apply to work with Farvay?' });
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await expect(dialog).toContainText('Not <b>Mine</b> Hotel');
+  const gone = page.waitForResponse((r) => r.url().endsWith(`/api/v1/partner-applications/${otherId}/not-mine`));
+  await dialog.getByRole('button', { name: 'Not me' }).click();
+  expect((await gone).status()).toBe(200);
+
+  // Next time it asks about the one this person really sent.
+  await page.goto('/robots.txt');
+  await page.goto('/account');
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await expect(dialog).toContainText('Page Lane Cars');
+  const yes = page.waitForResponse((r) => r.url().endsWith(`/api/v1/partner-applications/${app.id}/confirm-email`));
+  await dialog.getByRole('button', { name: 'Yes, it was me' }).click();
+  expect((await yes).status()).toBe(200);
+  expect(await (await page.request.get('/api/v1/partner-applications/mine')).json()).toEqual({ applications: [] });
+});
