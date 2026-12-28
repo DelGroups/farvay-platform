@@ -24,5 +24,8 @@ code 123456 (accepted on test deployments) must never open a real company's pane
 
 ## Consequences
 
-- Del (or the admin panel later) adds the `rules.*` rows and the first `partner_member` and `staff_role` rows.
+- Del (or the admin panel later) adds the `rules.*` rows and the first `partner_member` rows; the first owner comes from
+  `FIRST_OWNER_EMAIL` (ADR 0010).
+- Previews share the live database for now (one `DATABASE_URL` for production and preview), so a preview never runs
+  migrations or seeds; it does only when `MIGRATE_ON_START=1` is set for a preview that has a database of its own.
 - Panels stay out of search, the sitemap and llms.txt.

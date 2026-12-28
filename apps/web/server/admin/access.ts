@@ -89,18 +89,24 @@ export async function deviceStep(db: Db, userId: string, s: { id: string; create
     hasDevice: n > 0,
     /** The email code is recent enough to finish the device check. */
     codeFresh,
-    canAddDevice: await mayAddDevice(db, userId, s, state, n),
+    canAddDevice: await mayAddDevice(db, userId, s, state),
   };
 }
 
 /**
- * Adding a device is allowed: for a member with no device yet, right after the email code (first sign-in, or after an
- * owner reset the device); right after a backup code; or, to add one more, after a fresh device check.
+ * Adding a device is allowed: right after the email code for a member an owner invited or reset (staff_member.mayEnrol);
+ * right after a backup code; or, to add one more, after a fresh device check.
  */
-async function mayAddDevice(db: Db, userId: string, s: { id: string; createdAt: Date }, state: typeof adminSession.$inferSelect | undefined, devices: number) {
+async function mayAddDevice(db: Db, userId: string, s: { id: string; createdAt: Date }, state: typeof adminSession.$inferSelect | undefined) {
   const now = Date.now();
   if (state?.recoveredAt && minutes(now - state.recoveredAt.getTime()) <= CODE_STEP_MINUTES) return true;
-  if (devices === 0 && !state && minutes(now - s.createdAt.getTime()) <= CODE_STEP_MINUTES) return true;
+  if (!state && minutes(now - s.createdAt.getTime()) <= CODE_STEP_MINUTES) {
+    const [m] = await db
+      .select({ mayEnrol: staffMember.mayEnrol })
+      .from(staffMember)
+      .where(and(eq(staffMember.userId, userId), isNull(staffMember.removedAt)));
+    if (m?.mayEnrol) return true;
+  }
   if (state?.checkedAt) {
     const { freshMinutes } = await sessionLimits(db);
     return minutes(now - state.checkedAt.getTime()) <= freshMinutes;

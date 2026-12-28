@@ -36,8 +36,10 @@ export default defineConfig({
           PARTNER_DEMO_EMAIL: 'owner@demo-partner.example,laptop@demo-partner.example,phone@demo-partner.example',
           PANEL_REAL_CHECK_EMAIL: 'owner@real-check.example',
           // Admin panel: test owners (open only with sample codes) and a real first owner that must stay closed here.
-          ADMIN_DEMO_EMAIL: ['laptop', 'phone', 'roles', 'codes', 'clock', 'limits'].map((n) => `${n}@demo-admin.example`).join(','),
+          ADMIN_DEMO_EMAIL: ['laptop', 'phone', 'roles', 'codes', 'clock', 'limits'].map((n) => `${n}@demo-admin.example`).concat('probe@demo-check.example', 'fence@demo-check.example').join(','),
           FIRST_OWNER_EMAIL: 'first@real-check.example',
+          // The timing test changes session limits as a test owner; nowhere else may a test team change rules.
+          FARVAY_TEST_RULES: '1',
           GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com',
           GOOGLE_CLIENT_SECRET: 'test-secret',
           APPLE_CLIENT_ID: 'com.farvay.test',

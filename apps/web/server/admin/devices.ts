@@ -1,11 +1,11 @@
 import { passkey } from '@better-auth/passkey';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db';
-import { adminSession, passkey as passkeyTable, session } from '../db/schema';
+import { adminSession, passkey as passkeyTable, session, staffMember } from '../db/schema';
 import { ApiError } from '../errors';
 import { record } from '../events';
-import { deviceStep, memberFor, sessionLimits } from './access';
+import { deviceStep, memberFor, requireStaff, sessionLimits } from './access';
 
 /**
  * The device check of the admin panel (ADR 0010), on the Better Auth passkey plugin (no hand-made cryptography).
@@ -60,7 +60,12 @@ export function devicePlugin(db: Db) {
           .insert(adminSession)
           .values({ sessionId: cur.session.id, userId: cur.user.id, startedAt: old?.startedAt ?? now, checkedAt: now, lastSeenAt: now })
           .onConflictDoUpdate({ target: adminSession.sessionId, set: { checkedAt: now, lastSeenAt: now, recoveredAt: null } });
-        await record(db, 'staff_member', cur.user.id, 'device.added', cur.user.id);
+        const [m] = await db
+          .update(staffMember)
+          .set({ mayEnrol: false })
+          .where(and(eq(staffMember.userId, cur.user.id), isNull(staffMember.removedAt)))
+          .returning({ id: staffMember.id });
+        await record(db, 'staff_member', m?.id ?? cur.user.id, 'device.added', cur.user.id);
       },
     },
     authentication: {
@@ -81,8 +86,18 @@ export function devicePlugin(db: Db) {
 }
 
 /** Adding a device is checked before the plugin runs. */
+const MANAGE = new Set(['/passkey/list-user-passkeys', '/passkey/delete-passkey', '/passkey/update-passkey']);
+
 export function deviceGate(db: Db) {
   return createAuthMiddleware(async (ctx) => {
+    // Listing, renaming or deleting devices needs a team member whose device was checked just now: otherwise an email
+    // code alone could delete the devices and enrol a new one.
+    if (MANAGE.has(ctx.path)) {
+      const cur = await sessionOf(db, ctx);
+      if (!cur) throw new APIError('UNAUTHORIZED', { message: 'Sign in with your email code first.', code: 'sign_in_required' });
+      await asStaff(() => requireStaff(db, { userId: cur.user.id, session: cur.session }, { fresh: 'sensitive' }));
+      return;
+    }
     if (ctx.path !== '/passkey/generate-register-options' && ctx.path !== '/passkey/verify-registration') return;
     const cur = await sessionOf(db, ctx);
     if (!cur) throw new APIError('UNAUTHORIZED', { message: 'Sign in with your email code first.', code: 'sign_in_required' });

@@ -19,8 +19,12 @@ sensitive steps, roles. The sample code 123456 accepted on test deployments must
   required: face, fingerprint or screen lock). Only the device check makes a session an admin session (`admin_session`).
   A passkey never signs anyone in alone: it must follow an email code from the last 10 minutes on the same browser, or
   renew an admin session that is still open. Passkeys are only for the team for now; travellers do not see them.
-- **Adding a device** is allowed: for a member with no device right after the email code (first sign-in, or after an
-  owner reset); right after a backup code; or, for one more device, within a fresh device check.
+- **Adding a device** is allowed: right after the email code for a member who was invited or whose devices an owner
+  reset (an explicit `staff_member.may_enrol` flag, cleared when the device is added, never inferred from "has no
+  device"); right after a backup code; or, for one more device, within a fresh device check. Listing, renaming or
+  deleting devices needs a fresh device check too.
+- **Test teams** (sample owners, open only with sample codes) see and change only test members, never write rules, and
+  are never created on Vercel (live site or previews).
 - **Backup codes**: ten one-time codes (8 letters and numbers), shown once, stored only as scrypt hashes (Better Auth's
   password hasher). A used code removes all old devices and other sessions, lets the person add one new device, and
   tells the other owners by email. Five wrong codes in 15 minutes lock recovery for 15 minutes.

@@ -200,6 +200,43 @@ test('the server closes the panel when unused or too long, and asks the device a
 });
 
 // Runs last in this file: it takes the other test owners off the team.
+test('an email code alone cannot remove the devices and add a new one', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const p = await person(ctx, 'probe@demo-check.example');
+  await p.signIn();
+  expect(await p.run('addDevice')).toBe('ok');
+  expect(await p.signOut()).toBe(200);
+
+  // Someone with the email code but not the device:
+  await p.newDevice();
+  await p.signIn();
+  const list = await p.page.request.get('/api/auth/passkey/list-user-passkeys');
+  expect(list.status()).toBe(403);
+  const del = await p.page.request.post('/api/auth/passkey/delete-passkey', { data: { id: 'any' } });
+  expect(del.status()).toBe(403);
+  const ren = await p.page.request.post('/api/auth/passkey/update-passkey', { data: { id: 'any', name: 'x' } });
+  expect(ren.status()).toBe(403);
+  expect(await p.run('addDevice')).toBe('device_add_not_allowed');
+  expect((await (await p.api.get('/api/v1/admin/next')).json()).step).toBe('confirm-device');
+  expect(await code(await p.api.get('/api/v1/admin/me'))).toBe('device_check_needed');
+  await ctx.close();
+});
+
+test('a test team sees and changes only test people', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const p = await person(ctx, 'fence@demo-check.example');
+  await p.signIn();
+  expect(await p.run('addDevice')).toBe('ok');
+  const staff = (await (await p.api.get('/api/v1/admin/staff')).json()).staff as { id: string; email: string }[];
+  expect(staff.length).toBeGreaterThan(0);
+  expect(staff.map((s) => s.email)).not.toContain('first@real-check.example');
+  // The real first owner cannot be touched by a test owner, even by id.
+  expect((await p.api.patch('/api/v1/admin/staff/first-owner', { role: 'support' })).status()).toBe(404);
+  expect((await p.api.post('/api/v1/admin/staff/first-owner/reset-device')).status()).toBe(404);
+  await ctx.close();
+});
+
+// Last: it removes every other test owner.
 test('the last owner can never be lowered or removed', async ({ browser }) => {
   const ctx = await browser.newContext();
   const owner = await person(ctx, 'limits@demo-admin.example');
@@ -207,7 +244,7 @@ test('the last owner can never be lowered or removed', async ({ browser }) => {
   expect(await owner.run('addDevice')).toBe('ok');
   const staff = (await (await owner.api.get('/api/v1/admin/staff')).json()).staff as { id: string; email: string; role: string }[];
   const self = staff.find((s) => s.email === 'limits@demo-admin.example');
-  for (const s of staff.filter((x) => x.role === 'owner' && x.id !== self!.id && x.email.endsWith('@demo-admin.example')))
+  for (const s of staff.filter((x) => x.role === 'owner' && x.id !== self!.id))
     expect((await owner.page.request.delete(`/api/v1/admin/staff/${s.id}`)).status()).toBe(200);
   const lower = await owner.api.patch(`/api/v1/admin/staff/${self!.id}`, { role: 'support' });
   expect(lower.status()).toBe(409);

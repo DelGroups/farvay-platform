@@ -58,8 +58,12 @@ const RoleSchema = z.enum(ROLES);
 export const InviteInput = z.object({ email: z.string().trim().toLowerCase().email().max(200), role: RoleSchema });
 export const RoleInput = z.object({ role: RoleSchema });
 
-export async function listStaff(db: Db) {
-  const rows = await db.select().from(staffMember).where(isNull(staffMember.removedAt)).orderBy(staffMember.createdAt);
+export async function listStaff(db: Db, st: Staff) {
+  const rows = await db
+    .select()
+    .from(staffMember)
+    .where(and(isNull(staffMember.removedAt), eq(staffMember.sample, st.member.sample)))
+    .orderBy(staffMember.createdAt);
   return Promise.all(
     rows.map(async (m) => {
       const [d] = m.userId ? await db.select({ n: count() }).from(passkey).where(eq(passkey.userId, m.userId)) : [{ n: 0 }];
@@ -79,7 +83,7 @@ export async function invite(db: Db, st: Staff, input: z.infer<typeof InviteInpu
   if (old && !old.removedAt) throw new ApiError(409, 'already_on_team', 'This email is already on the team.');
   const id = old?.id ?? newId();
   // A test team invites only test people, so a test account never makes a real one.
-  const values = { role: input.role, addedBy: st.userId, removedAt: null, sample: st.member.sample, userId: null };
+  const values = { role: input.role, addedBy: st.userId, removedAt: null, sample: st.member.sample, userId: null, mayEnrol: true };
   if (old) await db.update(staffMember).set(values).where(eq(staffMember.id, id));
   else await db.insert(staffMember).values({ id, email: input.email, ...values });
   await record(db, 'staff_member', id, 'invited', st.userId, { role: input.role });
@@ -100,11 +104,12 @@ async function activeOwners(db: Db, sample: boolean) {
   return r?.n ?? 0;
 }
 
-async function memberById(db: Db, id: string) {
+/** A member of the same kind as the person acting: a test team never sees or changes real people. */
+async function memberById(db: Db, st: Staff, id: string) {
   const [m] = await db
     .select()
     .from(staffMember)
-    .where(and(eq(staffMember.id, id), isNull(staffMember.removedAt)));
+    .where(and(eq(staffMember.id, id), isNull(staffMember.removedAt), eq(staffMember.sample, st.member.sample)));
   if (!m) throw notFound('team_member');
   return m;
 }
@@ -114,7 +119,7 @@ const lastOwner = () => new ApiError(409, 'last_owner', 'The team needs at least
 export async function changeRole(db: Db, st: Staff, id: string, role: Role) {
   return db.transaction(async (tx) => {
     const t = tx as unknown as Db;
-    const m = await memberById(t, id);
+    const m = await memberById(t, st, id);
     if (m.role === role) return { id, role };
     if (m.role === 'owner' && (await activeOwners(t, m.sample)) <= 1) throw lastOwner();
     await tx.update(staffMember).set({ role }).where(eq(staffMember.id, id));
@@ -133,7 +138,7 @@ async function lockOut(db: Db, userId: string) {
 export async function removeMember(db: Db, st: Staff, id: string) {
   return db.transaction(async (tx) => {
     const t = tx as unknown as Db;
-    const m = await memberById(t, id);
+    const m = await memberById(t, st, id);
     if (m.role === 'owner' && (await activeOwners(t, m.sample)) <= 1) throw lastOwner();
     await tx.update(staffMember).set({ removedAt: new Date() }).where(eq(staffMember.id, id));
     if (m.userId) await lockOut(t, m.userId);
@@ -144,9 +149,10 @@ export async function removeMember(db: Db, st: Staff, id: string) {
 
 /** An owner resets someone's device (lost phone): old devices and codes stop working; they add a new device after an email code. */
 export async function resetDevice(db: Db, st: Staff, id: string) {
-  const m = await memberById(db, id);
+  const m = await memberById(db, st, id);
   if (m.userId === st.userId) throw new ApiError(409, 'not_yourself', 'Use one of your backup codes for your own device.');
   if (m.userId) await lockOut(db, m.userId);
+  await db.update(staffMember).set({ mayEnrol: true }).where(eq(staffMember.id, id));
   await record(db, 'staff_member', id, 'device.reset', st.userId);
   await sendNotice(m.email, 'Your Farvay device was reset', 'Sign in at /admin with an email code and add your device again. Then make new backup codes.');
   return { id, reset: true };

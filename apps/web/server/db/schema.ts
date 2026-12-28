@@ -328,6 +328,11 @@ export const staffMember = pgTable(
     /** Filled the first time the person signs in with the invited email. */
     userId: text('user_id').references(() => user.id),
     sample: boolean('sample').notNull().default(false),
+    /**
+     * May add a device after an email code alone: set by an invitation and by an owner's reset, cleared when a device
+     * is added. Never inferred from "has no device", so deleting one's devices cannot reopen the door.
+     */
+    mayEnrol: boolean('may_enrol').notNull().default(false),
     addedBy: text('added_by').notNull(),
     removedAt: timestamp('removed_at', { withTimezone: true }),
     createdAt: created(),

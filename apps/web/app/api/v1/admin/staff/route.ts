@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 // The team. Owners only; inviting someone needs a fresh device check.
 export function GET(request: Request) {
-  return adminApi(request, { roles: ['owner'] }, async ({ db }) => json({ staff: await listStaff(db) }));
+  return adminApi(request, { roles: ['owner'] }, async ({ db, staff }) => json({ staff: await listStaff(db, staff) }));
 }
 
 export function POST(request: Request) {

@@ -1,0 +1,1 @@
+ALTER TABLE "staff_member" ADD COLUMN "may_enrol" boolean DEFAULT false NOT NULL;

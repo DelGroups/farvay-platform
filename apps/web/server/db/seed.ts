@@ -97,12 +97,14 @@ async function seedTeam(db: Db) {
   if (first) {
     const owners = await db.select({ id: staffMember.id }).from(staffMember).where(and(eq(staffMember.role, 'owner'), eq(staffMember.sample, false)));
     if (!owners.length)
-      await db.insert(staffMember).values({ id: 'first-owner', email: first, role: 'owner', addedBy: 'FIRST_OWNER_EMAIL' }).onConflictDoNothing();
+      await db.insert(staffMember).values({ id: 'first-owner', email: first, role: 'owner', mayEnrol: true, addedBy: 'FIRST_OWNER_EMAIL' }).onConflictDoNothing();
   }
+  // Test owners never exist on Vercel (live site or previews), whatever the settings say.
+  if (process.env.VERCEL_ENV) return;
   const demos = (process.env.ADMIN_DEMO_EMAIL ?? '')
     .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
   for (const [i, email] of demos.entries())
-    await db.insert(staffMember).values({ id: `demo-owner-${i}`, email, role: 'owner', sample: true, addedBy: 'system' }).onConflictDoNothing();
+    await db.insert(staffMember).values({ id: `demo-owner-${i}`, email, role: 'owner', sample: true, mayEnrol: true, addedBy: 'system' }).onConflictDoNothing();
 }

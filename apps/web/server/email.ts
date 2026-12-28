@@ -28,10 +28,15 @@ export async function sendNotice(email: string, subject: string, text: string): 
     if (process.env.NODE_ENV !== 'production') console.info(`[email] notice to ${email}: ${subject}`);
     return;
   }
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: process.env.EMAIL_FROM ?? 'Farvay <hello@farvay.com>', to: email, subject, text }),
-  });
-  if (!res.ok) throw new Error(`Email service answered ${res.status}`);
+  // A notice is sent after the change is saved: a failed email is logged, and never fails or undoes the change.
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: process.env.EMAIL_FROM ?? 'Farvay <hello@farvay.com>', to: email, subject, text }),
+    });
+    if (!res.ok) console.error(`[email] notice "${subject}" not sent: the email service answered ${res.status}`);
+  } catch {
+    console.error(`[email] notice "${subject}" not sent: the email service did not answer`);
+  }
 }
