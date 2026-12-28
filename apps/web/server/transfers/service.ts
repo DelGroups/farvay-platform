@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
 import { z } from 'zod';
-import { CARS, CLASSES, findRoad, price as fixedPrice, type CarType, type Level } from '@/lib/transfers';
+import { capacityOf, CARS, CLASSES, findRoad, LEVELS, luggagePieces, overCapacity, price as fixedPrice, SPECIAL_ITEMS, type CapacityTable, type CarType, type Level, type SpecialItem } from '@/lib/transfers';
 import type { Db } from '../db';
 import { booking, offer, payment, provider, transferRequest } from '../db/schema';
 import { SAMPLE_TRANSFER_COMPANIES } from '../db/seed';
@@ -21,7 +21,24 @@ export const RequestInput = z
     car: z.enum(['sedan', 'suv', 'van']).default('sedan'),
     level: z.enum(['economy', 'comfort', 'premium']).default('economy'),
     people: z.number().int().min(1).max(7).default(1),
-    bags: z.number().int().min(0).max(10).default(0),
+    bags: z.number().int().min(0).max(20).default(0),
+    /**
+     * Every piece of luggage by size, stated in full (Del, 2026-12-28): drivers price with it. When given, `bags` is
+     * worked out from it. It becomes required once the request page asks for it.
+     */
+    luggage: z
+      .object({
+        cabin: z.number().int().min(0).max(20),
+        medium: z.number().int().min(0).max(20),
+        large: z.number().int().min(0).max(20),
+        xl: z.number().int().min(0).max(20),
+        special: z
+          .array(z.object({ kind: z.enum(Object.keys(SPECIAL_ITEMS) as [SpecialItem, ...SpecialItem[]]), note: z.string().trim().max(80).optional() }).strict())
+          .max(5)
+          .default([]),
+      })
+      .strict()
+      .optional(),
     childSeats: z
       .object({ baby: z.number().int().min(0), toddler: z.number().int().min(0), booster: z.number().int().min(0) })
       .default({ baby: 0, toddler: 0, booster: 0 }),
@@ -35,8 +52,6 @@ export const RequestInput = z
   .superRefine((v, ctx) => {
     if (CLASSES[v.car][v.level] === undefined)
       ctx.addIssue({ code: 'custom', path: ['level'], message: `A ${v.car} comes in ${Object.keys(CLASSES[v.car]).join(' or ')}.` });
-    if (v.people > CARS[v.car].people)
-      ctx.addIssue({ code: 'custom', path: ['people'], message: `A ${v.car} takes up to ${CARS[v.car].people} people. Choose a bigger car.` });
     const seats = v.childSeats.baby + v.childSeats.toddler + v.childSeats.booster;
     if (seats > 3) ctx.addIssue({ code: 'custom', path: ['childSeats'], message: 'Up to 3 child seats.' });
     if (new Date(v.pickupAt).getTime() < Date.now() + 30 * 60_000)
@@ -93,6 +108,7 @@ export function requestView(r: typeof transferRequest.$inferSelect) {
     level: r.level,
     people: r.people,
     bags: r.bags,
+    luggage: r.luggage,
     childSeats: r.childSeats,
     needs: r.needs,
     flight: r.flight,
@@ -140,6 +156,13 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
   if (input.mode === 'fixed' && !road)
     throw new ApiError(422, 'no_fixed_price', 'There is no fixed price for this road yet. Ask drivers for offers instead (mode: "offers").');
 
+  // The class's published maximum of people and luggage (setting row, replaceable): above it the request is refused.
+  const cap = capacityOf(await getSetting<CapacityTable>(db, 'transfer.capacity'), input.car, input.level);
+  const name = `${LEVELS[input.level].name} ${CARS[input.car].name}`;
+  if (!cap) throw new ApiError(422, 'class_not_offered', `There is no ${name}. Choose another level.`);
+  const over = overCapacity(cap, name, input.people, input.luggage ?? null, input.bags);
+  if (over) throw new ApiError(422, 'over_capacity', over.message, [{ field: over.field, message: over.message, maximum: cap }]);
+
   const freeCancelHours = await getSetting<number>(db, 'transfer.free_cancel_hours');
   const freeWait = await getSetting<number>(db, AIRPORT.test(input.from) ? 'transfer.free_wait_minutes.airport' : 'transfer.free_wait_minutes.elsewhere');
   const sampleBidders = await getSetting<boolean>(db, 'transfer.sample_bidders');
@@ -159,7 +182,8 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
         car: input.car,
         level: input.level,
         people: input.people,
-        bags: input.bags,
+        bags: input.luggage ? luggagePieces(input.luggage) : input.bags,
+        luggage: input.luggage ?? null,
         childSeats: input.childSeats,
         needs: input.needs,
         flight: input.flight?.toUpperCase().replace(/\s+/g, ''),

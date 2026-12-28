@@ -4,7 +4,7 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
-    public details?: Record<string, unknown>,
+    public details?: Record<string, unknown> | Record<string, unknown>[],
   ) {
     super(message);
   }

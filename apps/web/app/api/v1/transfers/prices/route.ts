@@ -1,7 +1,9 @@
-import { ROADS, TERMS, quotes } from '@/lib/transfers';
+import { CAPACITY_SAMPLE, ROADS, TERMS, quotes, type CapacityTable } from '@/lib/transfers';
+import { getDb, hasDatabase } from '@/server/db';
+import { getSetting } from '@/server/settings';
 
 // Public, read-only. Same numbers as the transfer page, so agents and people see the same price.
-export function GET(request: Request) {
+export async function GET(request: Request) {
   const url = new URL(request.url);
   const from = url.searchParams.get('from') ?? 'gyd';
   const to = url.searchParams.get('to') ?? 'city-centre';
@@ -22,7 +24,7 @@ export function GET(request: Request) {
     {
       road: { id: road.id, from: road.from, to: road.to, km: road.km, minutes: road.minutes },
       terms: TERMS,
-      prices: quotes(road),
+      prices: quotes(road, hasDatabase() ? await getSetting<CapacityTable>(await getDb(), 'transfer.capacity') : CAPACITY_SAMPLE),
     },
     { headers: { 'Cache-Control': 'public, max-age=300' } },
   );

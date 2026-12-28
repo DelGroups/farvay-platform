@@ -83,6 +83,8 @@ function requestForPartner(r: typeof transferRequest.$inferSelect) {
     level: r.level,
     people: r.people,
     bags: r.bags,
+    /** Every piece by size (null on requests made before sizes were asked). The driver prices with it. */
+    luggage: r.luggage,
     childSeats: r.childSeats,
     needs: r.needs,
     flight: r.flight,
@@ -134,6 +136,8 @@ export const OfferInput = z
     carModel: z.string().trim().min(2).max(60),
     carYear: z.number().int().min(2000).max(2100),
     payOnSite: z.boolean().default(false),
+    /** The driver ticks that they saw every piece of luggage by size and that it fits their car (Del, 2026-12-28). */
+    luggageChecked: z.boolean().optional(),
   })
   .strict();
 
@@ -147,6 +151,9 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
   // The car must meet the level the traveller asked for (approved classes: Economy 2018+, Comfort 2021+, Premium 2024+).
   if (input.carYear < (LEVEL_YEAR[r.level] ?? 2018))
     throw new ApiError(422, 'car_too_old', `A ${r.level} ride needs a car from ${LEVEL_YEAR[r.level]} or newer.`);
+  // Whether the bags fit is the driver's call, so they must confirm the stated luggage before any price.
+  if (r.luggage && input.luggageChecked !== true)
+    throw new ApiError(422, 'luggage_not_checked', 'Check the luggage list and confirm it fits your car before you send a price.');
   const [already] = await db
     .select()
     .from(offer)
@@ -174,7 +181,12 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
       status: 'active',
     })
     .returning();
-  await record(db, 'offer', id, 'offer.sent', `user:${p.userId}`, { providerId: p.company.id, totalMinor, currency: 'AZN' });
+  await record(db, 'offer', id, 'offer.sent', `user:${p.userId}`, {
+    providerId: p.company.id,
+    totalMinor,
+    currency: 'AZN',
+    ...(r.luggage ? { luggageChecked: r.luggage } : {}),
+  });
   return offerForPartner(o!, now);
 }
 
