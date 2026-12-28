@@ -25,7 +25,7 @@ A private transfer from Baku airport to the city centre costs from 28 AZN and ta
 
 ## How much each class takes
 
-The table above gives the most people and bags for each class. Other mixes are counted in points: cabin 1, medium 2, large 3, extra large 4, pram 2, wheelchair 3, ski or golf bag 3, bike case 4. Points per class: sedan economy 7, sedan comfort 8, sedan premium 8, suv comfort 10, suv premium 10, van economy 14, van comfort 14, van premium 16. Skis, golf bags and bikes go in an SUV or a van only. One small personal bag per person is not counted. A class can not be chosen above its limit: the page moves to the next class that takes everything and says so with the price. More than a van takes: book two cars. The driver still confirms the luggage.
+The table above gives the most people and bags for each class. Other mixes are counted in points: cabin 1, medium 2, large 3, extra large 4, pram 2, wheelchair 3, ski or golf bag 3, bike case 4. Points per class: sedan economy 7, sedan comfort 8, sedan premium 8, suv comfort 10, suv premium 10, van economy 14, van comfort 14, van premium 16. Skis, golf bags and bikes go in an SUV or a van only. One small personal bag per person is not counted. A class can not be chosen above its limit. The page never changes the car by itself: when people or bags outgrow the chosen class it says so, and nothing can be sent until another class is chosen. More than a van takes: book two cars. The driver still confirms the luggage.
 
 ## Extra fields
 
