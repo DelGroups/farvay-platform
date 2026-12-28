@@ -4,7 +4,8 @@
  * farvay.com belongs to someone else, so links and mail to it would reach a stranger.
  */
 export const SITE_URL = (
-  process.env.SITE_URL ??
+  // An empty value (for example a Docker build arg left out) counts as not set.
+  (process.env.SITE_URL?.trim() || undefined) ??
   (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3000')
 ).replace(/\/$/, '');
 

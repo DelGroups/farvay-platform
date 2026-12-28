@@ -57,11 +57,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -f apps/web/Dockerfile -t farvay-web .
+      # A made-up address, to prove the build-time address reaches the pages built once.
+      - run: docker build -f apps/web/Dockerfile --build-arg SITE_URL=https://docker-check.example -t farvay-web .
       - name: Start and answer
         run: |
           docker run -d -p 3000:3000 --name web farvay-web
           for i in $(seq 1 20); do curl -fsS http://localhost:3000/ -o /dev/null && break; sleep 1; done
           curl -fsS http://localhost:3000/baku/transfers | grep -q '<h1'
+          curl -fsS http://localhost:3000/baku/transfers | grep -q 'href="https://docker-check.example/baku/transfers"'
           curl -fsS -H 'Accept: text/markdown' http://localhost:3000/baku/hotels | grep -q '^# '
           curl -fsS http://localhost:3000/api/v1/transfers/prices | grep -q '"currency":"AZN"'
