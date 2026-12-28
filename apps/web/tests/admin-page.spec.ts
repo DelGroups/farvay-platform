@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test';
+
+// The approved admin panel on the site (ADR 0010): only the sign-in shows until the server says who you are;
+// a new team member adds this device, lands on "Your security" and makes backup codes; a stranger stays out.
+test('a new team member signs in, adds this device and makes backup codes', async ({ page, context }, info) => {
+  const origin = new URL(info.project.use.baseURL ?? 'http://localhost:3100').origin;
+  await context.setExtraHTTPHeaders({ 'x-forwarded-for': `203.0.113.${1 + Math.floor(Math.random() * 250)}`, origin });
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true },
+  });
+
+  // A work page asked for directly shows the sign-in instead, and the page is kept out of search.
+  const res = await page.goto('/admin#settings--people');
+  expect(res?.headers()['x-robots-tag']).toContain('noindex');
+  await expect(page).toHaveURL(/#signin$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Admin sign in');
+  expect(await page.content()).not.toContain('rules.sample');
+
+  // A stranger gets a code like anyone (the page never says who is on the team) but the panel stays shut.
+  await page.getByLabel('Work email').fill(`stranger-${info.project.name}@example.com`);
+  await page.getByLabel('Work email').press('Enter');
+  await expect(page).toHaveURL(/#code$/);
+  await page.getByLabel('Code from the email').pressSequentially('123456');
+  await expect(page.locator('#e-code')).toHaveText(/cannot open the admin panel/);
+
+  // A team member: email, code, then this device.
+  await page.goto('/admin#signin');
+  await page.getByLabel('Work email').fill(`page-${info.project.name}@demo-page.example`);
+  await page.getByLabel('Work email').press('Enter');
+  await page.getByLabel('Code from the email').pressSequentially('123456');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Welcome to the team');
+  await page.getByRole('button', { name: 'Add this device' }).click();
+  await expect(page).toHaveURL(/#security$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your security');
+
+  // Ten backup codes, made on the server and shown once.
+  await page.getByRole('button', { name: 'Make new codes' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Make new codes' }).click();
+  await expect(page.getByRole('dialog').getByRole('heading')).toHaveText('Your ten backup codes');
+  await expect(page.locator('.bc9 li')).toHaveCount(10);
+  const first = await page.locator('.bc9 li').first().textContent();
+  expect(first).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  expect(first).not.toBe('K7QF-2MXD'); // not the design's sample
+  await page.getByRole('dialog').getByRole('button', { name: 'I saved them' }).click();
+
+  // The panel opens its work pages now, and the server agrees about who this is.
+  await page.goto('/admin#dashboard');
+  await expect(page).toHaveURL(/#dashboard$/);
+  const me = await page.evaluate(() => fetch('/api/v1/admin/me').then((r) => r.json()));
+  expect(me.me).toMatchObject({ role: 'owner', codesLeft: 10, devices: 1 });
+  await expect(page.locator('#nav')).toContainText('Settings');
+
+  // Next time: email, code, and the device already added.
+  await page.evaluate(() => fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }));
+  await page.goto('/robots.txt'); // a fresh page load, not a jump inside the panel
+  await page.goto('/admin#bookings');
+  await expect(page).toHaveURL(/#signin$/);
+  await page.getByLabel('Work email').fill(`page-${info.project.name}@demo-page.example`);
+  await page.getByLabel('Work email').press('Enter');
+  await page.getByLabel('Code from the email').pressSequentially('123456');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Is it you?');
+  await page.getByRole('button', { name: 'Confirm on this device' }).click();
+  await expect(page).toHaveURL(/#bookings$/);
+});
