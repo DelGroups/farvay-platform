@@ -408,3 +408,64 @@ export const partnerApplication = pgTable('partner_application', {
   emailCheck: text('email_check'),
   createdAt: created(),
 });
+
+/** Fixed-price tickets (ADR 0011): one order, paid once, with one or more tickets (items) in it. */
+export const ticketOrder = pgTable(
+  'ticket_order',
+  {
+    id: id(),
+    ref: text('ref').notNull().unique(),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => user.id),
+    totalMinor: integer('total_minor').notNull(),
+    currency: text('currency').notNull(),
+    guestName: text('guest_name').notNull(),
+    /** Where the tickets go (a guest has no real email on the account). Wiped 30 days after the account is deleted. */
+    guestEmail: text('guest_email'),
+    guestPhone: text('guest_phone'),
+    /** awaiting_payment | paid | cancelled | expired */
+    status: text('status').notNull(),
+    /** While awaiting_payment: pay by this time. */
+    dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
+    createdAt: created(),
+  },
+  (t) => [index('ticket_order_customer').on(t.customerId)],
+);
+
+export const ticketItem = pgTable(
+  'ticket_item',
+  {
+    id: id(),
+    orderId: text('order_id')
+      .notNull()
+      .references(() => ticketOrder.id),
+    placeId: text('place_id').notNull(),
+    comboId: text('combo_id'),
+    day: text('day').notNull(), // YYYY-MM-DD, Baku
+    slot: text('slot'), // HH:MM for the boat, null for open entry
+    quantities: jsonb('quantities').$type<Record<string, number>>().notNull(),
+    people: integer('people').notNull(),
+    priceMinor: integer('price_minor').notNull(),
+    /** The code shown at the door, once paid. */
+    code: text('code'),
+    /** Last day to cancel for free (YYYY-MM-DD), or null: a ticket for today cannot be cancelled. */
+    freeCancelUntil: text('free_cancel_until'),
+  },
+  (t) => [index('ticket_item_order').on(t.orderId), index('ticket_item_slot').on(t.placeId, t.day, t.slot)],
+);
+
+export const ticketPayment = pgTable('ticket_payment', {
+  id: id(),
+  orderId: text('order_id')
+    .notNull()
+    .references(() => ticketOrder.id),
+  gateway: text('gateway').notNull(),
+  amountMinor: integer('amount_minor').notNull(),
+  currency: text('currency').notNull(),
+  idempotencyKey: text('idempotency_key').notNull().unique(),
+  /** pending | captured | failed | voided | refunded | partly_refunded */
+  status: text('status').notNull(),
+  refundedMinor: integer('refunded_minor').notNull().default(0),
+  createdAt: created(),
+});

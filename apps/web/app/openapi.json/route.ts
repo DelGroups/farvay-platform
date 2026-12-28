@@ -186,6 +186,46 @@ const spec = {
         responses: { '200': ok, '404': err },
       },
     },
+    '/api/v1/tickets': {
+      get: { operationId: 'listTicketPlaces', summary: 'Places with tickets in Baku: hours, ticket types, prices and combo tickets (no sign-in). Same numbers as the ticket page.', responses: { '200': ok } },
+    },
+    '/api/v1/tickets/{id}': {
+      get: {
+        operationId: 'getTicketPlaceOnDay',
+        summary: 'One place on one day: open or closed, the boat times with seats left, and the last day to cancel for free (no sign-in)',
+        parameters: [pid, { name: 'day', in: 'query', schema: { type: 'string', format: 'date' } }],
+        responses: { '200': ok, '404': err, '422': err },
+      },
+    },
+    '/api/v1/tickets/orders': {
+      get: { operationId: 'listTicketOrders', security: [{ session: [] }], responses: { '200': ok } },
+      post: {
+        operationId: 'bookTickets',
+        summary:
+          'Book tickets at the published prices. Body: { items: [{ place, day, slot? (the boat), combo?, quantities: { adult, child, baby } }], name, email, phone? (needed for the boat), expectedTotal? }. Answer has continueUrl: the payment page. Paid tickets get a code to show at the gate.',
+        security: [{ session: [] }],
+        parameters: [idem],
+        responses: { '201': ok, '401': err, '409': err, '422': err },
+      },
+    },
+    '/api/v1/tickets/orders/{id}': {
+      get: {
+        operationId: 'getTicketOrder',
+        summary: 'Status: awaiting_payment | paid (with the door codes) | cancelled | expired',
+        security: [{ session: [] }],
+        parameters: [pid],
+        responses: { '200': ok, '404': err },
+      },
+    },
+    '/api/v1/tickets/orders/{id}/cancel': {
+      post: {
+        operationId: 'cancelTicketOrder',
+        summary: 'Cancel. Free until the end of the day before the visit, all money back; a ticket for today cannot be cancelled.',
+        security: [{ session: [] }],
+        parameters: [pid, idem],
+        responses: { '200': ok, '404': err, '409': err },
+      },
+    },
     '/api/v1/sign-in-ways': {
       get: { operationId: 'getSignInWays', summary: 'Ways to sign in on this server now: email code, Google, Apple (no sign-in)', responses: { '200': ok } },
     },
