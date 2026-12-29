@@ -1,6 +1,8 @@
 # The same site as on Vercel, for our own server. Build from the repository root:
-#   docker build -f apps/web/Dockerfile -t farvay-web .
+#   docker build -f apps/web/Dockerfile --build-arg SITE_URL=https://your-domain.example --build-arg MAIL_DOMAIN=your-domain.example -t farvay-web .
 #   docker run -p 3000:3000 -e SITE_URL=https://your-domain.example -e MAIL_DOMAIN=your-domain.example farvay-web
+# Most pages are built once, so the site address and mail domain must be given when building (build args) as well as
+# when running (for the API and emails). Without them the pages point to http://localhost:3000 and name no email.
 FROM node:22-alpine AS deps
 WORKDIR /repo
 COPY package.json package-lock.json ./
@@ -11,7 +13,9 @@ FROM node:22-alpine AS build
 WORKDIR /repo
 COPY --from=deps /repo/node_modules ./node_modules
 COPY . .
-ENV NEXT_TELEMETRY_DISABLED=1
+ARG SITE_URL
+ARG MAIL_DOMAIN
+ENV NEXT_TELEMETRY_DISABLED=1 SITE_URL=${SITE_URL} MAIL_DOMAIN=${MAIL_DOMAIN}
 RUN npm run build -w @farvay/web
 
 FROM node:22-alpine AS run
