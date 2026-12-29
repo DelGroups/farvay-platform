@@ -70,9 +70,10 @@ export async function getAutoRules(db: Db, p: Partner) {
 
 export async function saveAutoRules(db: Db, p: Partner, input: AutoInput, now = new Date()) {
   onlyTransferOffice(p);
-  // A company that lists its cars on Farvay sends only its ready cars; the panel cannot send others.
+  // A real company sends only its ready cars on Farvay; the panel cannot send others. Only a sample company with no
+  // cars listed yet may still name its cars with the rules.
   const fleet = await readyAutoCars(db, p.company.id);
-  if (fleet.any) input = { ...input, cars: fleet.cars };
+  if (fleet.any || !p.company.sample) input = { ...input, cars: fleet.cars };
   if (input.on && !input.cars.length) throw new ApiError(422, 'no_cars', 'Add the cars you send before prices go out automatically.');
   for (const c of input.cars)
     if (c.year < (LEVEL_YEAR[c.level] ?? 2018)) throw new ApiError(422, 'car_too_old', `A ${c.level} car must be from ${LEVEL_YEAR[c.level]} or newer.`);

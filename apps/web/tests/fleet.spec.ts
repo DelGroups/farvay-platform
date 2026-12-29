@@ -30,6 +30,14 @@ test('a company keeps its own cars and drivers, and automatic prices use only it
   await expect(addCar(db, { ...owner, company: hotel }, camry)).rejects.toMatchObject({ code: 'not_for_this_service' });
   await expect(addCar(db, owner, { ...camry, level: 'premium', year: 2022 })).rejects.toMatchObject({ status: 422, code: 'car_too_old' });
 
+  // A real company with no listed cars cannot name cars of its own in the automatic-price rules.
+  const real = await mk(`fleet-r-${tag}`);
+  await db.update(provider).set({ sample: false }).where(eq(provider.id, real.id));
+  const realOwner: Partner = { ...owner, userId: `or-${tag}`, company: { ...real, sample: false } };
+  const named = { on: true, low: { sedan: 20, suv: 30, van: 38 }, perKm: 1, hours: 'all' as const, cars: [{ car: 'sedan' as const, level: 'comfort' as const, model: 'Made up', year: 2026 }] };
+  await expect(saveAutoRules(db, realOwner, named)).rejects.toMatchObject({ status: 422, code: 'no_cars' });
+  expect((await saveAutoRules(db, realOwner, { ...named, on: false })).cars).toEqual([]);
+
   const car = await addCar(db, owner, camry);
   expect(car).toMatchObject({ model: 'Toyota Camry, white', status: 'checking', seats: 4 });
   const van = await addCar(db, { ...owner, role: 'staff' }, { model: 'Mercedes-Benz Vito', plate: '90-VV-900', year: 2021, car: 'van', level: 'comfort' });
@@ -60,6 +68,8 @@ test('a company keeps its own cars and drivers, and automatic prices use only it
   await removeCar(db, owner, van.id);
   const [ap] = await db.select().from(autoPrice).where(eq(autoPrice.providerId, a.id));
   expect(ap!.cars).toEqual([{ car: 'sedan', level: 'comfort', model: 'Toyota Camry', year: 2023 }]);
+  const synced = await db.select().from(event).where(eq(event.entityId, a.id));
+  expect(synced.map((e) => e.type)).toContain('auto_price.cars_synced');
   expect((await fleetOf(db, owner)).cars.map((c) => c.id)).toEqual([car.id]);
   await expect(removeCar(db, owner, van.id)).rejects.toMatchObject({ status: 404 });
   await removeDriver(db, owner, driver.id);

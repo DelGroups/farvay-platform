@@ -71,7 +71,8 @@ export async function readyAutoCars(db: Db, providerId: string): Promise<{ any: 
 /** After the fleet changes, automatic prices send only the cars that are ready now. */
 async function syncAutoCars(db: Db, providerId: string) {
   const { cars } = await readyAutoCars(db, providerId);
-  await db.update(autoPrice).set({ cars }).where(eq(autoPrice.providerId, providerId));
+  const done = await db.update(autoPrice).set({ cars }).where(eq(autoPrice.providerId, providerId)).returning({ id: autoPrice.providerId });
+  if (done.length) await record(db, 'auto_price', providerId, 'auto_price.cars_synced', 'system', { cars });
 }
 
 export async function addCar(db: Db, p: Partner, input: z.infer<typeof CarInput>) {
