@@ -84,7 +84,7 @@ test('a paid ride gets a driver and car, and the driver moves it on with the tra
   expect(types).toEqual(expect.arrayContaining(['booking.ride_assigned', 'booking.ride_on_way', 'booking.ride_arrived', 'booking.ride_wrong_code', 'booking.ride_on_board', 'booking.ride_done']));
 });
 
-test('five wrong codes stop the ride taking codes', async ({}, info) => {
+test('five wrong codes stop the ride taking codes, even sent at the same moment', async ({}, info) => {
   delete process.env.DATABASE_URL;
   const db = await getDb();
   const tag = `${info.project.name}-${Date.now()}-t`;
@@ -105,6 +105,11 @@ test('five wrong codes stop the ride taking codes', async ({}, info) => {
   await moveRide(db, p, held.id, { step: 'arrived' });
   const { pin } = (await db.select({ pin: ride.pin }).from(ride).where(eq(ride.bookingId, held.id)))[0]!;
   const wrong = pin === '0000' ? '1111' : '0000';
-  for (let i = 0; i < 5; i++) await expect(moveRide(db, p, held.id, { step: 'on_board', pin: wrong })).rejects.toMatchObject({ code: 'wrong_code' });
+  // Twenty wrong codes at the same moment: only five are counted, and then even the right code is refused.
+  const all = await Promise.allSettled(Array.from({ length: 20 }, () => moveRide(db, p, held.id, { step: 'on_board', pin: wrong })));
+  const codes = all.map((r) => (r.status === 'rejected' ? (r.reason as { code: string }).code : 'ok'));
+  expect(codes.filter((c) => c === 'wrong_code')).toHaveLength(5);
+  expect(codes.filter((c) => c !== 'wrong_code' && c !== 'too_many_tries')).toEqual([]);
+  expect((await db.select({ n: ride.pinTries }).from(ride).where(eq(ride.bookingId, held.id)))[0]!.n).toBe(5);
   await expect(moveRide(db, p, held.id, { step: 'on_board', pin })).rejects.toMatchObject({ status: 429, code: 'too_many_tries' });
 });

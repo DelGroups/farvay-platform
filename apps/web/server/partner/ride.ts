@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db';
 import { booking, offer, partnerCar, partnerDriver, ride, transferRequest } from '../db/schema';
@@ -80,30 +80,43 @@ export async function assignRide(db: Db, p: Partner, bookingId: string, input: z
 /** The driver's page moves the ride one step on. Anyone on the company may do it (the driver's own login too). */
 export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.infer<typeof StepInput>) {
   if (p.company.service !== 'transfer') throw new ApiError(422, 'not_for_this_service', 'Rides are for transfer companies.');
-  // A wrong code is counted even though the call fails, so the count is kept outside the step's own transaction.
-  const out = await db.transaction(async (tx) => {
+  if (input.step === 'on_board') await checkCode(db, p, bookingId, input.pin);
+  return db.transaction(async (tx) => {
     const { b } = await ownBooking(tx as unknown as Db, p, bookingId);
     const [rd] = await tx.select().from(ride).where(eq(ride.bookingId, b.id)).for('update');
     if (!rd) throw new ApiError(409, 'no_driver_yet', 'Give the ride to a driver first.');
     const at = STEPS.indexOf(rd.step as Step);
     const to = STEPS.indexOf(input.step);
-    if (to === at) return { ok: true as const, ride: { bookingId: b.id, step: rd.step as Step } };
+    if (to === at) return { bookingId: b.id, step: rd.step as Step };
     if (to !== at + 1) throw new ApiError(409, 'wrong_step', `The ride is at "${rd.step}"; the next step is "${STEPS[at + 1] ?? 'none'}".`);
     if (b.status !== 'paid') throw new ApiError(409, 'booking_not_active', `This booking is ${b.status}.`);
-    if (input.step === 'on_board') {
-      if (rd.pinTries >= MAX_PIN_TRIES) throw new ApiError(429, 'too_many_tries', 'Too many wrong codes. Call Farvay support.');
-      if (input.pin !== rd.pin) return { ok: false as const, tries: rd.pinTries + 1 };
-    }
     const now = new Date();
     await tx.update(ride).set({ step: input.step, updatedAt: now }).where(and(eq(ride.bookingId, b.id), eq(ride.step, rd.step)));
     if (input.step === 'done') await tx.update(booking).set({ status: 'completed' }).where(and(eq(booking.id, b.id), eq(booking.status, 'paid')));
     await record(tx, 'booking', b.id, `booking.ride_${input.step}`, `user:${p.userId}`, {});
-    return { ok: true as const, ride: { bookingId: b.id, step: input.step as Step } };
+    return { bookingId: b.id, step: input.step as Step };
   });
-  if (out.ok) return out.ride;
-  await db.update(ride).set({ pinTries: out.tries }).where(eq(ride.bookingId, bookingId));
-  await record(db, 'booking', bookingId, 'booking.ride_wrong_code', `user:${p.userId}`, { tries: out.tries });
-  throw new ApiError(422, 'wrong_code', out.tries >= MAX_PIN_TRIES ? 'Too many wrong codes. Call Farvay support.' : 'That is not the code. Ask again.');
+}
+
+/**
+ * Every try at the traveller's code is counted in one atomic update before the code is compared, so tries sent at the
+ * same moment cannot get past the limit. A try is only counted while the driver is at the door.
+ */
+async function checkCode(db: Db, p: Partner, bookingId: string, pin: string | undefined) {
+  if (!pin) throw new ApiError(422, 'wrong_code', 'Ask the traveller for their 4-digit code.');
+  const [tried] = await db
+    .update(ride)
+    .set({ pinTries: sql`${ride.pinTries} + 1` })
+    .where(and(eq(ride.bookingId, bookingId), eq(ride.providerId, p.company.id), eq(ride.step, 'arrived'), lt(ride.pinTries, MAX_PIN_TRIES)))
+    .returning({ pin: ride.pin, tries: ride.pinTries });
+  if (!tried) {
+    const [rd] = await db.select().from(ride).where(and(eq(ride.bookingId, bookingId), eq(ride.providerId, p.company.id)));
+    if (rd && rd.step === 'arrived') throw new ApiError(429, 'too_many_tries', 'Too many wrong codes. Call Farvay support.');
+    return; // not this company's, no driver yet, or another step: the step itself says why
+  }
+  if (tried.pin === pin) return;
+  await record(db, 'booking', bookingId, 'booking.ride_wrong_code', `user:${p.userId}`, { tries: tried.tries });
+  throw new ApiError(422, 'wrong_code', tried.tries >= MAX_PIN_TRIES ? 'Too many wrong codes. Call Farvay support.' : 'That is not the code. Ask again.');
 }
 
 /** What the company sees of its rides (never the code). */
