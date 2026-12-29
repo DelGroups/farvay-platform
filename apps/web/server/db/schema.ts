@@ -539,3 +539,28 @@ export const partnerDriver = pgTable(
   },
   (t) => [index('partner_driver_provider').on(t.providerId)],
 );
+
+/**
+ * The ride of a paid transfer booking (ride day): which of the company's drivers and cars does it, how far it is, and the
+ * 4-digit code the traveller tells the driver at pick-up. Every change is also an event on the booking.
+ */
+export const ride = pgTable('ride', {
+  bookingId: text('booking_id')
+    .primaryKey()
+    .references(() => booking.id),
+  providerId: text('provider_id')
+    .notNull()
+    .references(() => provider.id),
+  carId: text('car_id')
+    .notNull()
+    .references(() => partnerCar.id),
+  driverId: text('driver_id')
+    .notNull()
+    .references(() => partnerDriver.id),
+  /** assigned | on_way | arrived | on_board | done */
+  step: text('step').notNull(),
+  /** Shown only to the traveller; the driver types it in to say the right person is on board. */
+  pin: text('pin').notNull(),
+  pinTries: integer('pin_tries').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

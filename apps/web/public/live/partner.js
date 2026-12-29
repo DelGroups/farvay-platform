@@ -13,7 +13,8 @@
  *                                                       company's ready cars are sent
  *   - Cars, drivers                                   -> the company's real list; "Add a car" also asks type and level and
  *                                                       saves the car, which waits for its check (photos need storage)
- * Everything else (photos, drivers' phone page, money, reviews, team, rooms, tickets) is still the design's
+ *   - A booking's driver and car, the driver's page   -> saved on the server; "On board" needs the traveller's 4-digit code
+ * Everything else (photos, money, reviews, team, rooms, tickets) is still the design's
  * sample and keeps nothing on the server yet. Without a partner sign-in only the sign-in and joining pages open.
  *
  * Runs after the design's script and uses its globals: S, F, v, arg, KIND, CARS, REQ, BK, DAY, route, draw, go, setb,
@@ -110,7 +111,7 @@
       bg: r.bags ? `${r.bags} ${r.bags === 1 ? 'bag' : 'bags'}` : 'None',
       lg: lugOf(r.luggage),
       cls: `${cap(r.level)} ${CAR[r.car] || r.car}`,
-      k: r.car === 'suv' ? 'sedan' : r.car,
+      k: r.car,
       lv: LV[r.level] || 1,
       need: needs(r).concat(otherBig(r.luggage)),
       fl: r.flight ? `Flight ${r.flight}` : '',
@@ -139,7 +140,9 @@
       lv: LV[r.level] || 1,
       az: b.total,
       no: b.ref,
-      st: b.luggageToConfirm ? 0 : b.status === 'completed' ? 6 : 1,
+      st: b.luggageToConfirm ? 0 : b.status === 'completed' ? 6 : b.driveBy && b.driveBy.step ? 2 + RIDE.indexOf(b.driveBy.step) : 1,
+      drv: b.driveBy && b.driveBy.driverId ? shortId(b.driveBy.driverId, 'demo-driver-') : undefined,
+      car: b.driveBy && b.driveBy.carId ? shortId(b.driveBy.carId, 'demo-car-') : undefined,
       left: Math.max(1, Math.round((new Date(r.pickupAt).getTime() - Date.now()) / 6e4)),
       fl: r.flight ? `Flight ${r.flight}` : '',
       ad: r.from,
@@ -174,6 +177,9 @@
   }
 
   /* ---------- cars and drivers ---------- */
+  // The sample company keeps the design's ids (corolla, elvin...), so its photos and texts show; real ids stay as they are.
+  const shortId = (id, prefix) => (id.startsWith(prefix) ? id.slice(prefix.length) : id);
+  const REAL = {};
   const TYPE = { sedan: 'sedan', suv: 'SUV', van: 'van' };
   const PIC = { sedan: 'out-camry', suv: 'out-sorento', van: 'out-vito' };
   const title = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -183,7 +189,7 @@
       CARS,
       f.cars.map((c) => ({
         // The sample company keeps the design's ids, so its photos show; every text is the server's, escaped.
-        id: c.id.startsWith('demo-car-') ? c.id.slice(9) : c.id,
+        id: (REAL[shortId(c.id, 'demo-car-')] = c.id, shortId(c.id, 'demo-car-')),
         t: esc(c.model),
         l: `${title(c.level)} ${TYPE[c.car]}`,
         k: c.car,
@@ -198,7 +204,7 @@
     );
     fill(
       DRV,
-      f.drivers.map((d) => [d.id.startsWith('demo-driver-') ? d.id.slice(12) : d.id, esc(d.name), esc(d.about)]),
+      f.drivers.map((d) => [(REAL[shortId(d.id, 'demo-driver-')] = d.id, shortId(d.id, 'demo-driver-')), esc(d.name), esc(d.about)]),
     );
   }
   // A ready car the design has no sample photos for still opens, with its details.
@@ -241,6 +247,77 @@
           );
         },
       );
+
+  /* ---------- ride day: a driver and car for the booking, then the driver's page ---------- */
+  const RIDE = ['assigned', 'on_way', 'arrived', 'on_board', 'done'];
+  const isReal = (id) => S.kind === 'car' && BK.car.some((b) => b.id === id);
+  const rideCall = (id, path, body) => call('POST', `/api/v1/partner/bookings/${id}/${path}`, body, key());
+  addEventListener(
+    'submit',
+    (e) => {
+      const f = e.target;
+      if (!me || !f || (f.id !== 'f-drv' && f.id !== 'f-pin')) return;
+      const id = f.id === 'f-drv' ? arg : arg || '';
+      if (!isReal(id)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (f.id === 'f-drv') {
+        const drv = (f.querySelector('[name=drv]:checked') || {}).value;
+        const car = (f.querySelector('[name=vc]:checked') || {}).value;
+        if (!drv || !car) return toast('Choose a driver and a ready car of the type asked for');
+        rideCall(id, 'ride', { driverId: REAL[drv] || drv, carId: REAL[car] || car }).then(
+          () => {
+            setb(id, { st: 2, drv, car });
+            F = {};
+            draw(1);
+            toast('The driver has the ride on their page');
+          },
+          (err) => toast(err.message),
+        );
+        return;
+      }
+      const pin = document.getElementById('i-pin');
+      rideCall(id, 'ride/step', { step: 'on_board', pin: pin.value.trim() }).then(
+        () => moved(id, 3),
+        (err) => bad('#i-pin', '#e-pin', err.message),
+      );
+    },
+    true,
+  );
+  function moved(id, j) {
+    setb(id, { st: 2 + j });
+    S.job = j;
+    draw();
+    scrollTo(0, 0);
+  }
+  addEventListener(
+    'click',
+    (e) => {
+      const b = e.target.closest && e.target.closest('[data-j]');
+      if (!b || !me || v !== 'job' || !isReal(arg)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const j = +b.dataset.j;
+      if (!j) return; // "start again" is only for the sample
+      rideCall(arg, 'ride/step', { step: RIDE[j] }).then(
+        () => moved(arg, j),
+        (err) => toast(err.message),
+      );
+    },
+    true,
+  );
+  // The driver's page of a real booking opens at the ride's own step, without the design's sample code hint.
+  const designJob = V.job;
+  V.job = function (...a) {
+    if (isReal(arg)) {
+      const b = BK.car.find((x) => x.id === arg);
+      const st = (S.bk[arg] && S.bk[arg].st) ?? b.st;
+      if (st < 2) return h1(b.t) + '<p class="sub">Give the ride to a driver and car on the booking first.</p>';
+      S.job = Math.min(4, st - 2);
+    }
+    const html = designJob.apply(this, a);
+    return isReal(arg) ? html.replace('In this design it is 4817.', '') : html;
+  };
 
   /* ---------- automatic prices ---------- */
   const LEVEL_OF = ['', 'economy', 'comfort', 'premium'];

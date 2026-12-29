@@ -7,6 +7,7 @@
  *   - opening the payment step (#pay) -> hold the chosen offer for 15 minutes, start the payment
  *   - "The payment goes through/fails" -> the test payment gateway settles it
  *   - "Cancel" in the booking          -> the booking is cancelled, money back if free
+ *   - the live trip page (#live)       -> the real driver's first name, car, plate and 4-digit code, and the ride's step
  * Parts the API does not have yet (ride now, by the hour, a return trip, stops, codes, pay on site)
  * keep the design's sample behaviour, and the page says so.
  *
@@ -261,14 +262,86 @@
     }
   };
 
+  /* ---------- 5. the trip page follows the real ride ---------- */
+  // After booking, the live trip page (#live) shows the company's real driver (first name), car, plate and the 4-digit
+  // code to tell the driver, and follows the ride's steps. The driver's position needs the map key, so it is not shown.
+  const PIC = { sedan: 'out-corolla', suv: 'out-sorento', van: 'out-vito' };
+  let trip = null;
+  let tripTimer = 0;
+  async function loadTrip() {
+    if (!L.booking) return;
+    try {
+      const r = await call('GET', `/api/v1/bookings/${L.booking}`);
+      trip = r.ride ? { ...r.ride, to: r.request && r.request.to, at: r.request && r.request.pickupAt, status: r.booking.status } : null;
+    } catch {
+      trip = null;
+    }
+    if (trip && location.hash.startsWith('#live')) showTrip();
+  }
+  function showTrip() {
+    const t = trip;
+    if (!t) return;
+    clearInterval(g26);
+    const d = esc(t.driver);
+    const to = esc(t.to || 'your stop');
+    const at = t.at ? new Date(t.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Baku' }) : '';
+    const title = {
+      assigned: [`${d} will pick you up`, at ? `At ${at}, Baku time. Your price stays the same.` : 'Your price stays the same.'],
+      on_way: [`${d} is on the way`, 'You will see here when the driver is at the door.'],
+      arrived: [`${d} is here`, 'Tell the driver your code when you meet.'],
+      on_board: [`On the way to ${to}`, 'Have a good ride.'],
+      done: ['You have arrived', `Thank you for riding with ${d}.`],
+    }[t.step] || ['Your ride', ''];
+    put($('[data-t=livetitle]'), title[0]);
+    put($('[data-t=livesub]'), title[1]);
+    put($('.drv26 b'), `${d} drives you`);
+    put($('.drv26 [data-t="d.car"]'), esc(t.car.model));
+    put($('.drv26 .plate'), esc(t.car.plate));
+    const img = $('#car26');
+    if (img) img.src = `/assets/transfers/p/${PIC[t.car.type] || PIC.sedan}-s.avif`;
+    $('#pin26').hidden = !t.pin;
+    if (t.pin) put($('#pin26 [data-t=pin]'), esc(t.pin));
+    $('#late26').hidden = true;
+    $('#in26').hidden = true;
+    // No driver phone is kept; messages and calls go through Farvay support for now.
+    $('#duo26').hidden = true;
+    $('#done26').hidden = t.step !== 'done';
+    put($('#live [data-t="d.here"]'), t.step === 'arrived' ? `${d} is here` : 'Meet here');
+  }
+  if (typeof live26 === 'function') {
+    const designLive = live26;
+    // eslint-disable-next-line no-global-assign
+    live26 = function (...a) {
+      designLive.apply(this, a);
+      if (trip) showTrip();
+    };
+  }
+  function followTrip() {
+    clearInterval(tripTimer);
+    if (!L.booking)
+      try {
+        L = { ...JSON.parse(sessionStorage.getItem(KEY) || '{}'), ...L };
+      } catch {
+        /* nothing kept */
+      }
+    if (!location.hash.startsWith('#live') || !L.booking) return;
+    loadTrip();
+    tripTimer = setInterval(() => {
+      if (!location.hash.startsWith('#live') || (trip && trip.step === 'done')) return clearInterval(tripTimer);
+      loadTrip();
+    }, 20000);
+  }
+
   /* ---------- steps ---------- */
   let last = location.hash;
   function step() {
     const h = location.hash;
     if (h === '#pay' && last !== '#pay') onPay();
     if (h === '#payment-failed' && last === '#pay' && L.request && payIsLive()) settle('failed').catch(() => {});
+    if (h.startsWith('#live') && !last.startsWith('#live')) followTrip();
     last = h;
   }
   addEventListener('hashchange', step);
   if (location.hash === '#pay') onPay();
+  if (location.hash.startsWith('#live')) followTrip();
 })();

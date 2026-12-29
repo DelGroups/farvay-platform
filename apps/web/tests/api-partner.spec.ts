@@ -30,6 +30,8 @@ test('a company prices a request, the traveller books it, the company sees the b
   expect((await no.json()).error.code).toBe('not_a_partner');
   expect((await stranger.get('/api/v1/partner/cars')).status()).toBe(403);
   expect((await stranger.delete('/api/v1/partner/cars/demo-car-camry')).status()).toBe(403);
+  expect((await stranger.post('/api/v1/partner/bookings/any/ride', { headers: { 'Idempotency-Key': key() }, data: { carId: 'demo-car-camry', driverId: 'demo-driver-elvin' } })).status()).toBe(403);
+  expect((await stranger.post('/api/v1/partner/bookings/any/ride/step', { headers: { 'Idempotency-Key': key() }, data: { step: 'on_way' } })).status()).toBe(403);
 
   // A company marked real does not open on a server that accepts the sample code.
   await signIn(realCo, 'owner@real-check.example');
@@ -113,16 +115,17 @@ test('a company prices a request, the traveller books it, the company sees the b
   const { booking } = await held.json();
 
   // Before payment the company sees no booking and no name.
-  expect((await (await company.get('/api/v1/partner/bookings')).json()).bookings).toHaveLength(0);
+  const ours = (list: { ref: string }[]) => list.filter((b) => b.ref === booking.ref); // other tests' bookings may be there too
+  expect(ours((await (await company.get('/api/v1/partner/bookings')).json()).bookings)).toHaveLength(0);
   const pay = await traveller.post(`/api/v1/bookings/${booking.id}/payment`, { headers: { 'Idempotency-Key': key() } });
   const { continueUrl } = await pay.json();
   await traveller.post(continueUrl, { form: { outcome: 'succeeded' }, maxRedirects: 0 });
   expect((await (await traveller.get(`/api/v1/bookings/${booking.id}`)).json()).booking.status).toBe('paid');
 
-  const won = (await (await company.get('/api/v1/partner/bookings')).json()).bookings;
+  const won = ours((await (await company.get('/api/v1/partner/bookings')).json()).bookings);
   expect(won).toHaveLength(1);
   expect(won[0]).toMatchObject({ ref: booking.ref, status: 'paid', total: 21.5, passenger: { name: 'Sam Rivera', phone: '+1 202 555 0143' } });
-  expect((await (await company.get('/api/v1/partner/offers')).json()).offers[0]).toMatchObject({ id: offer.id, status: 'taken' });
+  expect((await (await company.get('/api/v1/partner/offers')).json()).offers.find((o: { id: string }) => o.id === offer.id)).toMatchObject({ status: 'taken' });
 
   // A taken price cannot be withdrawn; a stranger cannot touch the company's offer either.
   expect((await (await company.post(`/api/v1/partner/offers/${offer.id}/withdraw`, { headers: { 'Idempotency-Key': key() } })).json()).error.code).toBe(

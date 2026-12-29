@@ -1,0 +1,146 @@
+import { randomInt } from 'node:crypto';
+import { and, eq, lt, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db } from '../db';
+import { booking, offer, partnerCar, partnerDriver, ride, transferRequest } from '../db/schema';
+import { ApiError, notFound } from '../errors';
+import { record } from '../events';
+import { office } from './fleet';
+import { LEVEL_YEAR, type Partner } from './service';
+
+/*
+ * Ride day (ADR 0009): the company gives a paid booking to one of its drivers and cars, then the driver's phone page
+ * moves the ride on: on the way, at the door, on board (with the traveller's 4-digit code), done.
+ */
+
+export const STEPS = ['assigned', 'on_way', 'arrived', 'on_board', 'done'] as const;
+export type Step = (typeof STEPS)[number];
+const RANK: Record<string, number> = { economy: 1, comfort: 2, premium: 3 };
+/** Wrong codes before the ride stops taking codes and support takes over. */
+const MAX_PIN_TRIES = 5;
+
+export const AssignInput = z.object({ carId: z.string().min(1).max(64), driverId: z.string().min(1).max(64) }).strict();
+export const StepInput = z
+  .object({ step: z.enum(['on_way', 'arrived', 'on_board', 'done']), pin: z.string().regex(/^\d{4}$/).optional() })
+  .strict();
+
+/** The company's own paid booking, locked for the change. Anyone else's booking is 404. */
+async function ownBooking(tx: Db, p: Partner, bookingId: string) {
+  const [row] = await tx
+    .select({ b: booking, o: offer, r: transferRequest })
+    .from(booking)
+    .innerJoin(offer, eq(offer.id, booking.offerId))
+    .innerJoin(transferRequest, eq(transferRequest.id, booking.requestId))
+    .where(and(eq(booking.id, bookingId), eq(offer.providerId, p.company.id)))
+    .for('update', { of: booking });
+  if (!row) throw notFound('booking');
+  return row;
+}
+
+export async function assignRide(db: Db, p: Partner, bookingId: string, input: z.infer<typeof AssignInput>) {
+  office(p);
+  return db.transaction(async (tx) => {
+    const { b, o, r } = await ownBooking(tx as unknown as Db, p, bookingId);
+    if (b.status !== 'paid') throw new ApiError(409, 'booking_not_active', `This booking is ${b.status}.`);
+    if (o.auto && r.luggage && !b.luggageConfirmedAt)
+      throw new ApiError(409, 'luggage_not_confirmed', 'Say first that the stated bags fit the car.');
+    const [current] = await tx.select().from(ride).where(eq(ride.bookingId, b.id));
+    if (current && current.step !== 'assigned') throw new ApiError(409, 'ride_started', 'The driver is already on the way. Call Farvay support to change it.');
+
+    const [car] = await tx.select().from(partnerCar).where(and(eq(partnerCar.id, input.carId), eq(partnerCar.providerId, p.company.id)));
+    if (!car || car.status === 'removed') throw notFound('car');
+    if (car.status !== 'ready') throw new ApiError(422, 'car_not_ready', 'This car is still waiting for its check.');
+    if (car.car !== r.car) throw new ApiError(422, 'wrong_car_type', `The traveller asked for a ${r.car}.`);
+    if ((RANK[car.level] ?? 0) < (RANK[r.level] ?? 9) || car.year < (LEVEL_YEAR[r.level] ?? 2018))
+      throw new ApiError(422, 'car_below_level', `The traveller asked for ${r.level} or better.`);
+    if (car.seats < r.people) throw new ApiError(422, 'too_few_seats', `This car takes ${car.seats} people; ${r.people} are coming.`);
+    const [driver] = await tx
+      .select()
+      .from(partnerDriver)
+      .where(and(eq(partnerDriver.id, input.driverId), eq(partnerDriver.providerId, p.company.id), eq(partnerDriver.status, 'active')));
+    if (!driver) throw notFound('driver');
+
+    const now = new Date();
+    if (current) await tx.update(ride).set({ carId: car.id, driverId: driver.id, updatedAt: now }).where(eq(ride.bookingId, b.id));
+    else
+      await tx.insert(ride).values({
+        bookingId: b.id,
+        providerId: p.company.id,
+        carId: car.id,
+        driverId: driver.id,
+        step: 'assigned',
+        pin: String(randomInt(0, 10000)).padStart(4, '0'),
+        updatedAt: now,
+      });
+    await record(tx, 'booking', b.id, current ? 'booking.ride_reassigned' : 'booking.ride_assigned', `user:${p.userId}`, { carId: car.id, driverId: driver.id });
+    return { bookingId: b.id, step: 'assigned' as Step, carId: car.id, driverId: driver.id };
+  });
+}
+
+/** The driver's page moves the ride one step on. Anyone on the company may do it (the driver's own login too). */
+export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.infer<typeof StepInput>) {
+  if (p.company.service !== 'transfer') throw new ApiError(422, 'not_for_this_service', 'Rides are for transfer companies.');
+  const codeOk = input.step === 'on_board' ? await checkCode(db, p, bookingId, input.pin) : false;
+  return db.transaction(async (tx) => {
+    const { b } = await ownBooking(tx as unknown as Db, p, bookingId);
+    const [rd] = await tx.select().from(ride).where(eq(ride.bookingId, b.id)).for('update');
+    if (!rd) throw new ApiError(409, 'no_driver_yet', 'Give the ride to a driver first.');
+    const at = STEPS.indexOf(rd.step as Step);
+    const to = STEPS.indexOf(input.step);
+    if (to === at) return { bookingId: b.id, step: rd.step as Step };
+    if (to !== at + 1) throw new ApiError(409, 'wrong_step', `The ride is at "${rd.step}"; the next step is "${STEPS[at + 1] ?? 'none'}".`);
+    if (b.status !== 'paid') throw new ApiError(409, 'booking_not_active', `This booking is ${b.status}.`);
+    // The code was checked while the driver was at the door; if not (the ride got there in the meantime), ask again.
+    if (input.step === 'on_board' && !codeOk) throw new ApiError(409, 'wrong_step', 'Say "I am here" first, then type the code again.');
+    const now = new Date();
+    await tx.update(ride).set({ step: input.step, updatedAt: now }).where(and(eq(ride.bookingId, b.id), eq(ride.step, rd.step)));
+    if (input.step === 'done') await tx.update(booking).set({ status: 'completed' }).where(and(eq(booking.id, b.id), eq(booking.status, 'paid')));
+    await record(tx, 'booking', b.id, `booking.ride_${input.step}`, `user:${p.userId}`, {});
+    return { bookingId: b.id, step: input.step as Step };
+  });
+}
+
+/**
+ * Every try at the traveller's code is counted in one atomic update before the code is compared, so tries sent at the
+ * same moment cannot get past the limit. A try is only counted while the driver is at the door.
+ */
+async function checkCode(db: Db, p: Partner, bookingId: string, pin: string | undefined): Promise<boolean> {
+  if (!pin) throw new ApiError(422, 'wrong_code', 'Ask the traveller for their 4-digit code.');
+  const [tried] = await db
+    .update(ride)
+    .set({ pinTries: sql`${ride.pinTries} + 1` })
+    .where(and(eq(ride.bookingId, bookingId), eq(ride.providerId, p.company.id), eq(ride.step, 'arrived'), lt(ride.pinTries, MAX_PIN_TRIES)))
+    .returning({ pin: ride.pin, tries: ride.pinTries });
+  if (!tried) {
+    const [rd] = await db.select().from(ride).where(and(eq(ride.bookingId, bookingId), eq(ride.providerId, p.company.id)));
+    if (rd && rd.step === 'arrived') throw new ApiError(429, 'too_many_tries', 'Too many wrong codes. Call Farvay support.');
+    return false; // not this company's, no driver yet, or another step: the step itself says why
+  }
+  if (tried.pin === pin) return true;
+  await record(db, 'booking', bookingId, 'booking.ride_wrong_code', `user:${p.userId}`, { tries: tried.tries });
+  throw new ApiError(422, 'wrong_code', tried.tries >= MAX_PIN_TRIES ? 'Too many wrong codes. Call Farvay support.' : 'That is not the code. Ask again.');
+}
+
+/** What the company sees of its rides (never the code). */
+export async function ridesOf(db: Db, providerId: string) {
+  const rows = await db.select({ bookingId: ride.bookingId, step: ride.step, carId: ride.carId, driverId: ride.driverId }).from(ride).where(eq(ride.providerId, providerId));
+  return new Map(rows.map((r) => [r.bookingId, r]));
+}
+
+/** What the traveller sees: the driver's first name, the car and plate, and the code until they are on board. */
+export async function travellerRide(db: Db, bookingId: string) {
+  const [row] = await db
+    .select({ rd: ride, c: partnerCar, d: partnerDriver })
+    .from(ride)
+    .innerJoin(partnerCar, eq(partnerCar.id, ride.carId))
+    .innerJoin(partnerDriver, eq(partnerDriver.id, ride.driverId))
+    .where(eq(ride.bookingId, bookingId));
+  if (!row) return null;
+  const { rd, c, d } = row;
+  return {
+    step: rd.step as Step,
+    driver: d.name.split(/\s+/)[0]!,
+    car: { model: c.model, plate: c.plate, type: c.car },
+    pin: ['assigned', 'on_way', 'arrived'].includes(rd.step) ? rd.pin : null,
+  };
+}

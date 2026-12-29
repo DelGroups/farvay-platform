@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { capacityOf, CARS, CLASSES, findRoad, LEVELS, luggagePieces, overCapacity, price as fixedPrice, SPECIAL_ITEMS, type CapacityTable, type CarType, type Level, type SpecialItem } from '@/lib/transfers';
 import type { Db } from '../db';
 import { sendAutoOffers } from '../partner/auto';
-import { booking, offer, payment, provider, transferRequest } from '../db/schema';
+import { booking, offer, payment, provider, transferRequest, ride } from '../db/schema';
 import { SAMPLE_TRANSFER_COMPANIES } from '../db/seed';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId, newRef } from '../ids';
 import { getSetting } from '../settings';
+import { travellerRide } from '../partner/ride';
 
 /* ---------- Input ---------- */
 
@@ -324,7 +325,7 @@ export async function getBooking(db: Db, userId: string, bookingId: string) {
     .innerJoin(provider, eq(offer.providerId, provider.id))
     .innerJoin(transferRequest, eq(offer.requestId, transferRequest.id))
     .where(eq(offer.id, b.offerId))) as [{ o: typeof offer.$inferSelect; p: typeof provider.$inferSelect; r: typeof transferRequest.$inferSelect }];
-  return { booking: b, offer: offerView(o, p), request: requestView(r) };
+  return { booking: b, offer: offerView(o, p), request: requestView(r), ride: await travellerRide(db, b.id) };
 }
 
 export async function listBookings(db: Db, userId: string) {
@@ -343,6 +344,8 @@ export async function cancelBooking(db: Db, userId: string, bookingId: string, n
     if (!b) throw notFound('booking');
     if (b.status === 'cancelled') return { booking: b, refundMinor: 0 };
     if (!['held', 'paid'].includes(b.status)) throw new ApiError(409, 'cannot_cancel', `A ${b.status} booking cannot be cancelled.`);
+    const [rd] = await tx.select({ step: ride.step }).from(ride).where(eq(ride.bookingId, b.id));
+    if (rd && (rd.step === 'on_board' || rd.step === 'done')) throw new ApiError(409, 'ride_under_way', 'You are already in the car. For a problem, ask Farvay support.');
     const [o] = await tx.select().from(offer).where(eq(offer.id, b.offerId));
     const free = now <= o!.freeCancelUntil;
     const refundMinor = b.status === 'paid' ? (free ? b.totalMinor : 0) : 0;

@@ -1,0 +1,80 @@
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import { watch } from './helpers';
+
+// Ride day on the pages: the sample company gives a paid booking to Elvin and the Camry on the partner panel, the driver's
+// page moves the ride on with the traveller's 4-digit code, and the traveller's trip page shows the real driver and code.
+const key = () => `rd-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+test.skip(({ isMobile }) => isMobile, 'one size is enough: the panel and trip page are checked at both sizes elsewhere');
+test.use({ extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.60' } });
+
+async function signIn(r: APIRequestContext, email: string) {
+  await r.post('/api/auth/email-otp/send-verification-otp', { data: { email, type: 'sign-in' } });
+  expect((await r.post('/api/auth/sign-in/email-otp', { data: { email, otp: '123456' } })).status()).toBe(200);
+}
+
+test('the company gives the ride to a driver, the driver boards the traveller with their code, the traveller follows it', async ({ browser, baseURL }) => {
+  // The traveller books and pays a comfort sedan through the API, in a browser of their own.
+  const tc = await browser.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.61' } });
+  const tr = tc.request;
+  await signIn(tr, `rider-rd-${Date.now()}@example.com`);
+  const pickupAt = new Date(Date.now() + 3 * 864e5).toISOString();
+  const { request: req } = await (
+    await tr.post('/api/v1/transfers/requests', { headers: { 'Idempotency-Key': key() }, data: { from: 'Baku airport', to: 'City centre', pickupAt, car: 'sedan', level: 'comfort', people: 2 } })
+  ).json();
+
+  // The company prices it; the traveller holds and pays.
+  const pc = await browser.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.62' } });
+  const page = await pc.newPage();
+  const w = watch(page);
+  await page.goto('/partner#signin');
+  await page.locator('#i-who').fill('laptop@demo-partner.example');
+  await page.locator('#f-in button[type=submit]').click();
+  await page.locator('#i-code').pressSequentially('123456');
+  await expect.poll(() => page.evaluate(() => document.body.dataset.v), { timeout: 10000 }).toBe('today');
+  const { offer } = await (await page.request.post(`/api/v1/partner/requests/${req.id}/offers`, { headers: { 'Idempotency-Key': key() }, data: { total: 30, carModel: 'Toyota Camry', carYear: 2022 } })).json();
+  const { booking } = await (await tr.post(`/api/v1/transfers/offers/${offer.id}/hold`, { headers: { 'Idempotency-Key': key() }, data: { passengerName: 'Ride Day', passengerPhone: '+994 50 555 01 01' } })).json();
+  const { continueUrl } = await (await tr.post(`/api/v1/bookings/${booking.id}/payment`, { headers: { 'Idempotency-Key': key() } })).json();
+  await tr.post(continueUrl, { form: { outcome: 'succeeded' }, maxRedirects: 0 });
+
+  // The panel: the booking needs a driver; Elvin and the Camry get it.
+  await page.goto(`/partner#booking-${booking.id}`);
+  await page.reload();
+  await expect(page.locator('#f-drv')).toBeVisible();
+  await page.locator('#f-drv input[name=drv][value=elvin]').check();
+  await page.locator('#f-drv input[name=vc][value=camry]').check();
+  await page.locator('#f-drv button[type=submit]').click();
+  await expect(page.locator('#toasts')).toContainText('The driver has the ride');
+
+  // The traveller's trip page shows the real driver, car, plate and code.
+  const seen = (await (await tr.get(`/api/v1/bookings/${booking.id}`)).json()).ride;
+  expect(seen).toMatchObject({ step: 'assigned', driver: 'Elvin', car: { plate: '99-CD-518' } });
+  const tp = await tc.newPage();
+  await tp.goto('/baku/transfers');
+  await tp.evaluate((id) => sessionStorage.setItem('farvay-live', JSON.stringify({ booking: id })), booking.id);
+  await tp.goto('/baku/transfers#live');
+  await expect(tp.locator('#live [data-t=livetitle]')).toHaveText('Elvin will pick you up');
+  await expect(tp.locator('#live .plate')).toHaveText('99-CD-518');
+  await expect(tp.locator('#pin26 [data-t=pin]')).toHaveText(seen.pin);
+
+  // The driver's page: on my way, I am here, the code, on board, arrived.
+  await page.goto(`/partner#job-${booking.id}`);
+  await page.locator('[data-j="1"]').click();
+  await expect(page.locator('[data-j="2"]')).toBeVisible();
+  await page.locator('[data-j="2"]').click();
+  await expect(page.locator('#f-pin')).not.toContainText('4817');
+  await page.locator('#i-pin').fill(seen.pin === '0000' ? '1111' : '0000');
+  await page.locator('#f-pin button[type=submit]').click();
+  await expect(page.locator('#e-pin')).toContainText('not the code');
+  await page.locator('#i-pin').fill(seen.pin);
+  await page.locator('#f-pin button[type=submit]').click();
+  await expect(page.locator('[data-j="4"]')).toBeVisible();
+  await tp.reload();
+  await expect(tp.locator('#live [data-t=livetitle]')).toHaveText('On the way to City centre');
+  await expect(tp.locator('#pin26')).toBeHidden();
+  await page.locator('[data-j="4"]').click();
+  await expect.poll(async () => (await (await tr.get(`/api/v1/bookings/${booking.id}`)).json()).booking.status).toBe('completed');
+  // The one wrong code above is expected to be refused (422); nothing else may fail.
+  expect(w.problems.filter((x) => !/422 .*\/ride\/step|status of 422/.test(x))).toEqual([]);
+  await tc.close();
+  await pc.close();
+});

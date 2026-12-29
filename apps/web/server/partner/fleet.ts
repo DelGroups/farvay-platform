@@ -33,7 +33,7 @@ export const DriverInput = z
   })
   .strict();
 
-function office(p: Partner) {
+export function office(p: Partner) {
   if (p.company.service !== 'transfer') throw new ApiError(422, 'not_for_this_service', 'Cars and drivers are for transfer companies.');
   if (p.role !== 'owner' && p.role !== 'staff') throw new ApiError(403, 'role_cannot_manage', 'Only the owner or office staff can change cars and drivers.');
 }
