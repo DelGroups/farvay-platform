@@ -78,6 +78,13 @@
       "when": 1798494757649,
       "tag": "0010_auto_price",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798521643134,
+      "tag": "0011_auto_price_on",
+      "breakpoints": true
     }
   ]
 }
