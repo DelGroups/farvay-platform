@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { cancelRule, closedReason, freeCancelUntil, placeById, PLACES, sampleSeats } from '@/lib/tickets';
+import { cancelRule, closedReason, COMBOS, comboCancelUntil, freeCancelUntil, placeById, PLACES, sampleSeats } from '@/lib/tickets';
 
 // An AI agent books fixed-price tickets through the public API only (ADR 0011),
 // and another customer cannot see, pay or cancel them.
@@ -149,4 +149,7 @@ test('every ticket keeps its own cancellation rule', () => {
   expect(cancelRule({ ...base, cancel: null })).toBe('This ticket cannot be cancelled for free.');
   expect(cancelRule({ ...base, cancel: { freeDaysBefore: 3 } })).toBe('Free to cancel until the end of 3 days before the visit.');
   expect(PLACES.every((p) => p.cancel !== undefined)).toBe(true);
+  // A combo takes the strictest rule of its places (all samples: the day before).
+  const combo = COMBOS[0]!;
+  expect(comboCancelUntil(combo, '2027-03-20', now)).toBe('2027-03-19');
 });

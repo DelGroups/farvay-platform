@@ -9,6 +9,7 @@ import {
   comboById,
   freeCancelUntil,
   cancelRule,
+  comboCancelUntil,
   hoursOn,
   itemPrice,
   placeById,
@@ -230,7 +231,7 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
           quantities: l.it.quantities,
           people: l.people,
           priceMinor: Math.round(l.price * 100),
-          freeCancelUntil: freeCancelUntil(l.p, l.it.day, now),
+          freeCancelUntil: l.combo ? comboCancelUntil(l.combo, l.it.day, now) : freeCancelUntil(l.p, l.it.day, now),
         })
         .returning();
       items.push(row!);

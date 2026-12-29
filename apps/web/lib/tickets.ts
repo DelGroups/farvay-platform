@@ -66,6 +66,18 @@ export function freeCancelUntil(p: Place, day: string, now = new Date()): string
   return last >= bakuToday(now) ? last : null;
 }
 
+/** A combo ticket takes the strictest rule of its places: the earliest last free day, or none if any place has none. */
+export function comboCancelUntil(c: Combo, day: string, now = new Date()): string | null {
+  let last: string | null = null;
+  for (const id of c.places) {
+    const p = placeById(id);
+    const d = p ? freeCancelUntil(p, day, now) : null;
+    if (d === null) return null;
+    if (last === null || d < last) last = d;
+  }
+  return last;
+}
+
 /** The rule in words, for people and agents. */
 export function cancelRule(p: Place): string {
   if (!p.cancel) return 'This ticket cannot be cancelled for free.';
