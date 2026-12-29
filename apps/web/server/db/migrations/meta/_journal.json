@@ -85,6 +85,13 @@
       "when": 1798521643134,
       "tag": "0011_auto_price_on",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798567828871,
+      "tag": "0012_fleet",
+      "breakpoints": true
     }
   ]
 }

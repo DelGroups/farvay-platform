@@ -22,7 +22,9 @@ export async function record(
     | 'setting'
     | 'ticket_order'
     | 'ticket_payment'
-    | 'auto_price',
+    | 'auto_price'
+    | 'partner_car'
+    | 'partner_driver',
   entityId: string,
   type: string,
   actor: string,

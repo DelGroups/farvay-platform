@@ -68,6 +68,23 @@ test('a company signs in, prices a request and sees the booking', async ({ page,
   await expect
     .poll(async () => (await (await page.request.get('/api/v1/partner/auto-prices')).json()).rules, { timeout: 5000 })
     .toMatchObject({ on: false, low: { sedan: 25 }, hours: 'night' });
+
+  // Cars: the company's own list from the server; a new car is saved and waits for its check.
+  await page.goto('/partner#stock');
+  await expect.poll(() => view(page)).toBe('stock');
+  await expect(page.locator('#main')).toContainText('99-CD-518');
+  await page.getByRole('button', { name: 'Add a car' }).first().click();
+  const plate = `${info.project.name === 'phone' ? 'PH' : 'LT'}-${Date.now() % 100000}`;
+  await page.locator('#n-car').fill('Hyundai Sonata, blue');
+  await page.locator('#n-pl').fill(plate);
+  await page.locator('#n-k').selectOption('Sedan');
+  await page.locator('#n-lv').selectOption('Comfort');
+  await page.locator('#dlg [data-a="yes"]').click();
+  await expect(page.locator('#toasts')).toContainText('once its photos and papers are checked');
+  const added = (await (await page.request.get('/api/v1/partner/cars')).json()).cars.find((c: { plate: string }) => c.plate === plate);
+  expect(added).toMatchObject({ model: 'Hyundai Sonata, blue', status: 'checking', car: 'sedan', level: 'comfort' });
+  await expect(page.locator('#main')).toContainText('Hyundai Sonata, blue');
+  expect((await page.request.delete(`/api/v1/partner/cars/${added.id}`, { headers: { 'Idempotency-Key': key() } })).status()).toBe(200);
   w.check();
 });
 

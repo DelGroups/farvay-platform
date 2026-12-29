@@ -9,9 +9,11 @@
  *   - Bookings                                        -> the bookings the company won, the traveller's name once paid;
  *                                                       an automatic price that was booked asks "Say that you have seen it"
  *                                                       (the luggage), and the answer is saved
- *   - Automatic prices                                -> the company's rules are kept on the server (ADR 0012); the cars
- *                                                       sent are the panel's cars until the fleet is on the server
- * Everything else (cars and photos, drivers' phone page, money, reviews, team, rooms, tickets) is still the design's
+ *   - Automatic prices                                -> the company's rules are kept on the server (ADR 0012); only the
+ *                                                       company's ready cars are sent
+ *   - Cars, drivers                                   -> the company's real list; "Add a car" also asks type and level and
+ *                                                       saves the car, which waits for its check (photos need storage)
+ * Everything else (photos, drivers' phone page, money, reviews, team, rooms, tickets) is still the design's
  * sample and keeps nothing on the server yet. Without a partner sign-in only the sign-in and joining pages open.
  *
  * Runs after the design's script and uses its globals: S, F, v, arg, KIND, CARS, REQ, BK, DAY, route, draw, go, setb,
@@ -160,7 +162,7 @@
       S.sent = {};
       for (const o of of.offers)
         if (o.status === 'active') S.sent[o.requestId] = { az: o.total, car: (CARS.find((c) => o.carModel.startsWith(c.t.split(',')[0])) || {}).id, at: '' };
-      await loadAuto();
+      await Promise.all([loadAuto(), loadFleet()]);
       const won = bk.bookings.filter((b) => b.status !== 'cancelled').map(asBooking);
       fill(BK.car, won);
       fill(
@@ -170,6 +172,75 @@
     }
     draw();
   }
+
+  /* ---------- cars and drivers ---------- */
+  const TYPE = { sedan: 'sedan', suv: 'SUV', van: 'van' };
+  const PIC = { sedan: 'out-camry', suv: 'out-sorento', van: 'out-vito' };
+  const title = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  async function loadFleet() {
+    const f = await call('GET', '/api/v1/partner/cars');
+    fill(
+      CARS,
+      f.cars.map((c) => ({
+        // The sample company keeps the design's ids, so its photos show; every text is the server's, escaped.
+        id: c.id.startsWith('demo-car-') ? c.id.slice(9) : c.id,
+        t: esc(c.model),
+        l: `${title(c.level)} ${TYPE[c.car]}`,
+        k: c.car,
+        lv: LV[c.level],
+        y: c.year,
+        p: c.seats,
+        pl: esc(c.plate),
+        im: PIC[c.car],
+        ok: c.status === 'ready' ? 1 : 0,
+        realId: c.id,
+      })),
+    );
+    fill(
+      DRV,
+      f.drivers.map((d) => [d.id.startsWith('demo-driver-') ? d.id.slice(12) : d.id, esc(d.name), esc(d.about)]),
+    );
+  }
+  // A ready car the design has no sample photos for still opens, with its details.
+  const designCar = V.car;
+  V.car = function (...a) {
+    try {
+      return designCar.apply(this, a);
+    } catch {
+      const c = CARS.find((x) => x.id === arg);
+      return c ? h1(c.t, `${c.l}, ${c.y}. ${c.pl}`) + '<p class="sub">Ready: this car gets requests.</p>' : V.lost();
+    }
+  };
+  // "Add a car": the design's form, with the car's type and level, which the server needs.
+  if (typeof A !== 'undefined')
+    A.addcar = () =>
+      ask(
+        'Add a car',
+        `<form class="fm" style="margin-top:16px">${fld('n-car', 'Make, model, colour', '', 'placeholder=" " maxlength="60"')}${fld('n-pl', 'Plate', '', 'placeholder=" " maxlength="15"')}${sel('n-y', 'Year', Array.from({ length: 10 }, (_, i) => String(2027 - i)), '2024')}${sel('n-k', 'Type', ['Sedan', 'SUV', 'Van'], 'Sedan')}${sel('n-lv', 'Level', ['Economy', 'Comfort', 'Premium'], 'Comfort')}</form><p class="sm mu">${K('carYears')}</p>`,
+        'Add the car',
+        () => {
+          const model = document.getElementById('n-car').value.trim();
+          const plate = document.getElementById('n-pl').value.trim();
+          const miss = [!model || model.length < 3 ? 'n-car' : '', !plate || plate.length < 3 ? 'n-pl' : ''].filter(Boolean);
+          for (const id of ['n-car', 'n-pl']) document.getElementById(id).setAttribute('aria-invalid', String(miss.includes(id)));
+          if (miss.length) return false;
+          const body = {
+            model,
+            plate,
+            year: +document.getElementById('n-y').value,
+            car: document.getElementById('n-k').value.toLowerCase(),
+            level: document.getElementById('n-lv').value.toLowerCase(),
+          };
+          call('POST', '/api/v1/partner/cars', body, key()).then(
+            async (r) => {
+              await loadFleet();
+              toast('Added. The car gets requests once its photos and papers are checked');
+              go('car-' + r.car.id);
+            },
+            (err) => toast(err.message),
+          );
+        },
+      );
 
   /* ---------- automatic prices ---------- */
   const LEVEL_OF = ['', 'economy', 'comfort', 'premium'];
@@ -188,6 +259,7 @@
     if (!me || !autoReady || S.kind !== 'car') return;
     clearTimeout(saving);
     saving = setTimeout(() => {
+      // The server uses the company's ready cars; these are sent only for a company with no cars on the server.
       const cars = CARS.filter((c) => c.ok).map((c) => ({ car: c.k, level: LEVEL_OF[c.lv] || 'economy', model: c.t.split(',')[0], year: c.y }));
       call('PUT', '/api/v1/partner/auto-prices', { on: !!S.auto, low: { sedan: +S.low.sedan, suv: +S.low.suv, van: +S.low.van }, perKm: +S.pkm, hours: S.hrs, cars }).then(
         (r) => {

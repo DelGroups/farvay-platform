@@ -28,6 +28,8 @@ test('a company prices a request, the traveller books it, the company sees the b
   const no = await stranger.get('/api/v1/partner/requests');
   expect(no.status()).toBe(403);
   expect((await no.json()).error.code).toBe('not_a_partner');
+  expect((await stranger.get('/api/v1/partner/cars')).status()).toBe(403);
+  expect((await stranger.delete('/api/v1/partner/cars/demo-car-camry')).status()).toBe(403);
 
   // A company marked real does not open on a server that accepts the sample code.
   await signIn(realCo, 'owner@real-check.example');
@@ -135,8 +137,10 @@ test('a company prices a request, the traveller books it, the company sees the b
   expect((await traveller.put('/api/v1/partner/auto-prices', { data: {} })).status()).toBe(403);
   const rules = (await (await company.get('/api/v1/partner/auto-prices')).json()).rules;
   expect(rules).toMatchObject({ on: false, hours: expect.any(String) });
-  const tooOld = await company.put('/api/v1/partner/auto-prices', { data: { ...rules, updatedAt: undefined, cars: [{ car: 'sedan', level: 'premium', model: 'Old', year: 2019 }] } });
-  expect((await tooOld.json()).error.code).toBe('car_too_old');
+  // A company with cars on the server sends its own ready cars, whatever the page sends.
+  const own = await company.put('/api/v1/partner/auto-prices', { data: { ...rules, updatedAt: undefined, cars: [{ car: 'sedan', level: 'premium', model: 'Old', year: 2019 }] } });
+  expect(own.status()).toBe(200);
+  expect((await own.json()).rules.cars.map((c: { model: string }) => c.model)).toEqual(['Toyota Corolla', 'Toyota Camry', 'Mercedes-Benz Vito']);
   const lug = await company.post(`/api/v1/partner/bookings/${booking.id}/luggage`, { headers: { 'Idempotency-Key': key() }, data: { fits: true } });
   expect((await lug.json()).error.code).toBe('nothing_to_confirm');
   expect((await stranger.post(`/api/v1/partner/bookings/${booking.id}/luggage`, { headers: { 'Idempotency-Key': key() }, data: { fits: true } })).status()).toBe(403);
