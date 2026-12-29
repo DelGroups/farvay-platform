@@ -14,7 +14,9 @@
  *   - Cars, drivers                                   -> the company's real list; "Add a car" also asks type and level and
  *                                                       saves the car, which waits for its check (photos need storage)
  *   - A booking's driver and car, the driver's page   -> saved on the server; "On board" needs the traveller's 4-digit code
- * Everything else (photos, money, reviews, team, rooms, tickets) is still the design's
+ *   - Team                                            -> the company's real team; an owner invites by work email and takes
+ *                                                       people off (the row stays for the history)
+ * Everything else (photos, money, reviews, rooms, tickets) is still the design's
  * sample and keeps nothing on the server yet. Without a partner sign-in only the sign-in and joining pages open.
  *
  * Runs after the design's script and uses its globals: S, F, v, arg, KIND, CARS, REQ, BK, DAY, route, draw, go, setb,
@@ -155,6 +157,7 @@
     const kind = KINDS[me.company.service] || 'car';
     S.kind = kind;
     KIND[kind].n = me.company.name;
+    await loadTeam();
     if (kind === 'car') {
       const [rq, of, bk] = await Promise.all([
         call('GET', '/api/v1/partner/requests'),
@@ -318,6 +321,60 @@
     const html = designJob.apply(this, a);
     return isReal(arg) ? html.replace('In this design it is 4817.', '') : html;
   };
+
+  /* ---------- the team ---------- */
+  const ROLE = { owner: ['Owner', 'Sees everything, money too'], staff: ['Dispatcher', 'Answers requests, chooses drivers'], driver: ['Driver', 'Sees only the rides given to them'] };
+  const ROLE_OF = { Owner: 'owner', Dispatcher: 'staff', Driver: 'driver' };
+  async function loadTeam() {
+    if (me.role === 'driver') return fill(S.team, []);
+    const { team } = await call('GET', '/api/v1/partner/team');
+    fill(
+      S.team,
+      team.map((m) => [esc(m.name) + (m.you ? ' (you)' : ''), ...ROLE[m.role], m.id]),
+    );
+  }
+  if (typeof A !== 'undefined') {
+    const designInvite = A.invite;
+    A.invite = () => {
+      designInvite();
+      if (!me) return;
+      box = () => {
+        const name = document.getElementById('n-name').value.trim();
+        const email = document.getElementById('n-who').value.trim();
+        if (name.length < 2) return bad('#n-name', '#e-nw', 'Type their name.'), false;
+        if (!SIGN.ok(email)) return bad('#n-who', '#e-nw', SIGN.e), false;
+        const role = ROLE_OF[document.querySelector('[name=role]:checked').value.split('|')[0]];
+        call('POST', '/api/v1/partner/team', { name, email, role }, key()).then(
+          async () => {
+            await loadTeam();
+            draw();
+            toast('Added. They sign in at this page with a code sent to that email');
+          },
+          (err) => toast(err.message),
+        );
+      };
+    };
+  }
+  addEventListener(
+    'click',
+    (e) => {
+      const b = e.target.closest && e.target.closest('[data-out]');
+      if (!b || !me || v !== 'team') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const row = S.team[+b.dataset.out];
+      if (!row || !row[3]) return;
+      call('DELETE', `/api/v1/partner/team/${row[3]}`, undefined, key()).then(
+        async () => {
+          await loadTeam();
+          draw();
+          toast('Taken off the team. They can no longer sign in here');
+        },
+        (err) => toast(err.message),
+      );
+    },
+    true,
+  );
 
   /* ---------- automatic prices ---------- */
   const LEVEL_OF = ['', 'economy', 'comfort', 'premium'];

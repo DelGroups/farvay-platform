@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { Luggage } from '@/lib/transfers';
 
 const id = () => text('id').primaryKey();
@@ -310,10 +310,18 @@ export const partnerMember = pgTable(
       .references(() => provider.id),
     email: text('email').notNull(),
     role: text('role').notNull(), // owner | staff | driver
+    /** The name the team sees (given by the owner who invited them). */
+    name: text('name').notNull().default(''),
     addedBy: text('added_by').notNull(), // user:<id> | system
     createdAt: created(),
+    /** Taken off the team: the row stays for the history, and the person no longer gets in. */
+    removedAt: timestamp('removed_at', { withTimezone: true }),
   },
-  (t) => [index('partner_member_email').on(t.email)],
+  (t) => [
+    index('partner_member_email').on(t.email),
+    // One company per email among the people still on a team.
+    uniqueIndex('partner_member_email_active').on(t.email).where(sql`${t.removedAt} is null`),
+  ],
 );
 
 /** Farvay's own people with access to the admin panel. Granted in the database only, never through the public API. */

@@ -85,6 +85,21 @@ test('a company signs in, prices a request and sees the booking', async ({ page,
   expect(added).toMatchObject({ model: 'Hyundai Sonata, blue', status: 'checking', car: 'sedan', level: 'comfort' });
   await expect(page.locator('#main')).toContainText('Hyundai Sonata, blue');
   expect((await page.request.delete(`/api/v1/partner/cars/${added.id}`, { headers: { 'Idempotency-Key': key() } })).status()).toBe(200);
+
+  // Team: the real team; the owner invites a driver by work email and takes them off again.
+  await page.goto('/partner#team');
+  await expect.poll(() => view(page)).toBe('team');
+  await expect(page.locator('#main')).toContainText('(you)');
+  await page.getByRole('button', { name: 'Invite a person' }).click();
+  const mate = `mate-${info.project.name}-${Date.now()}@example.com`;
+  await page.locator('#n-name').fill('Test Driver');
+  await page.locator('#n-who').fill(mate);
+  await page.locator('#dlg [data-a="yes"]').click();
+  await expect(page.locator('#toasts')).toContainText('They sign in at this page');
+  await expect(page.locator('#main')).toContainText('Test Driver');
+  await page.getByRole('button', { name: 'Remove Test Driver' }).click();
+  await expect(page.locator('#toasts')).toContainText('Taken off the team');
+  await expect(page.locator('#main')).not.toContainText('Test Driver');
   w.check();
 });
 

@@ -33,7 +33,7 @@ export async function partnerOf(db: Db, me: { id: string; email: string }): Prom
     .select({ m: partnerMember, p: provider })
     .from(partnerMember)
     .innerJoin(provider, eq(provider.id, partnerMember.providerId))
-    .where(eq(partnerMember.email, u.email.toLowerCase()))
+    .where(and(eq(partnerMember.email, u.email.toLowerCase()), isNull(partnerMember.removedAt)))
     .orderBy(asc(partnerMember.createdAt));
   const row = rows[0];
   if (!row) throw notPartner();

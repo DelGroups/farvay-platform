@@ -29,6 +29,8 @@ test('a company prices a request, the traveller books it, the company sees the b
   expect(no.status()).toBe(403);
   expect((await no.json()).error.code).toBe('not_a_partner');
   expect((await stranger.get('/api/v1/partner/cars')).status()).toBe(403);
+  expect((await stranger.get('/api/v1/partner/team')).status()).toBe(403);
+  expect((await stranger.post('/api/v1/partner/team', { headers: { 'Idempotency-Key': key() }, data: { name: 'Me', email: 'me@example.com', role: 'owner' } })).status()).toBe(403);
   expect((await stranger.delete('/api/v1/partner/cars/demo-car-camry')).status()).toBe(403);
   expect((await stranger.post('/api/v1/partner/bookings/any/ride', { headers: { 'Idempotency-Key': key() }, data: { carId: 'demo-car-camry', driverId: 'demo-driver-elvin' } })).status()).toBe(403);
   expect((await stranger.post('/api/v1/partner/bookings/any/ride/step', { headers: { 'Idempotency-Key': key() }, data: { step: 'on_way' } })).status()).toBe(403);
