@@ -220,7 +220,7 @@ const spec = {
     '/api/v1/tickets/orders/{id}/cancel': {
       post: {
         operationId: 'cancelTicketOrder',
-        summary: 'Cancel. Free until the end of the day before the visit, all money back; a ticket for today cannot be cancelled.',
+        summary: "Cancel the whole order, all money back, while every ticket is within its own cancellation rule (each place's cancelRule; freeCancelUntil on each ticket).",
         security: [{ session: [] }],
         parameters: [pid, idem],
         responses: { '200': ok, '404': err, '409': err },

@@ -8,6 +8,8 @@ import {
   closedReason,
   comboById,
   freeCancelUntil,
+  cancelRule,
+  comboCancelUntil,
   hoursOn,
   itemPrice,
   placeById,
@@ -43,6 +45,7 @@ function placeView(p: Place) {
     types: p.types.map((t) => ({ id: t.id, name: t.name, who: t.who, price: t.price, minAge: t.minAge })),
     combos: COMBOS.filter((c) => c.places.includes(p.id)).map((c) => ({ id: c.id, name: c.name, price: c.price, save: c.save, places: c.places })),
     currency: 'AZN',
+    cancelRule: cancelRule(p),
     links: { self: `/api/v1/tickets/${p.id}`, page: `/baku/tickets#ticket-${p.id}` },
   };
 }
@@ -89,7 +92,7 @@ export async function placeOnDay(db: Db, id: string, day: string | null, now = n
     bookable: p.slots ? slots!.some((s) => s.bookable) : closedReason(p, d, undefined, now) === null,
     why: p.slots ? (slots!.some((s) => s.bookable) ? null : h ? 'No seats or times left on this day.' : closedReason(p, d, p.slots[0], now)) : closedReason(p, d, undefined, now),
     slots,
-    freeCancelUntil: freeCancelUntil(d, now),
+    freeCancelUntil: freeCancelUntil(p, d, now),
   };
 }
 
@@ -228,7 +231,7 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
           quantities: l.it.quantities,
           people: l.people,
           priceMinor: Math.round(l.price * 100),
-          freeCancelUntil: freeCancelUntil(l.it.day, now),
+          freeCancelUntil: l.combo ? comboCancelUntil(l.combo, l.it.day, now) : freeCancelUntil(l.p, l.it.day, now),
         })
         .returning();
       items.push(row!);
@@ -363,7 +366,7 @@ export async function settleTicketPayment(db: Db, paymentId: string, outcome: 's
 
 /* ---------- cancelling ---------- */
 
-/** Free until the end of the day before the visit, for the whole order; a ticket for today cannot be cancelled. */
+/** The whole order, free while every ticket in it is still within its own rule (kept on the ticket when it was bought). */
 export async function cancelOrder(db: Db, userId: string, id: string, now = new Date()) {
   await ownOrder(db, userId, id, now); // 404 for anyone else; ends an unpaid order whose time ran out
   return db.transaction(async (tx) => {
@@ -379,7 +382,7 @@ export async function cancelOrder(db: Db, userId: string, id: string, now = new 
     if (!['awaiting_payment', 'paid'].includes(o.status)) throw new ApiError(409, 'cannot_cancel', `A ${o.status} order cannot be cancelled.`);
     const today = bakuToday(now);
     if (o.status === 'paid' && items.some((i) => i.freeCancelUntil === null || i.freeCancelUntil < today))
-      throw new ApiError(409, 'too_late_to_cancel', 'Tickets can be cancelled until the end of the day before the visit.');
+      throw new ApiError(409, 'too_late_to_cancel', 'At least one ticket in this order is past its own free cancellation day.');
     const [no] = await tx
       .update(ticketOrder)
       .set({ status: 'cancelled' })

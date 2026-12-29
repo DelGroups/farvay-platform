@@ -24,7 +24,14 @@ today cannot be cancelled. Del has not confirmed this cancel rule as final; it i
   `ticket.pay_minutes` (a database setting) and their seats go back; a payment that arrives too late, or after the order was
   cancelled or expired (its payment voided), is refunded at once. Payment and cancel decide under the order's row lock.
 - Paid tickets get a short code each. Until a supplier exists the page marks them as a test booking, not valid at the gate.
-- Cancel: the whole order, free until the end of the day before its earliest visit; an unpaid order can always be cancelled.
+- Cancel: the whole order, free while every ticket in it is within its own rule; an unpaid order can always be cancelled.
+
+## Each ticket has its own cancellation rule (Del, 2026-12-29)
+There is no single rule for all tickets: each follows its seller's or venue's rule, and they can differ. A place carries
+`cancel: { freeDaysBefore } | null` (null = no free cancellation). The last free day is worked out when the ticket is bought
+and kept on the ticket, so a later change to a place's rule never changes tickets already sold. The API shows each place's
+`cancelRule` in words and each ticket's `freeCancelUntil`. The sample places keep the approved page's rule (the day before).
+A real ticket supplier's rule replaces these when one is connected.
 - Guests book without an email code (anonymous session); their orders join the account when they sign in. Orders show in My trips,
   in the data export, and the name, email and phone are wiped 30 days after the account is deleted.
 

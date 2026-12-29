@@ -22,6 +22,12 @@ export type Place = {
   /** Fixed start times (the boat); places without them are open-entry during opening hours. */
   slots?: string[];
   types: TicketType[];
+  /**
+   * This ticket's own cancellation rule, from its seller or venue (Del 2026-12-29: no single rule for all tickets).
+   * freeDaysBefore: free to cancel until the end of that many days before the visit (1 = the day before);
+   * null: this ticket cannot be cancelled for free. The sample places use the approved page's rule.
+   */
+  cancel: { freeDaysBefore: number } | null;
 };
 export type Combo = {
   id: string;
@@ -53,6 +59,7 @@ export const PLACES: Place[] = [
       ["10:00", "19:00"],
     ],
     minutes: "45 min",
+    cancel: { freeDaysBefore: 1 },
     where: "Old City, by the sea gate",
     types: [
       {
@@ -92,6 +99,7 @@ export const PLACES: Place[] = [
       ["10:00", "19:00"],
     ],
     minutes: "1 h 30 min",
+    cancel: { freeDaysBefore: 1 },
     where: "Old City, at the top of the hill",
     types: [
       {
@@ -131,6 +139,7 @@ export const PLACES: Place[] = [
       ["11:00", "18:00"],
     ],
     minutes: "2 h 30 min",
+    cancel: { freeDaysBefore: 1 },
     where: "Heydar Aliyev Avenue, 5 km from the Old City",
     types: [
       {
@@ -163,6 +172,7 @@ export const PLACES: Place[] = [
       ["11:00", "19:00"],
     ],
     minutes: "1 h 15 min",
+    cancel: { freeDaysBefore: 1 },
     where: "On the promenade, below the Old City",
     types: [
       {
@@ -202,6 +212,7 @@ export const PLACES: Place[] = [
       ["10:00", "18:00"],
     ],
     minutes: "1 h",
+    cancel: { freeDaysBefore: 1 },
     where: "Surakhani, 17 km from the centre",
     types: [
       {
@@ -234,6 +245,7 @@ export const PLACES: Place[] = [
       ["10:00", "19:00"],
     ],
     minutes: "1 h",
+    cancel: { freeDaysBefore: 1 },
     where: "Mammadli, 25 km from the centre",
     types: [
       {
@@ -266,6 +278,7 @@ export const PLACES: Place[] = [
       ["10:00", "19:00"],
     ],
     minutes: "1 h 30 min",
+    cancel: { freeDaysBefore: 1 },
     where: "On the Gobustan road, 80 km from the centre",
     types: [
       {
@@ -298,6 +311,7 @@ export const PLACES: Place[] = [
       ["16:30", "20:30"],
     ],
     minutes: "1 h",
+    cancel: { freeDaysBefore: 1 },
     where: "City pier, on the promenade",
     slots: ["16:30", "18:00", "19:30"],
     types: [

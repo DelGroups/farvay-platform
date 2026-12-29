@@ -89,16 +89,19 @@ test('automatic prices go out only for requests that fit the rules, and the bags
   expect((await mine(still.id)).length).toBe(1);
   await db.update(autoPrice).set({ on: false }).where(eq(autoPrice.providerId, badId));
 
-  // Farvay's own switch: only sample companies until Del decides; off stops every company.
+  // Farvay's own switch: on for real companies too (Del, 2026-12-29); sample_only keeps them out; off stops every company.
   const realId = `auto-real-${tag}`;
   await db.insert(provider).values({ id: realId, name: 'Real Rules Cars', service: 'transfer', sample: false });
   await db.insert(autoPrice).values({ providerId: realId, on: true, lowSedanMinor: 2000, lowSuvMinor: 3000, lowVanMinor: 3800, perKmMinor: 100, hours: 'all', cars: rules.cars, updatedAt: new Date() });
+  const both = await ask({});
+  expect((await db.select().from(offer).where(eq(offer.requestId, both.id))).filter((o) => o.providerId === realId)).toHaveLength(1);
+  await db.update(setting).set({ value: 'sample_only' }).where(eq(setting.key, 'transfer.auto_price'));
   const sampleOnly = await ask({});
   expect((await db.select().from(offer).where(eq(offer.requestId, sampleOnly.id))).filter((o) => o.providerId === realId)).toEqual([]);
   expect((await mine(sampleOnly.id)).length).toBe(1);
   await db.insert(setting).values({ key: 'transfer.auto_price', value: 'off' }).onConflictDoUpdate({ target: setting.key, set: { value: 'off' } });
   expect(await mine((await ask({})).id)).toEqual([]);
-  await db.update(setting).set({ value: 'sample_only' }).where(eq(setting.key, 'transfer.auto_price'));
+  await db.update(setting).set({ value: 'on' }).where(eq(setting.key, 'transfer.auto_price'));
   await db.update(autoPrice).set({ on: false }).where(eq(autoPrice.providerId, realId));
 
   // Switched off by the company: nothing more goes out.
