@@ -38,7 +38,7 @@ export const AutoInput = z
     /** AZN for a kilometre. */
     perKm: z.number().min(0.1).max(100),
     hours: z.enum(['all', 'day', 'night']),
-    cars: z.array(Car).max(100), // the same as the most cars a company can list,
+    cars: z.array(Car).max(100), // the same as the most cars a company can list
   })
   .strict();
 export type AutoInput = z.infer<typeof AutoInput>;
