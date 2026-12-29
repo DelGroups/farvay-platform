@@ -6,7 +6,7 @@ import { settlePayment, startPayment } from '@/server/payments';
 import { addCar, addDriver } from '@/server/partner/fleet';
 import { assignRide, moveRide } from '@/server/partner/ride';
 import { myBookings, sendOffer, type Partner } from '@/server/partner/service';
-import { createRequest, getBooking, holdOffer, RequestInput } from '@/server/transfers/service';
+import { cancelBooking, createRequest, getBooking, holdOffer, RequestInput } from '@/server/transfers/service';
 
 // Ride day (part 2), on an in-memory database of its own: the company gives a paid booking to its driver and a ready car
 // that fits the request, the driver's page moves the ride on, and "on board" needs the traveller's 4-digit code.
@@ -77,6 +77,7 @@ test('a paid ride gets a driver and car, and the driver moves it on with the tra
   await expect(moveRide(db, driver, held.id, { step: 'on_board', pin: wrong })).rejects.toMatchObject({ code: 'wrong_code' });
   expect(await moveRide(db, driver, held.id, { step: 'on_board', pin })).toMatchObject({ step: 'on_board' });
   expect((await getBooking(db, rider, held.id)).ride!.pin).toBeNull();
+  await expect(cancelBooking(db, rider, held.id)).rejects.toMatchObject({ status: 409, code: 'ride_under_way' });
   expect(await moveRide(db, driver, held.id, { step: 'done' })).toMatchObject({ step: 'done' });
   expect((await db.select({ s: booking.status }).from(booking).where(eq(booking.id, held.id)))[0]!.s).toBe('completed');
 
