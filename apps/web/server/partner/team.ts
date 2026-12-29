@@ -1,5 +1,6 @@
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
+import { sandboxCodes } from '../auth';
 import type { Db } from '../db';
 import { partnerMember } from '../db/schema';
 import { ApiError, notFound } from '../errors';
@@ -25,6 +26,8 @@ const MAX_TEAM = 300;
 
 function ownerOnly(p: Partner) {
   if (p.role !== 'owner') throw new ApiError(403, 'owner_only', 'Only an owner can change the team.');
+  // The sample companies on the live site are opened by a demo email; their team is fixed there.
+  if (p.company.sample && !sandboxCodes()) throw new ApiError(403, 'sample_team_fixed', 'The team of a sample company cannot be changed on this site.');
 }
 
 const view = (m: typeof partnerMember.$inferSelect, me: string) => ({ id: m.id, name: m.name || m.email.split('@')[0]!, email: m.email, role: m.role, you: m.email === me });
@@ -56,7 +59,10 @@ export async function invite(db: Db, p: Partner, raw: z.input<typeof InviteInput
     const [m] = await tx
       .insert(partnerMember)
       .values({ id: newId(), providerId: p.company.id, email: input.email, role: input.role, name: input.name, addedBy: `user:${p.userId}` })
+      .onConflictDoNothing()
       .returning();
+    // Two invitations for one email at the same moment: the unique index lets only one through.
+    if (!m) throw new ApiError(409, 'email_not_free', 'This email cannot join your team. Ask them for another work email.');
     await record(tx, 'partner_member', m!.id, 'member.invited', `user:${p.userId}`, { role: input.role, name: input.name });
     return view(m!, p.email.toLowerCase());
   });

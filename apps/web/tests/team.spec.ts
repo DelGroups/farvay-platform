@@ -53,4 +53,17 @@ test('an owner keeps the team, and a removed person no longer gets in', async ({
   const leyla: Partner = { ...owner, userId: `ul-${tag}`, email: second.email };
   await removeMember(db, leyla, `m-${tag}`);
   await expect(removeMember(db, leyla, second.id)).rejects.toMatchObject({ code: 'cannot_remove_yourself' });
+
+  // On the live site (no sample codes) a sample company's team is fixed.
+  const keep = { s: process.env.SANDBOX_CODES, k: process.env.EMAIL_API_KEY };
+  process.env.SANDBOX_CODES = '0';
+  process.env.EMAIL_API_KEY = 'test-only-not-a-key';
+  try {
+    await expect(invite(db, leyla, { name: 'X', email: `x-${tag}@team.example`, role: 'driver' })).rejects.toMatchObject({ status: 403, code: 'sample_team_fixed' });
+  } finally {
+    if (keep.s === undefined) delete process.env.SANDBOX_CODES;
+    else process.env.SANDBOX_CODES = keep.s;
+    if (keep.k === undefined) delete process.env.EMAIL_API_KEY;
+    else process.env.EMAIL_API_KEY = keep.k;
+  }
 });
