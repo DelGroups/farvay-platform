@@ -128,6 +128,8 @@ export const offer = pgTable(
     visibleAt: timestamp('visible_at', { withTimezone: true }).notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     status: text('status').notNull(), // active | held | taken | withdrawn | expired
+    /** Sent by the company's automatic price rules, without a person looking at the luggage first. */
+    auto: boolean('auto').notNull().default(false),
     createdAt: created(),
   },
   (t) => [index('offer_request').on(t.requestId)],
@@ -154,6 +156,8 @@ export const booking = pgTable(
     /** While unpaid, the offer is held for the customer until this time (15 minutes). */
     holdUntil: timestamp('hold_until', { withTimezone: true }).notNull(),
     status: text('status').notNull(), // held | paid | cancelled | expired | completed
+    /** An automatic price: when the company confirmed after booking that the stated luggage fits the car (event booking.luggage_confirmed). */
+    luggageConfirmedAt: timestamp('luggage_confirmed_at', { withTimezone: true }),
     createdAt: created(),
   },
   (t) => [index('booking_customer').on(t.customerId), index('booking_offer').on(t.offerId)],
@@ -468,4 +472,26 @@ export const ticketPayment = pgTable('ticket_payment', {
   status: text('status').notNull(),
   refundedMinor: integer('refunded_minor').notNull().default(0),
   createdAt: created(),
+});
+
+/* ---------- Automatic prices (a transfer company's own rules) ---------- */
+
+export type AutoCar = { car: 'sedan' | 'suv' | 'van'; level: 'economy' | 'comfort' | 'premium'; model: string; year: number };
+
+export const autoPrice = pgTable('auto_price', {
+  providerId: text('provider_id')
+    .primaryKey()
+    .references(() => provider.id),
+  on: boolean('on').notNull().default(false),
+  /** Never below, for a whole ride, in minor units. */
+  lowSedanMinor: integer('low_sedan_minor').notNull(),
+  lowSuvMinor: integer('low_suv_minor').notNull(),
+  lowVanMinor: integer('low_van_minor').notNull(),
+  /** Price for a kilometre, in minor units. */
+  perKmMinor: integer('per_km_minor').notNull(),
+  /** all | day (07:00 to 23:00 Baku time) | night */
+  hours: text('hours').notNull(),
+  /** The cars the company sends, by type and level. */
+  cars: jsonb('cars').$type<AutoCar[]>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 });

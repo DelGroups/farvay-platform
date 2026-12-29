@@ -71,6 +71,13 @@
       "when": 1798493789955,
       "tag": "0009_tickets",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798494757649,
+      "tag": "0010_auto_price",
+      "breakpoints": true
     }
   ]
 }

@@ -6,11 +6,15 @@
  *   - after sign-in                                   -> the company, and Farvay's rules from the database
  *                                                       (window.FARVAY_RULES, then the 'farvay:rules' event)
  *   - Requests, sending a price                       -> the real open requests and offers (transfer companies)
- *   - Bookings                                        -> the bookings the company won, the traveller's name once paid
+ *   - Bookings                                        -> the bookings the company won, the traveller's name once paid;
+ *                                                       an automatic price that was booked asks "Say that you have seen it"
+ *                                                       (the luggage), and the answer is saved
+ *   - Automatic prices                                -> the company's rules are kept on the server (ADR 0012); the cars
+ *                                                       sent are the panel's cars until the fleet is on the server
  * Everything else (cars and photos, drivers' phone page, money, reviews, team, rooms, tickets) is still the design's
  * sample and keeps nothing on the server yet. Without a partner sign-in only the sign-in and joining pages open.
  *
- * Runs after the design's script and uses its globals: S, F, v, arg, KIND, CARS, REQ, BK, DAY, route, draw, go,
+ * Runs after the design's script and uses its globals: S, F, v, arg, KIND, CARS, REQ, BK, DAY, route, draw, go, setb,
  * toast, bad, Gate.
  */
 (() => {
@@ -133,7 +137,8 @@
       lv: LV[r.level] || 1,
       az: b.total,
       no: b.ref,
-      st: b.status === 'completed' ? 6 : 1,
+      st: b.luggageToConfirm ? 0 : b.status === 'completed' ? 6 : 1,
+      left: Math.max(1, Math.round((new Date(r.pickupAt).getTime() - Date.now()) / 6e4)),
       fl: r.flight ? `Flight ${r.flight}` : '',
       ad: r.from,
       need: needs(r).concat(otherBig(r.luggage)),
@@ -155,6 +160,7 @@
       S.sent = {};
       for (const o of of.offers)
         if (o.status === 'active') S.sent[o.requestId] = { az: o.total, car: (CARS.find((c) => o.carModel.startsWith(c.t.split(',')[0])) || {}).id, at: '' };
+      await loadAuto();
       const won = bk.bookings.filter((b) => b.status !== 'cancelled').map(asBooking);
       fill(BK.car, won);
       fill(
@@ -164,6 +170,65 @@
     }
     draw();
   }
+
+  /* ---------- automatic prices ---------- */
+  const LEVEL_OF = ['', 'economy', 'comfort', 'premium'];
+  let autoReady = false;
+  async function loadAuto() {
+    if (me.role === 'driver') return;
+    const { rules } = await call('GET', '/api/v1/partner/auto-prices');
+    S.auto = rules.on;
+    S.low = { sedan: rules.low.sedan, suv: rules.low.suv, van: rules.low.van };
+    S.pkm = rules.perKm;
+    S.hrs = rules.hours;
+    autoReady = true;
+  }
+  let saving = null;
+  function saveAuto() {
+    if (!me || !autoReady || S.kind !== 'car') return;
+    clearTimeout(saving);
+    saving = setTimeout(() => {
+      const cars = CARS.filter((c) => c.ok).map((c) => ({ car: c.k, level: LEVEL_OF[c.lv] || 'economy', model: c.t.split(',')[0], year: c.y }));
+      call('PUT', '/api/v1/partner/auto-prices', { on: !!S.auto, low: { sedan: +S.low.sedan, suv: +S.low.suv, van: +S.low.van }, perKm: +S.pkm, hours: S.hrs, cars }).then(
+        (r) => {
+          S.auto = r.rules.on;
+          if (v === 'auto') toast(r.rules.on ? 'Saved. Prices go out by your rules' : 'Saved');
+        },
+        (err) => {
+          toast(err.message);
+          loadAuto().then(draw, () => {});
+        },
+      );
+    }, 400);
+  }
+  // After the design has taken the change, the rules are saved.
+  addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.matches && t.matches('[data-k="auto"], [data-low], [name="hrs"]')) saveAuto();
+  });
+
+  /* ---------- an automatic price booked: the bags ---------- */
+  addEventListener(
+    'click',
+    (e) => {
+      const b = e.target.closest && e.target.closest('[data-ok]');
+      if (!b || !me || S.kind !== 'car') return;
+      const tick = document.getElementById('lg-ok');
+      if (tick && !tick.checked) return; // the design says to tick it first
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const id = b.dataset.ok;
+      call('POST', `/api/v1/partner/bookings/${id}/luggage`, { fits: true }, key()).then(
+        () => {
+          setb(id, { st: 1 });
+          draw();
+          toast('Confirmed. The traveller knows');
+        },
+        (err) => toast(err.message),
+      );
+    },
+    true,
+  );
 
   /* ---------- sign in, then the company ---------- */
   async function enter() {
