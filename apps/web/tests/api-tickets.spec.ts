@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { closedReason, placeById, sampleSeats } from '@/lib/tickets';
+import { cancelRule, closedReason, freeCancelUntil, placeById, PLACES, sampleSeats } from '@/lib/tickets';
 
 // An AI agent books fixed-price tickets through the public API only (ADR 0011),
 // and another customer cannot see, pay or cancel them.
@@ -35,6 +35,7 @@ test('places, hours and prices are public', async ({ request }) => {
   expect(boat.slots.map((s: { time: string }) => s.time)).toEqual(['16:30', '18:00', '19:30']);
   expect(boat.slots[0].seatsLeft).toBe(sampleSeats(day(30), '16:30'));
   expect(boat.freeCancelUntil).toBe(day(29));
+  expect(boat.place.cancelRule).toBe('Free to cancel until the end of the day before the visit.');
   expect((await request.get('/api/v1/tickets/nowhere')).status()).toBe(404);
   expect((await request.get('/api/v1/tickets/maiden-tower?day=soon')).status()).toBe(422);
 });
@@ -134,4 +135,18 @@ test('the boat cannot sell more seats than it has, and a ticket for today stays'
   const no = await request.post(`/api/v1/tickets/orders/${t.order.id}/cancel`, { headers: { 'Idempotency-Key': key() } });
   expect(no.status()).toBe(409);
   expect((await no.json()).error.code).toBe('too_late_to_cancel');
+});
+
+// Each ticket follows its own seller's cancellation rule (Del, 2026-12-29); the last free day is fixed when it is bought.
+test('every ticket keeps its own cancellation rule', () => {
+  const base = PLACES[0]!;
+  const now = new Date('2027-03-10T08:00:00Z'); // Baku: 10 March, noon
+  expect(freeCancelUntil({ ...base, cancel: { freeDaysBefore: 1 } }, '2027-03-12', now)).toBe('2027-03-11');
+  expect(freeCancelUntil({ ...base, cancel: { freeDaysBefore: 3 } }, '2027-03-12', now)).toBeNull();
+  expect(freeCancelUntil({ ...base, cancel: { freeDaysBefore: 3 } }, '2027-03-20', now)).toBe('2027-03-17');
+  expect(freeCancelUntil({ ...base, cancel: { freeDaysBefore: 0 } }, '2027-03-10', now)).toBe('2027-03-10');
+  expect(freeCancelUntil({ ...base, cancel: null }, '2027-03-20', now)).toBeNull();
+  expect(cancelRule({ ...base, cancel: null })).toBe('This ticket cannot be cancelled for free.');
+  expect(cancelRule({ ...base, cancel: { freeDaysBefore: 3 } })).toBe('Free to cancel until the end of 3 days before the visit.');
+  expect(PLACES.every((p) => p.cancel !== undefined)).toBe(true);
 });

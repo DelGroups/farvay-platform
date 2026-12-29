@@ -8,7 +8,8 @@ export type { Combo, Place };
  * Ticket rules, as the approved ticket page shows them (ADR 0011):
  * - fixed prices, booked at once: no bidding. A day the place is closed cannot be booked.
  * - today: open-entry places until an hour before closing; the boat until 15 minutes before it leaves.
- * - free to cancel until the end of the day before the visit; a ticket for today cannot be cancelled.
+ * - each ticket has its own cancellation rule from its seller (Place.cancel); the samples: free until the end of the
+ *   day before the visit, so a ticket for today cannot be cancelled.
  * - a combo ticket is one price a head for every paying ticket type, for all its places on the same day.
  */
 
@@ -58,10 +59,18 @@ export function itemPrice(p: Place, q: Quantities, combo?: Combo): number {
   return p.types.reduce((s, t) => s + (q[t.id] ?? 0) * (combo && t.price ? combo.price : t.price), 0);
 }
 
-/** The last day to cancel for free, or null when it can no longer be cancelled (a ticket for today). */
-export function freeCancelUntil(day: string, now = new Date()): string | null {
-  const last = addDays(day, -1);
+/** The last day to cancel this ticket for free under its own rule, or null when it cannot be (any more). */
+export function freeCancelUntil(p: Place, day: string, now = new Date()): string | null {
+  if (!p.cancel) return null;
+  const last = addDays(day, -p.cancel.freeDaysBefore);
   return last >= bakuToday(now) ? last : null;
+}
+
+/** The rule in words, for people and agents. */
+export function cancelRule(p: Place): string {
+  if (!p.cancel) return 'This ticket cannot be cancelled for free.';
+  const d = p.cancel.freeDaysBefore;
+  return d === 0 ? 'Free to cancel up to and on the day of the visit.' : `Free to cancel until the end of ${d === 1 ? 'the day' : `${d} days`} before the visit.`;
 }
 
 export { bakuToday };
