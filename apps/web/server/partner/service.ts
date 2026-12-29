@@ -6,6 +6,7 @@ import type { Db } from '../db';
 import { booking, offer, partnerApplication, partnerMember, provider, setting, transferRequest, user } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
+import { ridesOf } from './ride';
 import { newId } from '../ids';
 import { getSetting } from '../settings';
 
@@ -233,6 +234,7 @@ export async function myBookings(db: Db, p: Partner) {
     .innerJoin(transferRequest, eq(transferRequest.id, booking.requestId))
     .where(and(eq(offer.providerId, p.company.id), inArray(booking.status, ['paid', 'completed', 'cancelled'])))
     .orderBy(asc(transferRequest.pickupAt));
+  const rides = await ridesOf(db, p.company.id);
   return rows.map(({ b, o, r }) => ({
     id: b.id,
     ref: b.ref,
@@ -245,6 +247,8 @@ export async function myBookings(db: Db, p: Partner) {
     luggageConfirmedAt: b.luggageConfirmedAt?.toISOString() ?? null,
     ride: requestForPartner(r),
     passenger: b.status === 'paid' || b.status === 'completed' ? { name: b.passengerName, phone: b.passengerPhone } : null,
+    /** Who drives which car, and how far the ride is (never the traveller's code). */
+    driveBy: (({ step, carId, driverId }) => ({ step, carId, driverId }))(rides.get(b.id) ?? { step: null, carId: null, driverId: null }),
   }));
 }
 

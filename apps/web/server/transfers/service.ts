@@ -9,6 +9,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId, newRef } from '../ids';
 import { getSetting } from '../settings';
+import { travellerRide } from '../partner/ride';
 
 /* ---------- Input ---------- */
 
@@ -324,7 +325,7 @@ export async function getBooking(db: Db, userId: string, bookingId: string) {
     .innerJoin(provider, eq(offer.providerId, provider.id))
     .innerJoin(transferRequest, eq(offer.requestId, transferRequest.id))
     .where(eq(offer.id, b.offerId))) as [{ o: typeof offer.$inferSelect; p: typeof provider.$inferSelect; r: typeof transferRequest.$inferSelect }];
-  return { booking: b, offer: offerView(o, p), request: requestView(r) };
+  return { booking: b, offer: offerView(o, p), request: requestView(r), ride: await travellerRide(db, b.id) };
 }
 
 export async function listBookings(db: Db, userId: string) {
