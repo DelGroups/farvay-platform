@@ -80,7 +80,7 @@ export async function assignRide(db: Db, p: Partner, bookingId: string, input: z
 /** The driver's page moves the ride one step on. Anyone on the company may do it (the driver's own login too). */
 export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.infer<typeof StepInput>) {
   if (p.company.service !== 'transfer') throw new ApiError(422, 'not_for_this_service', 'Rides are for transfer companies.');
-  if (input.step === 'on_board') await checkCode(db, p, bookingId, input.pin);
+  const codeOk = input.step === 'on_board' ? await checkCode(db, p, bookingId, input.pin) : false;
   return db.transaction(async (tx) => {
     const { b } = await ownBooking(tx as unknown as Db, p, bookingId);
     const [rd] = await tx.select().from(ride).where(eq(ride.bookingId, b.id)).for('update');
@@ -90,6 +90,8 @@ export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.i
     if (to === at) return { bookingId: b.id, step: rd.step as Step };
     if (to !== at + 1) throw new ApiError(409, 'wrong_step', `The ride is at "${rd.step}"; the next step is "${STEPS[at + 1] ?? 'none'}".`);
     if (b.status !== 'paid') throw new ApiError(409, 'booking_not_active', `This booking is ${b.status}.`);
+    // The code was checked while the driver was at the door; if not (the ride got there in the meantime), ask again.
+    if (input.step === 'on_board' && !codeOk) throw new ApiError(409, 'wrong_step', 'Say "I am here" first, then type the code again.');
     const now = new Date();
     await tx.update(ride).set({ step: input.step, updatedAt: now }).where(and(eq(ride.bookingId, b.id), eq(ride.step, rd.step)));
     if (input.step === 'done') await tx.update(booking).set({ status: 'completed' }).where(and(eq(booking.id, b.id), eq(booking.status, 'paid')));
@@ -102,7 +104,7 @@ export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.i
  * Every try at the traveller's code is counted in one atomic update before the code is compared, so tries sent at the
  * same moment cannot get past the limit. A try is only counted while the driver is at the door.
  */
-async function checkCode(db: Db, p: Partner, bookingId: string, pin: string | undefined) {
+async function checkCode(db: Db, p: Partner, bookingId: string, pin: string | undefined): Promise<boolean> {
   if (!pin) throw new ApiError(422, 'wrong_code', 'Ask the traveller for their 4-digit code.');
   const [tried] = await db
     .update(ride)
@@ -112,9 +114,9 @@ async function checkCode(db: Db, p: Partner, bookingId: string, pin: string | un
   if (!tried) {
     const [rd] = await db.select().from(ride).where(and(eq(ride.bookingId, bookingId), eq(ride.providerId, p.company.id)));
     if (rd && rd.step === 'arrived') throw new ApiError(429, 'too_many_tries', 'Too many wrong codes. Call Farvay support.');
-    return; // not this company's, no driver yet, or another step: the step itself says why
+    return false; // not this company's, no driver yet, or another step: the step itself says why
   }
-  if (tried.pin === pin) return;
+  if (tried.pin === pin) return true;
   await record(db, 'booking', bookingId, 'booking.ride_wrong_code', `user:${p.userId}`, { tries: tried.tries });
   throw new ApiError(422, 'wrong_code', tried.tries >= MAX_PIN_TRIES ? 'Too many wrong codes. Call Farvay support.' : 'That is not the code. Ask again.');
 }

@@ -69,7 +69,11 @@ test('a paid ride gets a driver and car, and the driver moves it on with the tra
   expect(await moveRide(db, driver, held.id, { step: 'on_way' })).toMatchObject({ step: 'on_way' });
   expect(await moveRide(db, driver, held.id, { step: 'on_way' })).toMatchObject({ step: 'on_way' }); // the same again is fine
   await expect(assignRide(db, p, held.id, { carId: camry.id, driverId: elvin.id })).rejects.toMatchObject({ code: 'ride_started' });
-  await moveRide(db, driver, held.id, { step: 'arrived' });
+  // "On board" sent before the driver is at the door never counts, even if "at the door" lands at the same moment.
+  await expect(moveRide(db, driver, held.id, { step: 'on_board', pin })).rejects.toMatchObject({ status: 409 });
+  const raced = await Promise.allSettled([moveRide(db, driver, held.id, { step: 'on_board', pin: '9999' === pin ? '8888' : '9999' }), moveRide(db, driver, held.id, { step: 'arrived' })]);
+  expect(raced[1].status).toBe('fulfilled');
+  expect((await db.select({ s: ride.step }).from(ride).where(eq(ride.bookingId, held.id)))[0]!.s).toBe('arrived');
 
   // On board only with the traveller's code; after five wrong codes support takes over.
   const wrong = pin === '0000' ? '1111' : '0000';
