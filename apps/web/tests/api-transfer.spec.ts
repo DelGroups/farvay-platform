@@ -122,3 +122,24 @@ test('a fixed price is booked at once, and another customer cannot see it', asyn
   const mine = await (await request.get(`/api/v1/bookings/${booking.id}`)).json();
   expect(mine.booking.status).toBe('held');
 });
+
+test('a hold cancelled before the money comes stays cancelled, and that money goes back', async ({ playwright, baseURL }) => {
+  // its own visitor address: sign-in tries are limited per address
+  const request = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.12' } });
+  await signIn(request, 'late-payer@example.com');
+  const created = await request.post('/api/v1/transfers/requests', {
+    headers: { 'Idempotency-Key': key() },
+    data: { from: 'Baku airport', to: 'City centre', pickupAt: pickup(), car: 'sedan', level: 'economy', people: 1, mode: 'fixed' },
+  });
+  const { offers } = await created.json();
+  const { booking } = await (await request.post(`/api/v1/transfers/offers/${offers[0].id}/hold`, { headers: { 'Idempotency-Key': key() }, data: {} })).json();
+  const pay = await (await request.post(`/api/v1/bookings/${booking.id}/payment`, { headers: { 'Idempotency-Key': key() } })).json();
+  const cancel = await request.post(`/api/v1/bookings/${booking.id}/cancel`, { headers: { 'Idempotency-Key': key() } });
+  expect(cancel.status()).toBe(200);
+  // the payment page still answers "succeeded" after the cancel
+  await request.post(`/pay/sandbox/${pay.payment.id}`, { form: { outcome: 'succeeded' }, maxRedirects: 0 });
+  const after = await (await request.get(`/api/v1/bookings/${booking.id}`)).json();
+  expect(after.booking.status).toBe('cancelled');
+  expect(await (await request.get(`/pay/sandbox/${pay.payment.id}`)).text()).toContain('Paid back');
+  await request.dispose();
+});

@@ -65,25 +65,37 @@ export async function getPaymentForCheckout(db: Db, paymentId: string) {
  */
 export async function settlePayment(db: Db, paymentId: string, outcome: 'succeeded' | 'failed', now = new Date()) {
   return db.transaction(async (tx) => {
-    const [p] = await tx.select().from(payment).where(eq(payment.id, paymentId));
-    if (!p) throw notFound('payment');
-    if (p.status !== 'pending') return p; // gateways repeat notifications: answer the same
-    const [b] = await tx.select().from(booking).where(eq(booking.id, p.bookingId));
-    if (outcome === 'succeeded' && (b!.status !== 'held' || b!.holdUntil <= now)) {
-      // Paid too late: the money goes straight back.
-      const [np] = await tx.update(payment).set({ status: 'refunded' }).where(eq(payment.id, p.id)).returning();
-      await record(tx, 'payment', p.id, 'payment.refunded', 'system', { reason: 'hold_expired', amountMinor: p.amountMinor });
+    const [p0] = await tx.select().from(payment).where(eq(payment.id, paymentId));
+    if (!p0) throw notFound('payment');
+    // The booking row is locked first, as cancelling does, so the two cannot cross.
+    const [b] = await tx.select().from(booking).where(eq(booking.id, p0.bookingId)).for('update');
+    const [p] = await tx.select().from(payment).where(eq(payment.id, paymentId)).for('update');
+    if (!p || !b) return p ?? p0;
+    if (p.status === 'voided' && outcome === 'succeeded') {
+      // The hold was cancelled and the gateway still took the money: it goes straight back.
+      const [np] = await tx.update(payment).set({ status: 'refunded' }).where(and(eq(payment.id, p.id), eq(payment.status, 'voided'))).returning();
+      await record(tx, 'payment', p.id, 'payment.refunded', 'system', { reason: 'paid_after_booking_ended', amountMinor: p.amountMinor });
       return np!;
     }
-    const [np] = await tx.update(payment).set({ status: outcome }).where(eq(payment.id, p.id)).returning();
+    if (p.status !== 'pending') return p; // gateways repeat notifications: answer the same
+    if (outcome === 'succeeded' && (b.status !== 'held' || b.holdUntil <= now)) {
+      // Paid too late, or the booking was cancelled meanwhile: the money goes straight back.
+      const [np] = await tx.update(payment).set({ status: 'refunded' }).where(and(eq(payment.id, p.id), eq(payment.status, 'pending'))).returning();
+      await record(tx, 'payment', p.id, 'payment.refunded', 'system', { reason: b.status === 'held' ? 'hold_expired' : `booking_${b.status}`, amountMinor: p.amountMinor });
+      return np!;
+    }
+    const [np] = await tx.update(payment).set({ status: outcome }).where(and(eq(payment.id, p.id), eq(payment.status, 'pending'))).returning();
     await record(tx, 'payment', p.id, `payment.${outcome}`, `gateway:${p.gateway}`, { amountMinor: p.amountMinor });
     if (outcome === 'succeeded') {
-      await tx.update(booking).set({ status: 'paid' }).where(eq(booking.id, b!.id));
-      await record(tx, 'booking', b!.id, 'booking.paid', `gateway:${p.gateway}`, { paymentId: p.id });
-      await tx.update(offer).set({ status: 'taken' }).where(eq(offer.id, b!.offerId));
-      await record(tx, 'offer', b!.offerId, 'offer.taken', 'system', { bookingId: b!.id });
-      await tx.update(transferRequest).set({ status: 'booked' }).where(eq(transferRequest.id, b!.requestId));
-      await record(tx, 'request', b!.requestId, 'request.booked', 'system', { bookingId: b!.id });
+      await tx
+        .update(booking)
+        .set({ status: 'paid' })
+        .where(and(eq(booking.id, b.id), eq(booking.status, 'held')));
+      await record(tx, 'booking', b.id, 'booking.paid', `gateway:${p.gateway}`, { paymentId: p.id });
+      await tx.update(offer).set({ status: 'taken' }).where(eq(offer.id, b.offerId));
+      await record(tx, 'offer', b.offerId, 'offer.taken', 'system', { bookingId: b.id });
+      await tx.update(transferRequest).set({ status: 'booked' }).where(eq(transferRequest.id, b.requestId));
+      await record(tx, 'request', b.requestId, 'request.booked', 'system', { bookingId: b.id });
     }
     return np!;
   });

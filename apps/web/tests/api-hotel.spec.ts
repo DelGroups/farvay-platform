@@ -168,3 +168,12 @@ test('a guest books without an email code, then signs in and the booking joins t
   expect(mine.map((b: { id: string }) => b.id)).toContain(g.booking.id);
   await guest.dispose();
 });
+
+test('a booking cancelled before the money comes stays cancelled, and that money goes back', async ({ request }) => {
+  await signIn(request, 'hotel-late@example.com');
+  const a = await book(request, { hotelId: 'harbour', room: 'double', rate: 'low', expectedTotal: 480 });
+  expect((await request.post(`/api/v1/hotels/bookings/${a.booking.id}/cancel`, { headers: { 'Idempotency-Key': key() } })).status()).toBe(200);
+  await press(request, a.payment.id, 'succeeded');
+  expect((await status(request, a.booking.id)).status).toBe('cancelled');
+  expect(await (await request.get(`/pay/sandbox/${a.payment.id}`)).text()).toContain('The money went back to your card');
+});

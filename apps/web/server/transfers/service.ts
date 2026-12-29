@@ -329,21 +329,40 @@ export async function listBookings(db: Db, userId: string) {
 }
 
 export async function cancelBooking(db: Db, userId: string, bookingId: string, now = new Date()) {
-  const b = await ownBooking(db, userId, bookingId);
-  if (b.status === 'cancelled') return { booking: b, refundMinor: 0 };
-  if (!['held', 'paid'].includes(b.status)) throw new ApiError(409, 'cannot_cancel', `A ${b.status} booking cannot be cancelled.`);
-  const [o] = await db.select().from(offer).where(eq(offer.id, b.offerId));
-  const free = now <= o!.freeCancelUntil;
-  const refundMinor = b.status === 'paid' ? (free ? b.totalMinor : 0) : 0;
+  await ownBooking(db, userId, bookingId); // 404 for anyone else
   return db.transaction(async (tx) => {
-    const [nb] = await tx.update(booking).set({ status: 'cancelled' }).where(eq(booking.id, b.id)).returning();
+    // Decided under the booking's row lock, so a payment arriving now waits and then sees the cancel.
+    const [b] = await tx
+      .select()
+      .from(booking)
+      .where(and(eq(booking.id, bookingId), eq(booking.customerId, userId)))
+      .for('update');
+    if (!b) throw notFound('booking');
+    if (b.status === 'cancelled') return { booking: b, refundMinor: 0 };
+    if (!['held', 'paid'].includes(b.status)) throw new ApiError(409, 'cannot_cancel', `A ${b.status} booking cannot be cancelled.`);
+    const [o] = await tx.select().from(offer).where(eq(offer.id, b.offerId));
+    const free = now <= o!.freeCancelUntil;
+    const refundMinor = b.status === 'paid' ? (free ? b.totalMinor : 0) : 0;
+    const [nb] = await tx
+      .update(booking)
+      .set({ status: 'cancelled' })
+      .where(and(eq(booking.id, b.id), eq(booking.status, b.status)))
+      .returning();
     await record(tx, 'booking', b.id, 'booking.cancelled', actor(userId), { refundMinor, freeCancellation: free });
     if (b.status === 'paid') await tx.update(transferRequest).set({ status: 'cancelled' }).where(eq(transferRequest.id, b.requestId));
-    if (refundMinor > 0) {
-      const [p] = await tx.select().from(payment).where(and(eq(payment.bookingId, b.id), eq(payment.status, 'succeeded')));
-      if (p) {
+    const pays = await tx
+      .select()
+      .from(payment)
+      .where(and(eq(payment.bookingId, b.id), inArray(payment.status, ['pending', 'succeeded'])))
+      .for('update');
+    for (const p of pays) {
+      if (p.status === 'succeeded' && refundMinor > 0) {
         await tx.update(payment).set({ status: 'refunded' }).where(eq(payment.id, p.id));
         await record(tx, 'payment', p.id, 'payment.refunded', 'system', { amountMinor: refundMinor });
+      } else if (p.status === 'pending') {
+        // A payment still open on a cancelled hold: if the money comes anyway, settling sends it back.
+        await tx.update(payment).set({ status: 'voided' }).where(eq(payment.id, p.id));
+        await record(tx, 'payment', p.id, 'payment.voided', 'system', { amountMinor: p.amountMinor });
       }
     }
     return { booking: nb!, refundMinor };
