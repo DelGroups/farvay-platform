@@ -1,7 +1,7 @@
 import { CAPACITY_SAMPLE } from '@/lib/transfers';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from './index';
-import { partnerMember, provider, setting, staffMember } from './schema';
+import { partnerCar, partnerDriver, partnerMember, provider, setting, staffMember } from './schema';
 
 /** Sample transfer companies, the same ones the approved transfer design shows. Marked sample everywhere. */
 export const SAMPLE_TRANSFER_COMPANIES = [
@@ -85,6 +85,17 @@ async function seedPanelTesters(db: Db) {
     await db.insert(provider).values({ id: 'demo-partner', name: 'Demo Transfers (sample)', service: 'transfer', sample: true }).onConflictDoNothing();
     for (const [i, email] of demos.entries())
       await db.insert(partnerMember).values({ id: `demo-partner-${i}`, providerId: 'demo-partner', email, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
+    // The sample company's cars and drivers, as the approved panel shows them (the Sorento still waits for photos).
+    const cars: [string, string, string, number, string, string, number, string][] = [
+      ['corolla', 'Toyota Corolla, black', '10-AB-204', 2020, 'sedan', 'economy', 4, 'ready'],
+      ['camry', 'Toyota Camry, white', '99-CD-518', 2022, 'sedan', 'comfort', 4, 'ready'],
+      ['vito', 'Mercedes-Benz Vito, black', '77-EF-090', 2021, 'van', 'comfort', 7, 'ready'],
+      ['sorento', 'Kia Sorento, grey', '10-GH-331', 2023, 'suv', 'comfort', 4, 'checking'],
+    ];
+    for (const [id, model, plate, year, car, level, seats, status] of cars)
+      await db.insert(partnerCar).values({ id: `demo-car-${id}`, providerId: 'demo-partner', model, plate, year, car, level, seats, status, addedBy: 'system' }).onConflictDoNothing();
+    for (const [id, name, about] of [['elvin', 'Elvin M.', 'Speaks English and Russian'], ['nigar', 'Nigar A.', 'Speaks English'], ['rauf', 'Rauf H.', 'Speaks Russian and Turkish']])
+      await db.insert(partnerDriver).values({ id: `demo-driver-${id}`, providerId: 'demo-partner', name: name!, about: about!, addedBy: 'system' }).onConflictDoNothing();
   }
   await seedTeam(db);
   if (real) {

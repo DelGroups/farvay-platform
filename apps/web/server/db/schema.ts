@@ -495,3 +495,47 @@ export const autoPrice = pgTable('auto_price', {
   cars: jsonb('cars').$type<AutoCar[]>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 });
+
+/* ---------- A transfer company's own cars and drivers ---------- */
+
+/**
+ * A company's car. It gets requests only once its photos and papers are checked (status ready). Until photo storage
+ * exists, a new car waits in "checking"; the sample companies' cars come ready.
+ */
+export const partnerCar = pgTable(
+  'partner_car',
+  {
+    id: id(),
+    providerId: text('provider_id')
+      .notNull()
+      .references(() => provider.id),
+    /** Make, model and colour, as the company writes it ("Toyota Camry, white"). */
+    model: text('model').notNull(),
+    plate: text('plate').notNull(),
+    year: integer('year').notNull(),
+    car: text('car').notNull(), // sedan | suv | van
+    level: text('level').notNull(), // economy | comfort | premium
+    seats: integer('seats').notNull(),
+    status: text('status').notNull().default('checking'), // checking | ready | removed
+    addedBy: text('added_by').notNull(),
+    createdAt: created(),
+  },
+  (t) => [index('partner_car_provider').on(t.providerId)],
+);
+
+/** A company's driver: a name and what the traveller is told (languages). No phone number is kept here. */
+export const partnerDriver = pgTable(
+  'partner_driver',
+  {
+    id: id(),
+    providerId: text('provider_id')
+      .notNull()
+      .references(() => provider.id),
+    name: text('name').notNull(),
+    about: text('about').notNull().default(''),
+    status: text('status').notNull().default('active'), // active | removed
+    addedBy: text('added_by').notNull(),
+    createdAt: created(),
+  },
+  (t) => [index('partner_driver_provider').on(t.providerId)],
+);

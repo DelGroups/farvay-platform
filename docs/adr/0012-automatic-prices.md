@@ -25,8 +25,10 @@ automatic prices: a price goes out only within the luggage limit, and the driver
   seats (the company has not said it can provide them); no luggage item the driver must judge ("something else big");
   and the company has a car of the same type, the same level or better, new enough for the level, whose published
   luggage limit takes the stated people and bags. Otherwise the request waits for a person at the company, as before.
-- The cars come from the company's rules. Until the fleet (cars, photos, papers) is kept on the server, the panel sends
-  its own cars with the rules.
+- The cars come from the company's fleet on the server (2026-12-29): only cars marked ready are used, and removing a car
+  takes it out at once. A real company with no ready car cannot switch automatic prices on (so until the photo and paper
+  check exists, real companies wait for it). Only a sample company with no cars listed may still send its cars with the
+  rules. When the fleet changes, the new car list is kept as an `auto_price.cars_synced` event (actor `system`).
 - An automatic offer is marked `auto` and its event has actor `auto:<company>`. When it is booked and paid, the company
   sees "Say that you have seen it" with the luggage, and confirms (`POST /api/v1/partner/bookings/{id}/luggage`,
   `{ fits: true }`, sets `booking.luggage_confirmed_at`, event `booking.luggage_confirmed`). Anyone on the company may
