@@ -49,3 +49,9 @@ sensitive steps, roles. The sample code 123456 accepted on test deployments must
 ## Work pages (2026-12-28)
 `GET /api/v1/admin/work` is for owners and support only, and read only. It returns open transfer requests with their visible offers, bookings from the last 30 days, the companies and new partner applications. A traveller appears by the name on their account (or "Guest"); no email or phone number is sent. The page escapes every one of these texts before the design shows them. Money, payouts, shares and partner papers stay samples, and the pages say so, until they are built.
 Work actions (2026-12-28): remind a company about a request (once per company) and give a request more time (once, by `rules.limits.extraMinutes`) are open to owners and support. Approving or declining a partner application is owners only. Each action is an event with `staff:<member id>` as actor. Adding an offer on a company's behalf is not connected yet. Every list is capped at 200 rows.
+
+## Payments page (2026-12-28)
+`GET /api/v1/admin/money` (owners and the money team, read only) lists the card payments of the last 30 days for rides,
+hotels and tickets, and the refunds with their reason from the refund's own event. It shows the traveller's name and the
+booking reference, never an email, phone or card detail. Payouts to partners and Farvay's share stay samples until the
+payment provider and the business rules exist.

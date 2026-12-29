@@ -7,8 +7,9 @@
  *   - "Get back in" with a backup code    -> /api/v1/admin/recover, then a new device
  *   - Your security: new backup codes, add a device, sign out everywhere else
  *   - the person's role and the team      -> /api/v1/admin/me and /api/v1/admin/staff; rules from the database
- * Every check is made again on the server; this script only follows what the server answers. The work pages
- * (requests, bookings, partners, money, content) still show the design's samples, keep nothing on the server,
+ * Every check is made again on the server; this script only follows what the server answers. Requests, bookings and
+ * partners show real data (owners and support); Payments shows real card payments and refunds (owners and money).
+ * The other pages (payouts, shares, content, reports) still show the design's samples, keep nothing on the server,
  * and carry a "Sample data" note so nobody acts on them.
  *
  * Runs after the design's script and uses its globals: S, F, v, arg, A, route, draw, go, toast, ask, Gate.
@@ -109,6 +110,7 @@
       }
     }
     if (me.role === 'owner' || me.role === 'support') await loadWork();
+    if (me.role === 'owner' || me.role === 'money') await loadMoney();
     const want = (window.__farvayWant || '').replace(/^#/, '');
     window.__farvayWant = '';
     go(to || (want && !GATE.includes(viewOf('#' + want)) ? want : 'dashboard'));
@@ -233,6 +235,41 @@
     }
     realWork = true;
   }
+  /* ---------- money in and out: real card payments and refunds (read only) ---------- */
+  const PAID = {
+    captured: ['Paid', 'success'],
+    authorized: ['Held on the card', 'info'],
+    verified: ['Card checked', 'info'],
+    failed: ['Card refused', 'danger'],
+    pending: ['Waiting for the card', 'warning'],
+    refunded: ['Paid back', 'info'],
+    partly_refunded: ['Partly paid back', 'info'],
+    voided: ['Let go', 'info'],
+  };
+  let realMoney = false;
+  async function loadMoney() {
+    if (typeof PAYS === 'undefined' || typeof REF === 'undefined') return;
+    let m;
+    try {
+      m = await call('GET', '/api/v1/admin/money');
+    } catch {
+      return; // the page keeps its samples
+    }
+    fill(
+      PAYS,
+      m.payments.map((x) => {
+        const [word, kind] = PAID[x.status] || [x.status, 'info'];
+        return [esc(x.traveller), esc(x.ref), when(x.at), x.amount, esc(word), kind];
+      }),
+    );
+    // Payments here are test payments until the payment provider is chosen, so no refund reaches a real bank.
+    fill(
+      REF,
+      m.refunds.map((x) => [esc(x.traveller), esc(x.ref), esc(x.why), x.amount, 'Test, no real money']),
+    );
+    realMoney = true;
+  }
+
   const extra = () => Number((window.FARVAY_RULES || {})['limits.extraMinutes']) || 0;
   const reload = async () => {
     await loadWork();
@@ -537,7 +574,9 @@
         n.textContent =
           realWork && WORK.includes(viewOf('#' + h))
             ? 'Real requests, bookings and companies. Remind, more time, letting a company in and saying no are real and recorded with your name. Other buttons, money, papers and shares are still samples.'
-            : 'Sample data: this page is not connected yet. Nothing here is real and nothing you do here is saved.';
+            : realMoney && viewOf('#' + h) === 'payments'
+              ? 'Real payments and refunds of the last 30 days, read only. They are test payments until the payment provider is chosen, so no real money moves.'
+              : 'Sample data: this page is not connected yet. Nothing here is real and nothing you do here is saved.';
         n.style.cssText = 'margin:0 0 16px;padding:10px 14px;border-radius:12px;background:#fff6e0;color:#5a4300;font-weight:600;box-shadow:0 1px 3px rgba(16,24,40,.08)';
         m.prepend(n);
       }
