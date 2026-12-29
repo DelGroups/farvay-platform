@@ -3,6 +3,7 @@ import { getDb } from '@/server/db';
 import { getPaymentForCheckout, settlePayment } from '@/server/payments';
 import { getHotelPaymentForCheckout, hotelAnswer, settleHotelPayment } from '@/server/hotels/service';
 import { hotelById } from '@/lib/hotels';
+import { getTicketPaymentForCheckout, settleTicketPayment } from '@/server/tickets/service';
 
 // The sandbox gateway's own page: a stand-in for the bank's page until Del names the real gateway.
 // No card is asked for and no money moves. Turned off with PAYMENTS_SANDBOX=0.
@@ -28,6 +29,8 @@ async function load(request: Request, id: string) {
   if (row) return row.b.customerId === user.id ? { db, row } : { error: notHere() };
   const hotel = await getHotelPaymentForCheckout(db, id);
   if (hotel && hotel.b.customerId === user.id) return { db, hotel };
+  const ticket = await getTicketPaymentForCheckout(db, id);
+  if (ticket && ticket.o.customerId === user.id) return { db, ticket };
   return { error: notHere() };
 }
 
@@ -54,11 +57,25 @@ function hotelPage(r: NonNullable<Awaited<ReturnType<typeof getHotelPaymentForCh
   return page('Payment', `${tag}<h1>${esc(word)}</h1><p>Booking ${esc(b.ref)}, ${name}: ${total}.</p><p><a href="/api/v1/hotels/bookings/${esc(b.id)}">See the booking</a></p>`);
 }
 
+function ticketPage(r: NonNullable<Awaited<ReturnType<typeof getTicketPaymentForCheckout>>>) {
+  const { p, o } = r;
+  const total = `${(p.amountMinor / 100).toFixed(0)} AZN`;
+  const tag = '<span class="tag">Test payment, no real money</span>';
+  if (p.status === 'pending')
+    return page(
+      'Pay',
+      `${tag}<h1>Pay for tickets ${esc(o.ref)}</h1><p>This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Farvay.</p><p class="sum">${total}</p>${form('succeeded', 'The payment goes through', true)}${form('failed', 'The payment fails')}`,
+    );
+  const word = { captured: 'Paid', refunded: 'Paid back', failed: 'Not paid', voided: 'Not paid in time' }[p.status] ?? 'Not paid';
+  return page('Payment', `${tag}<h1>${esc(word)}</h1><p>Tickets ${esc(o.ref)}: ${total}.</p><p><a href="/api/v1/tickets/orders/${esc(o.id)}">See the tickets</a></p>`);
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const r = await load(request, id);
   if (r.error) return r.error;
   if (r.hotel) return hotelPage(r.hotel);
+  if (r.ticket) return ticketPage(r.ticket);
   const { p, b } = r.row!;
   const amount = `${(p.amountMinor / 100).toFixed(0)} ${esc(p.currency)}`;
   if (p.status !== 'pending')
@@ -80,6 +97,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (r.hotel) {
     if (asked === 'hotel_yes' || asked === 'hotel_no') await hotelAnswer(r.db!, r.hotel.b.id, asked === 'hotel_yes' ? 'yes' : 'no', `provider:${r.hotel.b.hotelId}`).catch(() => null);
     else await settleHotelPayment(r.db!, id, asked === 'succeeded' ? 'succeeded' : 'failed');
+    return new Response(null, { status: 303, headers: { Location: `/pay/sandbox/${id}` } });
+  }
+  if (r.ticket) {
+    await settleTicketPayment(r.db!, id, asked === 'succeeded' ? 'succeeded' : 'failed');
     return new Response(null, { status: 303, headers: { Location: `/pay/sandbox/${id}` } });
   }
   await settlePayment(r.db!, id, asked === 'succeeded' ? 'succeeded' : 'failed');

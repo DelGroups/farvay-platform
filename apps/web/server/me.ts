@@ -2,7 +2,8 @@ import { and, desc, eq, inArray, isNotNull, lt, notLike } from 'drizzle-orm';
 import { z } from 'zod';
 import { bakuToday, hotelById, nightsOf } from '@/lib/hotels';
 import type { Db } from './db';
-import { account, booking, event, hotelBooking, priceRequest, session, transferRequest, user } from './db/schema';
+import { placeById, comboById } from '@/lib/tickets';
+import { account, booking, event, hotelBooking, priceRequest, session, ticketItem, ticketOrder, transferRequest, user } from './db/schema';
 import { ApiError } from './errors';
 import { record } from './events';
 
@@ -48,7 +49,7 @@ export async function updateProfile(db: Db, userId: string, input: z.infer<typeo
 
 type Trip = {
   id: string;
-  kind: 'transfer' | 'hotel';
+  kind: 'transfer' | 'hotel' | 'ticket';
   ref: string;
   title: string;
   date: string;
@@ -62,12 +63,13 @@ type Trip = {
 
 const GONE_TRANSFER = ['cancelled', 'expired'];
 const GONE_HOTEL = ['cancelled', 'declined', 'expired'];
+const GONE_TICKET = ['cancelled', 'expired'];
 
 function bakuDate(d: Date) {
   return new Date(d.getTime() + 4 * 3600e3).toISOString().slice(0, 10);
 }
 
-/** Trips in the account: transfers and hotels, split the way the account page shows them. */
+/** Trips in the account: transfers, hotels and tickets, split the way the account page shows them. */
 export async function trips(db: Db, userId: string, now = new Date()) {
   const today = bakuToday(now);
   const rides = await db
@@ -77,6 +79,8 @@ export async function trips(db: Db, userId: string, now = new Date()) {
     .where(eq(booking.customerId, userId))
     .orderBy(desc(transferRequest.pickupAt));
   const stays = await db.select().from(hotelBooking).where(eq(hotelBooking.customerId, userId)).orderBy(desc(hotelBooking.checkIn));
+  const orders = await db.select().from(ticketOrder).where(eq(ticketOrder.customerId, userId)).orderBy(desc(ticketOrder.createdAt)).limit(100);
+  const items = orders.length ? await db.select().from(ticketItem).where(inArray(ticketItem.orderId, orders.map((o) => o.id))) : [];
   const open = await db
     .select()
     .from(transferRequest)
@@ -118,6 +122,31 @@ export async function trips(db: Db, userId: string, now = new Date()) {
         links: { self: `/api/v1/hotels/bookings/${h.id}`, cancel: `/api/v1/hotels/bookings/${h.id}/cancel`, page: `/baku/hotels#hotel-${h.hotelId}` },
       };
     }),
+    ...orders.flatMap((o): Trip[] => {
+      const mine = items.filter((i) => i.orderId === o.id).sort((a, b) => a.day.localeCompare(b.day));
+      const first = mine[0];
+      if (!first) return [];
+      const names = mine.map((i) => (i.comboId ? comboById(i.comboId)?.name : placeById(i.placeId)?.name) ?? i.placeId);
+      const people = mine.reduce((n, i) => Math.max(n, i.people), 0);
+      const last = mine[mine.length - 1]!.day;
+      // An unpaid order past its time is shown as ended even before anyone opens it again.
+      const status = o.status === 'awaiting_payment' && o.dueAt <= now ? 'expired' : o.status;
+      return [
+        {
+          id: o.id,
+          kind: 'ticket',
+          ref: o.ref,
+          title: names.length > 1 ? `${names[0]} and ${names.length - 1} more` : names[0]!,
+          date: first.day,
+          when: `${first.day}${first.slot ? `, ${first.slot}` : ''}, ${people} ${people === 1 ? 'person' : 'people'}`,
+          status,
+          total: o.totalMinor / 100,
+          currency: o.currency,
+          tab: GONE_TICKET.includes(status) ? 'cancelled' : last < today ? 'past' : 'upcoming',
+          links: { self: `/api/v1/tickets/orders/${o.id}`, cancel: `/api/v1/tickets/orders/${o.id}/cancel`, page: `/baku/tickets#ticket-${first.placeId}` },
+        },
+      ];
+    }),
   ];
   const byDate = (a: Trip, b: Trip) => a.date.localeCompare(b.date);
   return {
@@ -149,6 +178,8 @@ export async function exportData(db: Db, userId: string) {
   const rides = await db.select().from(booking).where(eq(booking.customerId, userId));
   const stays = await db.select().from(hotelBooking).where(eq(hotelBooking.customerId, userId));
   const asks = await db.select().from(priceRequest).where(eq(priceRequest.customerId, userId));
+  const orders = await db.select().from(ticketOrder).where(eq(ticketOrder.customerId, userId));
+  const tickets = orders.length ? await db.select().from(ticketItem).where(inArray(ticketItem.orderId, orders.map((o) => o.id))) : [];
   const history = await db
     .select()
     .from(event)
@@ -163,6 +194,7 @@ export async function exportData(db: Db, userId: string) {
     transferBookings: rides,
     hotelBookings: stays,
     priceRequests: asks,
+    ticketOrders: orders.map((o) => ({ ...o, tickets: tickets.filter((t) => t.orderId === o.id) })),
     history,
     assistantMemory: [],
   };
@@ -213,5 +245,6 @@ export async function purgeDeleted(db: Db, now = new Date()) {
   await db.delete(account).where(inArray(account.userId, ids));
   await db.update(booking).set({ passengerName: null, passengerPhone: null }).where(inArray(booking.customerId, ids));
   await db.update(hotelBooking).set({ guestName: 'Deleted', guestPhone: null, guestEmail: null }).where(inArray(hotelBooking.customerId, ids));
+  await db.update(ticketOrder).set({ guestName: 'Deleted', guestPhone: null, guestEmail: null }).where(inArray(ticketOrder.customerId, ids));
   return { wiped: ids.length };
 }
