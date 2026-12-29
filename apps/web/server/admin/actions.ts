@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db';
 import { event, partnerApplication, partnerMember, provider, transferRequest } from '../db/schema';
@@ -43,7 +43,7 @@ export async function remindPartner(db: Db, st: Staff, requestId: string, input:
     return false;
   });
   if (already) return { reminded: true, already: true };
-  const team = await db.select({ email: partnerMember.email }).from(partnerMember).where(eq(partnerMember.providerId, p.id));
+  const team = await db.select({ email: partnerMember.email }).from(partnerMember).where(and(eq(partnerMember.providerId, p.id), isNull(partnerMember.removedAt)));
   for (const m of team)
     await sendNotice(m.email, `A traveller is waiting: ${r.ref}`, `A request is waiting for your price: ${r.fromPlace} to ${r.toPlace}. Open the partner panel at /partner#requests to send an offer.`);
   return { reminded: true, already: false };
@@ -89,7 +89,7 @@ export async function approveApplication(db: Db, st: Staff, id: string) {
     if (!(a.emailCheck === 'code' || (a.emailCheck === 'sample_code' && st.member.sample)))
       throw new ApiError(409, 'email_not_checked', 'The applicant has not confirmed this email yet. It can be approved after they sign in with a code sent to it.');
     // One email works for one company in the partner panel: refuse rather than hide the new company.
-    const [taken] = await tx.select({ id: partnerMember.id }).from(partnerMember).where(eq(partnerMember.email, a.email));
+    const [taken] = await tx.select({ id: partnerMember.id }).from(partnerMember).where(and(eq(partnerMember.email, a.email), isNull(partnerMember.removedAt)));
     if (taken) throw new ApiError(409, 'email_on_other_company', 'This email already works for another partner company. Ask them for another work email.');
     const providerId = newId();
     // A test team's decision only ever makes a sample company.

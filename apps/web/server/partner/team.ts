@@ -1,0 +1,81 @@
+import { and, asc, eq, isNull } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db } from '../db';
+import { partnerMember } from '../db/schema';
+import { ApiError, notFound } from '../errors';
+import { record } from '../events';
+import { newId } from '../ids';
+import type { Partner } from './service';
+
+/*
+ * The company's own team in the partner panel (ADR 0009): the owner invites a person by work email as a driver,
+ * a dispatcher (staff) or another owner, and can take them off. The invited person signs in at /partner with a code sent
+ * to that email. Nobody else changes the team; an email works for one company only.
+ */
+
+export const InviteInput = z
+  .object({
+    name: z.string().trim().min(2).max(40),
+    email: z.string().trim().toLowerCase().email().max(120),
+    role: z.enum(['driver', 'staff', 'owner']),
+  })
+  .strict();
+
+const MAX_TEAM = 300;
+
+function ownerOnly(p: Partner) {
+  if (p.role !== 'owner') throw new ApiError(403, 'owner_only', 'Only an owner can change the team.');
+}
+
+const view = (m: typeof partnerMember.$inferSelect, me: string) => ({ id: m.id, name: m.name || m.email.split('@')[0]!, email: m.email, role: m.role, you: m.email === me });
+
+/** Owners and dispatchers see the team; a driver sees no one else's email. */
+export async function teamOf(db: Db, p: Partner) {
+  if (p.role === 'driver') throw new ApiError(403, 'role_cannot_see', 'Drivers see only their own rides.');
+  const rows = await db
+    .select()
+    .from(partnerMember)
+    .where(and(eq(partnerMember.providerId, p.company.id), isNull(partnerMember.removedAt)))
+    .orderBy(asc(partnerMember.createdAt));
+  return rows.map((m) => view(m, p.email.toLowerCase()));
+}
+
+export async function invite(db: Db, p: Partner, raw: z.input<typeof InviteInput>) {
+  ownerOnly(p);
+  const input = InviteInput.parse(raw);
+  return db.transaction(async (tx) => {
+    const [taken] = await tx
+      .select({ providerId: partnerMember.providerId })
+      .from(partnerMember)
+      .where(and(eq(partnerMember.email, input.email), isNull(partnerMember.removedAt)));
+    if (taken?.providerId === p.company.id) throw new ApiError(409, 'already_on_team', 'This person is already on your team.');
+    // The same answer whatever company holds the email, so the panel never says who works where.
+    if (taken) throw new ApiError(409, 'email_not_free', 'This email cannot join your team. Ask them for another work email.');
+    const n = (await tx.select({ id: partnerMember.id }).from(partnerMember).where(and(eq(partnerMember.providerId, p.company.id), isNull(partnerMember.removedAt)))).length;
+    if (n >= MAX_TEAM) throw new ApiError(422, 'team_full', `A team can have up to ${MAX_TEAM} people.`);
+    const [m] = await tx
+      .insert(partnerMember)
+      .values({ id: newId(), providerId: p.company.id, email: input.email, role: input.role, name: input.name, addedBy: `user:${p.userId}` })
+      .returning();
+    await record(tx, 'partner_member', m!.id, 'member.invited', `user:${p.userId}`, { role: input.role, name: input.name });
+    return view(m!, p.email.toLowerCase());
+  });
+}
+
+export async function removeMember(db: Db, p: Partner, id: string) {
+  ownerOnly(p);
+  return db.transaction(async (tx) => {
+    const team = await tx
+      .select()
+      .from(partnerMember)
+      .where(and(eq(partnerMember.providerId, p.company.id), isNull(partnerMember.removedAt)))
+      .for('update');
+    const m = team.find((x) => x.id === id);
+    if (!m) throw notFound('member');
+    if (m.email === p.email.toLowerCase()) throw new ApiError(409, 'cannot_remove_yourself', 'Another owner can take you off the team.');
+    if (m.role === 'owner' && team.filter((x) => x.role === 'owner').length <= 1) throw new ApiError(409, 'last_owner', 'A company keeps at least one owner.');
+    await tx.update(partnerMember).set({ removedAt: new Date() }).where(and(eq(partnerMember.id, id), isNull(partnerMember.removedAt)));
+    await record(tx, 'partner_member', id, 'member.removed', `user:${p.userId}`, {});
+    return { removed: true };
+  });
+}
