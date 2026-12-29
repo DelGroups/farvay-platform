@@ -4,7 +4,11 @@ import { expect, test } from '@playwright/test';
 // a new team member adds this device, lands on "Your security" and makes backup codes; a stranger stays out.
 test('a new team member signs in, adds this device and makes backup codes', async ({ page, context }, info) => {
   const origin = new URL(info.project.use.baseURL ?? 'http://localhost:3100').origin;
-  await context.setExtraHTTPHeaders({ 'x-forwarded-for': `203.0.113.${1 + Math.floor(Math.random() * 250)}`, origin });
+  // Email codes are limited to 3 sends a minute per address, and this test sends three. It keeps its own range
+  // (admin-access uses 203.0.113.x), laptop and phone apart, and moves to a fresh address before the third send.
+  const half = info.project.name === 'phone' ? 125 : 0;
+  const address = () => `192.0.2.${1 + half + Math.floor(Math.random() * 124)}`;
+  await context.setExtraHTTPHeaders({ 'x-forwarded-for': address(), origin });
   const cdp = await context.newCDPSession(page);
   await cdp.send('WebAuthn.enable');
   await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -72,6 +76,7 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
 
   // Next time: email, code, and the device already added.
   await page.evaluate(() => fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }));
+  await context.setExtraHTTPHeaders({ 'x-forwarded-for': address(), origin });
   await page.goto('/robots.txt'); // a fresh page load, not a jump inside the panel
   await page.goto('/admin#bookings');
   await expect(page).toHaveURL(/#signin$/);
