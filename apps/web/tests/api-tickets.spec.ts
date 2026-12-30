@@ -103,8 +103,8 @@ test('book at the shown price, pay, get door codes; another customer sees none o
   expect((await (await request.get(`/api/v1/tickets/orders/${late.order.id}`)).json()).order).toMatchObject({ status: 'cancelled', tickets: [{ code: null }] });
   expect(await (await request.get(`/pay/sandbox/${late.payment.id}`)).text()).toContain('Paid back'); // the money that came anyway goes back
 
-  // a failed payment
-  const f = await (await order(request, { items: [{ place: 'carpet-museum', day: day(12), quantities: { adult: 1 } }] })).json();
+  // a failed payment (on a place open every day: the museum is closed on Mondays, so a fixed day broke on some dates)
+  const f = await (await order(request, { items: [{ place: 'maiden-tower', day: day(12), quantities: { adult: 1 } }] })).json();
   await press(request, f.payment.id, 'failed');
   expect((await (await request.get(`/api/v1/tickets/orders/${f.order.id}`)).json()).order).toMatchObject({ status: 'awaiting_payment', tickets: [{ code: null }] });
 });

@@ -94,7 +94,9 @@ export async function approveApplication(db: Db, st: Staff, id: string) {
     const providerId = newId();
     // A test team's decision only ever makes a sample company.
     await tx.insert(provider).values({ id: providerId, name: a.company, service: a.service, sample: st.member.sample });
-    await tx.insert(partnerMember).values({ id: newId(), providerId, email: a.email, role: 'owner', addedBy: actor(st) });
+    // The database keeps one email on one team: a lost race with an invite gives the same 409, and nothing is saved.
+    const [m] = await tx.insert(partnerMember).values({ id: newId(), providerId, email: a.email, role: 'owner', addedBy: actor(st) }).onConflictDoNothing().returning({ id: partnerMember.id });
+    if (!m) throw new ApiError(409, 'email_on_other_company', 'This email already works for another partner company. Ask them for another work email.');
     await record(tx, 'partner_application', a.id, 'partner_application.approved', actor(st), { providerId });
     await record(tx, 'partner_member', providerId, 'partner_member.added', actor(st), { role: 'owner', from: 'application' });
     return { a, providerId };
