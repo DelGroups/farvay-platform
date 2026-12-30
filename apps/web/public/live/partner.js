@@ -168,7 +168,7 @@
       S.sent = {};
       for (const o of of.offers)
         if (o.status === 'active') S.sent[o.requestId] = { az: o.total, car: (CARS.find((c) => o.carModel.startsWith(c.t.split(',')[0])) || {}).id, at: '' };
-      await Promise.all([loadAuto(), loadFleet()]);
+      await Promise.all([loadAuto(), loadFleet(), loadReviews()]);
       const won = bk.bookings.filter((b) => b.status !== 'cancelled').map(asBooking);
       fill(BK.car, won);
       fill(
@@ -371,6 +371,79 @@
           toast('Taken off the team. They can no longer sign in here');
         },
         (err) => toast(err.message),
+      );
+    },
+    true,
+  );
+
+  /* ---------- reviews and level ---------- */
+  // Real reviews of the company's finished rides (first name and initial only) and the numbers behind its level.
+  let REVS = null;
+  async function loadReviews() {
+    REVS = await call('GET', '/api/v1/partner/reviews');
+  }
+  const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Asia/Baku' });
+  const levelOf = (done) => {
+    let lv = 1;
+    for (const n of [2, 3]) if (N(`levels.${n}.bookings`) != null && done >= N(`levels.${n}.bookings`)) lv = n;
+    return lv;
+  };
+  const designReviews = V.reviews;
+  V.reviews = function (...a) {
+    if (!REVS || S.kind !== 'car') return designReviews.apply(this, a);
+    const st = (n) => `<span class="str" role="img" aria-label="${n} of 5 stars">${[1, 2, 3, 4, 5].map((i) => `<svg viewBox="0 0 24 24" class="${i <= n ? 'on' : ''}" aria-hidden="true">${IC.star}</svg>`).join('')}</span>`;
+    const s = REVS.stats;
+    const lv = levelOf(s.completed);
+    const need = lv < 3 ? N(`levels.${lv + 1}.bookings`) : null;
+    const list = REVS.reviews.length
+      ? `<ul class="ls" style="margin-top:14px">${REVS.reviews
+          .map(
+            (r, i) =>
+              `<li style="grid-template-columns:1fr"><div><p style="color:var(--ink)">${st(r.stars)}</p><h3 class="t3" style="margin-top:4px">${esc(r.by)}, ${day(r.createdAt)}</h3>${r.text ? `<p style="color:var(--ink)">${esc(r.text)}</p>` : ''}${r.tags.length ? `<p class="sm mu">${r.tags.map(esc).join(', ')}</p>` : ''}${
+                r.answer
+                  ? `<p style="margin-top:8px;padding-left:16px;border-left:3px solid var(--gold)">Your answer: ${esc(r.answer)}</p>`
+                  : me.role === 'driver'
+                    ? ''
+                    : `<p style="margin-top:10px">${btn('Answer once', `data-rep="${i}" aria-label="Answer the review of ${esc(r.by)}"`, 'outline', sm)}</p>`
+              }</div></li>`,
+          )
+          .join('')}</ul>`
+      : '<p class="sub" style="margin-top:14px">No reviews yet. Travellers can write one after each finished ride.</p>';
+    const booked = s.offersSent ? `${s.offersBooked} of ${s.offersSent}` : 'No offers yet';
+    return (
+      h1('Reviews and level') +
+      `<div class="duo"><section><p class="xl" style="margin-top:18px">${REVS.rating ?? '–'} <span class="mu" style="font:400 17px/26px var(--font-sans);letter-spacing:0">from ${REVS.count} review${REVS.count === 1 ? '' : 's'}</span></p>${list}</section><section class="st"><h2 class="t2">Your level</h2><div class="pn"><p class="t2" style="margin:0">Level ${lv} of 3</p><div class="lv"><i style="--p:${need ? Math.min(1, s.completed / need).toFixed(2) : 1}" aria-hidden="true"></i></div><p class="mu" style="margin-top:10px">${need ? K('levelNext', { have: s.completed, need }) : `${s.completed} rides done`}</p></div><h2 class="t2">What moves you up</h2>${dl([
+        ['You answer in', s.answerMinutes == null ? 'No offers yet' : `${s.answerMinutes} minutes<small>${K('goodAnswer')}</small>`],
+        ['Offers booked', booked],
+        ['Rides done', String(s.completed)],
+      ])}<p class="sm mu" style="margin-top:14px">${K('noShow')}</p></section></div>`
+    );
+  };
+  addEventListener(
+    'click',
+    (e) => {
+      const b = e.target.closest && e.target.closest('[data-rep]');
+      if (!b || !me || !REVS || v !== 'reviews') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const r = REVS.reviews[+b.dataset.rep];
+      if (!r) return;
+      ask(
+        'Your answer',
+        '<p>You can write it only once.</p><div class="fv-control" style="margin-top:14px"><label class="fv-label" for="n-rep">Answer</label><textarea class="fv-input" id="n-rep" maxlength="500"></textarea></div>',
+        'Put it under the review',
+        () => {
+          const text = document.getElementById('n-rep').value.trim();
+          if (text.length < 2) return toast('Write a few words first');
+          call('POST', `/api/v1/partner/reviews/${encodeURIComponent(r.id)}/answer`, { text }, key()).then(
+            async () => {
+              await loadReviews();
+              draw();
+              toast('Your answer is there');
+            },
+            (err) => toast(err.message),
+          );
+        },
       );
     },
     true,

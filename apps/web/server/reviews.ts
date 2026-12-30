@@ -1,0 +1,129 @@
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db } from './db';
+import { booking, offer, review, transferRequest } from './db/schema';
+import { ApiError, notFound } from './errors';
+import { record } from './events';
+import type { Partner } from './partner/service';
+
+/*
+ * Reviews after a ride (ADR 0009): only the traveller who took the ride writes one, once, after the ride is done. The
+ * company sees its reviews and may answer each one once. The company sees the traveller's first name and initial only.
+ */
+
+export const REVIEW_TAGS = ['On time', 'Clean car', 'Calm driving', 'Friendly', 'Helped with bags', 'Good English'] as const;
+
+export const ReviewInput = z
+  .object({
+    stars: z.number().int().min(1).max(5),
+    tags: z.array(z.enum(REVIEW_TAGS)).max(REVIEW_TAGS.length).default([]),
+    carMatched: z.boolean().nullable().default(null),
+    text: z.string().trim().max(500).default(''),
+  })
+  .strict();
+
+export const AnswerInput = z.object({ text: z.string().trim().min(2).max(500) }).strict();
+
+const view = (r: typeof review.$inferSelect) => ({
+  stars: r.stars,
+  tags: r.tags,
+  carMatched: r.carMatched,
+  text: r.text,
+  answer: r.answer,
+  createdAt: r.createdAt,
+});
+
+/** The traveller's own review of their booking, or null. Another person's booking is a 404. */
+export async function myReview(db: Db, userId: string, bookingId: string) {
+  const [b] = await db.select({ id: booking.id }).from(booking).where(and(eq(booking.id, bookingId), eq(booking.customerId, userId)));
+  if (!b) throw notFound('booking');
+  const [r] = await db.select().from(review).where(eq(review.bookingId, bookingId));
+  return r ? view(r) : null;
+}
+
+export async function writeReview(db: Db, userId: string, bookingId: string, input: z.input<typeof ReviewInput>) {
+  const data = ReviewInput.parse(input);
+  const [b] = await db
+    .select({ id: booking.id, status: booking.status, providerId: offer.providerId })
+    .from(booking)
+    .innerJoin(offer, eq(booking.offerId, offer.id))
+    .where(and(eq(booking.id, bookingId), eq(booking.customerId, userId)));
+  if (!b) throw notFound('booking');
+  if (b.status !== 'completed') throw new ApiError(409, 'ride_not_done', 'You can write a review once the ride is done.');
+  const tags = [...new Set(data.tags)];
+  return db.transaction(async (tx) => {
+    const [r] = await tx
+      .insert(review)
+      .values({ bookingId, providerId: b.providerId, customerId: userId, stars: data.stars, tags, carMatched: data.carMatched, text: data.text })
+      .onConflictDoNothing()
+      .returning();
+    if (!r) throw new ApiError(409, 'already_reviewed', 'You already reviewed this ride.');
+    await record(tx, 'review', bookingId, 'review.written', `user:${userId}`, { stars: data.stars, providerId: b.providerId });
+    return view(r);
+  });
+}
+
+const shortName = (n: string | null) => {
+  const [first, last] = (n ?? '').trim().split(/\s+/);
+  if (!first) return 'A traveller';
+  return last ? `${first} ${last[0]!.toUpperCase()}.` : first;
+};
+
+/** The company's reviews (newest 50), its rating, and the numbers that move its level. Every role on the team may read it. */
+export async function companyReviews(db: Db, p: Partner) {
+  const pid = p.company.id;
+  const rows = await db
+    .select({ r: review, name: booking.passengerName })
+    .from(review)
+    .innerJoin(booking, eq(review.bookingId, booking.id))
+    .where(eq(review.providerId, pid))
+    .orderBy(desc(review.createdAt))
+    .limit(50);
+  const [agg] = await db
+    .select({ n: sql<number>`count(*)::int`, avg: sql<number | null>`round(avg(${review.stars})::numeric, 1)::float` })
+    .from(review)
+    .where(eq(review.providerId, pid));
+  const [done] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(booking)
+    .innerJoin(offer, eq(booking.offerId, offer.id))
+    .where(and(eq(offer.providerId, pid), eq(booking.status, 'completed')));
+  const [sent] = await db
+    .select({ n: sql<number>`count(*)::int`, minutes: sql<number | null>`round(percentile_cont(0.5) within group (order by extract(epoch from (${offer.createdAt} - ${transferRequest.createdAt})) / 60))::int` })
+    .from(offer)
+    .innerJoin(transferRequest, eq(offer.requestId, transferRequest.id))
+    .where(eq(offer.providerId, pid));
+  const [won] = await db
+    .select({ n: sql<number>`count(distinct ${booking.offerId})::int` })
+    .from(booking)
+    .innerJoin(offer, eq(booking.offerId, offer.id))
+    .where(and(eq(offer.providerId, pid), inArray(booking.status, ['paid', 'completed'])));
+  return {
+    rating: agg?.avg ?? null,
+    count: agg?.n ?? 0,
+    reviews: rows.map(({ r, name }) => ({ id: r.bookingId, by: shortName(name), ...view(r) })),
+    stats: { completed: done?.n ?? 0, offersSent: sent?.n ?? 0, offersBooked: won?.n ?? 0, answerMinutes: sent?.minutes ?? null },
+  };
+}
+
+/** The owner or office staff answer a review of their own company, once. */
+export async function answerReview(db: Db, p: Partner, bookingId: string, input: z.input<typeof AnswerInput>) {
+  if (p.role !== 'owner' && p.role !== 'staff') throw new ApiError(403, 'role_cannot_answer', 'Only the owner or office staff can answer reviews.');
+  const { text } = AnswerInput.parse(input);
+  return db.transaction(async (tx) => {
+    const [r] = await tx
+      .select()
+      .from(review)
+      .where(and(eq(review.bookingId, bookingId), eq(review.providerId, p.company.id)))
+      .for('update');
+    if (!r) throw notFound('review');
+    if (r.answer !== null) throw new ApiError(409, 'already_answered', 'This review already has your answer.');
+    const [u] = await tx
+      .update(review)
+      .set({ answer: text, answeredBy: p.userId, answeredAt: new Date() })
+      .where(eq(review.bookingId, bookingId))
+      .returning();
+    await record(tx, 'review', bookingId, 'review.answered', `user:${p.userId}`, { providerId: p.company.id });
+    return view(u!);
+  });
+}

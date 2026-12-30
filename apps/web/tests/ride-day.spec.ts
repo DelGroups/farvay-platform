@@ -73,6 +73,25 @@ test('the company gives the ride to a driver, the driver boards the traveller wi
   await expect(tp.locator('#pin26')).toBeHidden();
   await page.locator('[data-j="4"]').click();
   await expect.poll(async () => (await (await tr.get(`/api/v1/bookings/${booking.id}`)).json()).booking.status).toBe('completed');
+
+  // The traveller rates the finished ride (the tip and photos are not shown on a real ride); the company reads and answers it.
+  await tp.goto('/baku/transfers#rate');
+  await expect(tp.locator('#rate [data-t="d.name"]')).toContainText('Elvin');
+  await expect(tp.locator('#tip28')).toBeHidden();
+  await tp.locator('#stars28 input[value="5"]').check({ force: true });
+  await tp.locator('#tags28 input[data-tag="On time"]').check({ force: true });
+  await tp.locator('#r-say').fill('Elvin was right on time.');
+  await tp.locator('[data-act=rated]').click();
+  await expect(tp.locator('#h-thanks')).toBeVisible();
+  const mine = (await (await tr.get(`/api/v1/bookings/${booking.id}/review`)).json()).review;
+  expect(mine).toMatchObject({ stars: 5, tags: ['On time'], text: 'Elvin was right on time.' });
+  await page.goto('/partner#reviews');
+  await page.reload();
+  await expect(page.locator('main')).toContainText('Elvin was right on time.');
+  await page.locator('[data-rep]').first().click();
+  await page.locator('#n-rep').fill('Thank you for riding with us!');
+  await page.getByRole('button', { name: 'Put it under the review' }).click();
+  await expect(page.locator('main')).toContainText('Your answer: Thank you for riding with us!');
   // The one wrong code above is expected to be refused (422); nothing else may fail.
   expect(w.problems.filter((x) => !/422 .*\/ride\/step|status of 422/.test(x))).toEqual([]);
   await tc.close();
