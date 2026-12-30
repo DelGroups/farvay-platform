@@ -1,5 +1,6 @@
 import { CAPACITY_SAMPLE } from '@/lib/transfers';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, like } from 'drizzle-orm';
+import { record } from '../events';
 import type { Db } from './index';
 import { partnerCar, partnerDriver, partnerMember, provider, setting, staffMember } from './schema';
 
@@ -83,8 +84,8 @@ async function seedPanelTesters(db: Db) {
   const real = process.env.PANEL_REAL_CHECK_EMAIL?.trim().toLowerCase();
   if (demos.length) {
     await db.insert(provider).values({ id: 'demo-partner', name: 'Demo Transfers (sample)', service: 'transfer', sample: true }).onConflictDoNothing();
-    for (const [i, email] of demos.entries())
-      await db.insert(partnerMember).values({ id: `demo-partner-${i}`, providerId: 'demo-partner', email, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
+    for (const email of demos)
+      await db.insert(partnerMember).values({ id: `demo-partner-${email}`, providerId: 'demo-partner', email, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
     // The sample company's cars and drivers, as the approved panel shows them (the Sorento still waits for photos).
     const cars: [string, string, string, number, string, string, number, string][] = [
       ['corolla', 'Toyota Corolla, black', '10-AB-204', 2020, 'sedan', 'economy', 4, 'ready'],
@@ -96,6 +97,15 @@ async function seedPanelTesters(db: Db) {
       await db.insert(partnerCar).values({ id: `demo-car-${id}`, providerId: 'demo-partner', model, plate, year, car, level, seats, status, addedBy: 'system' }).onConflictDoNothing();
     for (const [id, name, about] of [['elvin', 'Elvin M.', 'Speaks English and Russian'], ['nigar', 'Nigar A.', 'Speaks English'], ['rauf', 'Rauf H.', 'Speaks Russian and Turkish']])
       await db.insert(partnerDriver).values({ id: `demo-driver-${id}`, providerId: 'demo-partner', name: name!, about: about!, addedBy: 'system' }).onConflictDoNothing();
+  }
+  // A demo login taken out of PARTNER_DEMO_EMAIL stops working at the next start (its old row is taken off the team).
+  const stale = await db
+    .select({ id: partnerMember.id, email: partnerMember.email })
+    .from(partnerMember)
+    .where(and(eq(partnerMember.providerId, 'demo-partner'), like(partnerMember.id, 'demo-partner-%'), isNull(partnerMember.removedAt)));
+  for (const m of stale.filter((m) => !demos.includes(m.email))) {
+    await db.update(partnerMember).set({ removedAt: new Date() }).where(eq(partnerMember.id, m.id));
+    await record(db, 'partner_member', m.id, 'member.removed', 'system', { reason: 'no_longer_a_demo_login' });
   }
   await seedTeam(db);
   if (real) {
