@@ -332,6 +332,71 @@
     }, 20000);
   }
 
+  /* ---------- 6. the review after the ride ---------- */
+  // "Rate the ride" on a real, finished ride sends the review to the server, once. Only the traveller who took the ride can
+  // write it. The tip and the photos wait for real payments and photo storage, so they are not shown on a real ride.
+  let rateFor = null;
+  let rateText = null;
+  const showRateText = () => {
+    if (!rateText || location.hash !== '#rate') return;
+    const who = $('#rate [data-t="d.name"]');
+    if (who) put(who, rateText[0]);
+    const road = $('#rate [data-t=tripshort]');
+    if (road && rateText[1]) put(road, rateText[1]);
+  };
+  if (typeof all === 'function') {
+    const designAll = all;
+    // eslint-disable-next-line no-global-assign
+    all = function (...a) {
+      designAll.apply(this, a);
+      showRateText();
+    };
+  }
+  async function onRate() {
+    rateFor = null;
+    rateText = null;
+    if (!L.booking) return;
+    let r;
+    try {
+      r = await call('GET', `/api/v1/bookings/${L.booking}`);
+    } catch {
+      return;
+    }
+    if (r.booking.status !== 'completed') return;
+    rateFor = L.booking;
+    const tip = $('#tip28');
+    if (tip) {
+      tip.hidden = true;
+      if (tip.previousElementSibling) tip.previousElementSibling.hidden = true;
+      if (tip.nextElementSibling) tip.nextElementSibling.hidden = true;
+    }
+    const pic = $('.pic28');
+    if (pic) pic.hidden = true;
+    rateText = [esc([r.ride && r.ride.driver, r.offer && r.offer.company.name].filter(Boolean).join(', ')), r.request ? esc(`${r.request.from} to ${r.request.to}`) : ''];
+    showRateText();
+    try {
+      const mine = await call('GET', `/api/v1/bookings/${rateFor}/review`);
+      if (mine.review) $('#rate').classList.add('sent');
+    } catch {
+      /* the form stays */
+    }
+  }
+  const designRated = ACT.rated;
+  ACT.rated = async () => {
+    if (!rateFor) return designRated();
+    if (!S.stars) return toast('Choose from 1 to 5 stars first');
+    const tags = [...document.querySelectorAll('#tags28 input:checked')].map((i) => i.dataset.tag);
+    const m = document.querySelector('[name=match]:checked');
+    const text = (($('#r-say') || {}).value || '').trim().slice(0, 500);
+    try {
+      await call('POST', `/api/v1/bookings/${rateFor}/review`, { stars: S.stars, tags, carMatched: m ? m.value === 'yes' : null, text }, `review-${rateFor}`);
+    } catch (e) {
+      if (e.code !== 'already_reviewed') return toast(e.message);
+    }
+    $('#rate').classList.add('sent');
+    $('#h-thanks').focus();
+  };
+
   /* ---------- steps ---------- */
   let last = location.hash;
   function step() {
@@ -339,9 +404,11 @@
     if (h === '#pay' && last !== '#pay') onPay();
     if (h === '#payment-failed' && last === '#pay' && L.request && payIsLive()) settle('failed').catch(() => {});
     if (h.startsWith('#live') && !last.startsWith('#live')) followTrip();
+    if (h === '#rate' && last !== '#rate') onRate();
     last = h;
   }
   addEventListener('hashchange', step);
   if (location.hash === '#pay') onPay();
   if (location.hash.startsWith('#live')) followTrip();
+  if (location.hash === '#rate') onRate();
 })();

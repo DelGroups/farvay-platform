@@ -572,3 +572,31 @@ export const ride = pgTable('ride', {
   pinTries: integer('pin_tries').notNull().default(0),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ---------- Reviews (ADR 0009) ---------- */
+
+/** The traveller's review of a finished ride: one per booking, written once. The company may answer once. */
+export const review = pgTable(
+  'review',
+  {
+    bookingId: text('booking_id')
+      .primaryKey()
+      .references(() => booking.id),
+    providerId: text('provider_id')
+      .notNull()
+      .references(() => provider.id),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => user.id),
+    stars: integer('stars').notNull(),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    /** Did the car look like its photos? null = not answered. */
+    carMatched: boolean('car_matched'),
+    text: text('text').notNull().default(''),
+    answer: text('answer'),
+    answeredBy: text('answered_by'),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index('review_provider').on(t.providerId, t.createdAt)],
+);

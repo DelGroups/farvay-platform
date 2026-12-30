@@ -112,10 +112,12 @@ test('a fixed price is booked at once, and another customer cannot see it', asyn
     ['post', `/api/v1/bookings/${booking.id}/cancel`],
     ['post', `/api/v1/bookings/${booking.id}/payment`],
     ['post', `/api/v1/transfers/offers/${offers[0].id}/hold`],
+    ['get', `/api/v1/bookings/${booking.id}/review`],
   ] as const) {
     const res = await bare[method](url, { headers: { 'Idempotency-Key': key() }, data: {} });
     expect(res.status(), `${method} ${url}`).toBe(404);
   }
+  expect((await bare.post(`/api/v1/bookings/${booking.id}/review`, { headers: { 'Idempotency-Key': key() }, data: { stars: 5 } })).status()).toBe(404);
   await other.dispose();
   await bare.dispose();
 
