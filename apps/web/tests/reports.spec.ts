@@ -11,10 +11,11 @@ declare global {
 }
 
 // A fresh address range each run: sign-in tries are limited per address, and a local test server may be reused.
+// This file's own address range, so other admin tests' sign-ins never share its rate limit.
 let ip = 1 + Math.floor(Math.random() * 200);
 async function person(context: BrowserContext, email: string) {
   const origin = new URL(test.info().project.use.baseURL ?? 'http://localhost:3100').origin;
-  await context.setExtraHTTPHeaders({ 'x-forwarded-for': `203.0.113.${ip++ % 250}`, origin });
+  await context.setExtraHTTPHeaders({ 'x-forwarded-for': `198.18.1.${ip++ % 250}`, origin });
   const page = await context.newPage();
   await page.goto('/robots.txt');
   await page.addScriptTag({ url: '/live/webauthn.js' });
