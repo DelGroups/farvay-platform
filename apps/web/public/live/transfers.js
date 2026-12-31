@@ -9,6 +9,7 @@
  *   - "Cancel" in the booking          -> the booking is cancelled, money back if free
  *   - the live trip page (#live)       -> the real driver's first name, car, plate and 4-digit code, and the ride's step
  * A return trip, stops and a car by the hour are real requests too (ADR 0024): companies price the whole trip.
+ * Once a request is sent, the offers list shows the offers companies really sent, real companies included (ADR 0028).
  * Parts the API does not have yet (ride now, codes, pay on site) keep the design's sample behaviour, and the page says so.
  *
  * It runs after the design's own script and uses its globals: S, ACT, go, toast, bad, cur, eff, CO, stage14.
@@ -60,7 +61,7 @@
   const COMPANIES = new Set(CO.map((c) => c.id));
   const NEEDS = { eng: 'english', big: 'big_item', pet: 'pet', chair: 'wheelchair' };
   const tripIsLive = () => S.mode === 'later' || S.mode === 'hour';
-  const payIsLive = () => tripIsLive() && COMPANIES.has(S.offer) && !S.code && S.how !== 'site';
+  const payIsLive = () => tripIsLive() && (COMPANIES.has(S.offer) || svHas(S.offer)) && !S.code && S.how !== 'site';
 
   // Every piece by size, as the page's luggage step collects it (lc cabin, lm medium, ll large, lx extra large; ip pram, iw wheelchair, is ski or golf, ib bike).
   function luggageInput() {
@@ -139,6 +140,9 @@
           return;
         }
         L = { live: tripIsLive() };
+        SV = null;
+        svKey = '';
+        svSince = 0;
         if (L.live) {
           const r = await call('POST', '/api/v1/transfers/requests', requestInput(), key());
           L.request = r.request ? r.request.id : r.id;
@@ -156,18 +160,216 @@
     true,
   );
 
+  /* ---------- 1b. the offers companies really sent (ADR 0028) ---------- */
+  // Once the request is sent, the list, the offer page and the comparison show the offers on the server: the sample
+  // companies' (with the design's own pictures and words, at the price they really sent) and real companies' offers.
+  // A real company has no sample story: the page says it is new, shows its real reviews, and makes no claims for it.
+  let SV = null; // { list, stillComing } from GET /requests/{id}/offers, only active offers
+  let svKey = '';
+  let svTimer = 0;
+  let svShown = -1;
+  const svOn = () => !!(SV && L.request && tripIsLive());
+  // The page's addresses take letters, digits and _ only (#offer-caspian), so a company id with a dash gets an alias.
+  const al = (id) => String(id).replace(/\W/g, '_');
+  const svHas = (id) => !!(SV && SV.list.some((o) => al(o.company.id) === id));
+  const designOffers = typeof offers === 'function' ? offers : null;
+  const designSorted = typeof sorted === 'function' ? sorted : null;
+  // What the page needs for a company it has no sample words for. No rides, driver or terminal are claimed.
+  const PLAIN = { driver: 'Your driver', plate: '', lang: '', why: '', rides: 0, years: 0, ontime: null, set: 'light', bal: 0, term: false, no: [], sum: '', rev: [] };
+  const rateNum = (x) => (typeof x.rate === 'number' ? x.rate : 0);
+  // A company's own words go into the design's templates, some of which do not escape them (they were written for
+  // the sample list). So a company's name and car model lose the characters HTML gives meaning to: company text is
+  // data, never markup (agent-friendly SOP §4).
+  const plainText = (v) => String(v).replace(/&/g, 'and').replace(/[<>"'`]/g, '').trim();
+  function shape(o, design) {
+    const base = design.find((d) => d.id === o.company.id);
+    if (base) return { ...base, price: o.total, offerId: o.id };
+    const e = eff();
+    return {
+      ...PLAIN,
+      ...cls(e.car, e.lvl),
+      k: [1, 1, 1],
+      at: 0,
+      id: al(o.company.id),
+      companyId: o.company.id,
+      offerId: o.id,
+      plain: true,
+      co: plainText(o.company.name),
+      rate: o.company.rating == null ? 'New' : o.company.rating,
+      n: o.company.reviews || 0,
+      model: (o.car && o.car.model && plainText(o.car.model)) || 'A car of this class',
+      price: o.total,
+    };
+  }
+  if (designOffers && designSorted) {
+    offers = function () {
+      const d = designOffers();
+      if (!svOn() || !SV.list.length) return d; // the page's own texts need an offer to talk about until one comes
+      return SV.list.map((o) => shape(o, d));
+    };
+    sorted = function () {
+      if (!svOn()) return designSorted();
+      if (!SV.list.length) return [];
+      const o = offers();
+      const low = Math.min(...o.map((x) => x.price));
+      const b = +S.budget || 0;
+      let pick = [...o].sort((x, y) => rateNum(y) - rateNum(x) || x.price - y.price)[0];
+      const d = pick.price - low;
+      let why = d > 0 ? `${d} AZN more than the cheapest, but rated ${pick.rate} by ${pick.n} travellers.` : rateNum(pick) ? 'The best rating, and no one is cheaper.' : 'The lowest price so far.';
+      if (b && pick.price > b) {
+        const in_ = o.filter((x) => x.price <= b).sort((x, y) => rateNum(y) - rateNum(x));
+        if (in_.length) {
+          pick = in_[0];
+          why = `The best rated offer within your ${b} AZN.`;
+        } else {
+          pick = o.reduce((x, y) => (y.price < x.price ? y : x));
+          why = `No offer is within your ${b} AZN yet. This one comes closest.`;
+        }
+      }
+      pick.pick = true;
+      pick.whyp = why;
+      const score = (x) => rateNum(x) / 5 - x.price / low / 4;
+      const by = { best: (x, y) => (y.pick ? 1 : 0) - (x.pick ? 1 : 0) || score(y) - score(x), low: (x, y) => x.price - y.price, top: (x, y) => rateNum(y) - rateNum(x) }[S.sort];
+      return by ? o.sort(by) : o;
+    };
+  }
+  if (typeof LIST === 'object' && LIST) {
+    const designOfs = LIST.ofs;
+    LIST.ofs = function (...a) {
+      let h = designOfs.apply(this, a);
+      if (!svOn()) return h;
+      h = h.replace(/<li class="of more">[\s\S]*?<\/li>/, '');
+      // A real company's car has no photos on the site yet: no sample gallery under its offer.
+      for (const o of offers().filter((x) => x.plain)) h = h.replace(new RegExp(`<button class="ph16" type="button" data-gal="${o.id}"[\\s\\S]*?</button>`), '');
+      if (SV.stillComing && !(typeof ended === 'function' && ended()))
+        h += '<li class="of more"><span class="fv-typing" aria-hidden="true"><i></i><i></i><i></i></span>Drivers are still answering</li>';
+      return h;
+    };
+    const designRev = LIST.rev18;
+    LIST.rev18 = function (...a) {
+      const o = svOn() ? cur() : null;
+      if (!o || !o.plain) return designRev.apply(this, a);
+      const list = REVS[o.id];
+      if (!list) return '';
+      if (!list.length) return '<li><p>No reviews yet. This company is new on Ride2Room.</p></li>';
+      return list.map((r) => `<li><p>${esc(r.text || `${r.stars} of 5 stars`)}</p><span>${esc(r.by)}</span></li>`).join('');
+    };
+    const designCmp = LIST.cmp19;
+    LIST.cmp19 = function (...a) {
+      if (svOn() && !SV.list.length) return ''; // nothing to compare until an offer comes
+      const h = designCmp.apply(this, a);
+      return svOn() ? h.replace(/<td>0, null% on time<\/td>/g, '<td>New on Ride2Room</td>') : h;
+    };
+  }
+  if (typeof T === 'function') {
+    const designT = T;
+    T = function (...a) {
+      const t = designT.apply(this, a);
+      const o = svOn() ? cur() : null;
+      if (!o || !o.plain) return t;
+      t['o.rate'] = typeof o.rate === 'number' ? `${o.rate} from ${o.n} travellers` : o.n ? `New on Ride2Room, ${o.n} review${o.n > 1 ? 's' : ''} so far` : 'New on Ride2Room, no reviews yet';
+      t['o.nums'] = 'New on Ride2Room';
+      t['o.why'] = '';
+      t['o.sum'] = o.n ? 'What travellers wrote after their rides:' : 'No reviews yet. This company is new on Ride2Room.';
+      return t;
+    };
+  }
+  if (typeof live16 === 'function') {
+    const designLive16 = live16;
+    live16 = function (...a) {
+      designLive16.apply(this, a);
+      if (!svOn() || (typeof arg !== 'undefined' && arg === 'none')) return;
+      const n = SV.list.length;
+      put($('[data-t=offtitle]'), n === 0 ? 'Asking drivers in Baku' : `${n} offer${n > 1 ? 's' : ''} for you`);
+      $('#tools16').hidden = n < 2;
+      const asked = $('[data-t=asked16]');
+      if (asked && /companies asked/.test(asked.textContent)) put(asked, 'Companies in Baku asked');
+      if (n !== svShown) {
+        if (svShown >= 0 && n > svShown) $('#say16').textContent = `${n} offers now`;
+        svShown = n;
+      }
+    };
+  }
+  // Real reviews of a real company, for its offer page (ADR 0025). None yet: the company is new.
+  const REVS = {};
+  async function loadReviews(o) {
+    if (REVS[o.id]) return;
+    try {
+      const r = await call('GET', `/api/v1/companies/${encodeURIComponent(o.companyId)}/reviews`);
+      REVS[o.id] = r.list;
+    } catch {
+      REVS[o.id] = []; // a new company has no public page yet
+    }
+    if (location.hash === `#offer-${o.id}`) put($('#rev18'), LIST.rev18());
+  }
+  async function loadOffers() {
+    if (!L.request || !tripIsLive()) return;
+    let r;
+    try {
+      r = await call('GET', `/api/v1/transfers/requests/${L.request}/offers`);
+    } catch {
+      return; // signed out or gone: the page keeps what it shows
+    }
+    const list = r.offers.filter((o) => o.status === 'active');
+    const k = JSON.stringify([list.map((o) => [o.id, o.total, o.company.rating, o.company.reviews]), r.stillComing]);
+    SV = { list, stillComing: !!r.stillComing };
+    if (k === svKey) return;
+    svKey = k;
+    try {
+      html16 = ''; // the design draws the list again
+    } catch {
+      /* an older design */
+    }
+    if (typeof all === 'function') all();
+    onOffer();
+  }
+  // The page opens #offer-<id> only for its sample companies; a real company's offer opens here.
+  function onOffer() {
+    const m = location.hash.match(/^#offer-(\w+)$/);
+    if (!m || !svOn()) return;
+    if (svHas(m[1]) && S.offer !== m[1]) {
+      S.offer = m[1];
+      if (typeof all === 'function') all();
+    }
+    const o = cur();
+    if (o && o.plain) loadReviews(o);
+  }
+  let svSince = 0;
+  function followOffers() {
+    clearTimeout(svTimer);
+    const h = location.hash;
+    if (!L.request || !tripIsLive() || !(h.startsWith('#offers') || h.startsWith('#offer-') || h === '#compare')) return;
+    if (document.hidden) return; // starts again when the tab is seen
+    if (!svSince) svSince = Date.now();
+    loadOffers().finally(() => {
+      // Every 2 seconds in the first minute, then every 12 seconds while companies are still answering (the window can
+      // last hours before a far pickup), then every half minute.
+      const gap = SV && !SV.stillComing ? 30000 : Date.now() - svSince < 60000 ? 2000 : 12000;
+      svTimer = setTimeout(followOffers, gap);
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) followOffers();
+  });
+
   /* ---------- 2. payment step: hold the offer, start the payment ---------- */
   const payBtn = () => $('#pay [data-act=paid]');
   let preparing = null;
 
+  // The exact offer the page showed (ADR 0028), or, for the design's own list before offers load, the company's offer.
   async function offerFor(company) {
+    const shown = cur();
+    const id = shown && shown.id === company ? shown.offerId : null;
     for (let i = 0; i < 30; i++) {
       const r = await call('GET', `/api/v1/transfers/requests/${L.request}/offers`);
-      const o = r.offers.find((x) => x.company.id === company);
-      if (o) return o;
+      const o = id ? r.offers.find((x) => x.id === id) : r.offers.find((x) => x.company.id.replace(/\W/g, '_') === company);
+      if (o && o.status === 'active') return o;
+      if (id) break; // that offer was on the page: gone or taken now
       await wait(500);
     }
-    throw new Error('This offer is not there any more. Choose another one.');
+    const e = new Error('This offer changed or is not there any more. Choose another one.');
+    e.code = 'offer_taken';
+    throw e;
   }
 
   async function preparePayment() {
@@ -435,10 +637,15 @@
     if (h === '#payment-failed' && last === '#pay' && L.request && payIsLive()) settle('failed').catch(() => {});
     if (h.startsWith('#live') && !last.startsWith('#live')) followTrip();
     if (h === '#rate' && last !== '#rate') onRate();
+    if (h.startsWith('#offer') || h === '#compare') {
+      if (!svTimer || !(last.startsWith('#offer') || last === '#compare')) followOffers();
+      onOffer();
+    }
     last = h;
   }
   addEventListener('hashchange', step);
   if (location.hash === '#pay') onPay();
   if (location.hash.startsWith('#live')) followTrip();
   if (location.hash === '#rate') onRate();
+  if (location.hash.startsWith('#offer') || location.hash === '#compare') followOffers();
 })();

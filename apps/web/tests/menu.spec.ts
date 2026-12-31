@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-// Tours and the trip planner are live: every page's menu links to them, none says "Soon" (served over the designs).
+// The trip planner is live: every page's menu links to it and none says "Soon" (served over the designs).
 for (const path of ['/', '/baku', '/baku/transfers', '/baku/hotels', '/baku/tickets', '/account', '/plan', '/baku/tours']) {
-  test(`the menu on ${path} links to tours and the trip planner`, async ({ request }) => {
+  test(`the menu on ${path} links to the trip planner`, async ({ request }) => {
     const html = await (await request.get(path)).text();
     expect(html).not.toContain('Trip planner <span class="soon">Soon</span>');
     expect(html).not.toContain('data-later="Trip planner"');
-    expect(html).toMatch(/<nav aria-label="Main">[\s\S]*?(href="\/baku\/tours"|aria-current="page">Tours)[\s\S]*?<\/nav>/);
+    // Tours are among the services beside the search, not in the menu (Del, 2026-12-31).
+    const nav = html.match(/<nav aria-label="Main">[\s\S]*?<\/nav>/)![0];
+    expect(nav).not.toMatch(/\/baku\/tours|>Tours</);
     expect(html).toMatch(/<nav aria-label="Main">[\s\S]*?(href="\/plan"|aria-current="page">Trip planner)[\s\S]*?<\/nav>/);
   });
 }

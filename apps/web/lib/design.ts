@@ -22,27 +22,27 @@ const TOURS_FROM = Math.min(...TOURS.flatMap((t) => (t.group ? [t.group.price] :
 
 /**
  * The tours and the trip planner are live now, but the pages designed before them say "Trip planner, Soon" and have no
- * tours. At serve time (the designs stay as approved): the top menu and the phone menu link to both on every page, and
- * the Baku page and Home list tours beside the other services. The design thread should take these into the sources.
+ * tours. At serve time (the designs stay as approved): the top menu and the phone menu link to the planner on every page,
+ * and the Baku page and Home list tours beside the other services (Del: tours are not in the menu). The design thread should take these into the sources.
  */
 export function withLiveMenu(html: string): string {
-  const both = '<a href="/baku/tours">Tours</a><a href="/plan">Trip planner</a>';
-  const bothLi = '<li><a href="/baku/tours">Tours</a></li><li><a href="/plan">Trip planner</a></li>';
+  // Del 2026-12-31: tours stay out of the menu (they are among the services beside the search); the planner is in it.
+  const both = '<a href="/plan">Trip planner</a>';
+  const bothLi = '<li><a href="/plan">Trip planner</a></li>';
   let out = html
     .replaceAll('<a class="dim" href="/trip-planner" data-later="Trip planner">Trip planner <span class="soon">Soon</span></a>', both)
     .replaceAll('<li><a href="/trip-planner" data-later="Trip planner">Trip planner <span class="fv-badge">Soon</span></a></li>', bothLi)
     // Home
     .replaceAll('<button class="dim" type="button" data-do="plan">Trip planner <span class="soon">Soon</span></button>', both)
-    .replaceAll('<li><button type="button" data-do="plan">Trip planner <span class="fv-badge">Soon</span></button></li>', bothLi)
-    // The planner itself
-    .replaceAll('<a href="#start" aria-current="page">Trip planner</a>', '<a href="/baku/tours">Tours</a><a href="#start" aria-current="page">Trip planner</a>')
-    .replaceAll('<li><a href="#start" aria-current="page">Trip planner</a></li>', '<li><a href="/baku/tours">Tours</a></li><li><a href="#start" aria-current="page">Trip planner</a></li>');
-  // The tours page's phone menu
-  if (out.includes('<a href="#start" aria-current="page">Tours</a>'))
+    .replaceAll('<li><button type="button" data-do="plan">Trip planner <span class="fv-badge">Soon</span></button></li>', bothLi);
+  // The tours page: no Tours in its own menu either, and the planner in its phone menu
+  if (out.includes('<a href="#start" aria-current="page">Tours</a>')) {
+    out = out.replace('<a href="#start" aria-current="page">Tours</a>', '');
     out = out.replace(
       '<ul><li><a href="/#places">Destinations</a></li><li><a href="/account#trips">',
-      '<ul><li><a href="/#places">Destinations</a></li><li><a href="#start" aria-current="page">Tours</a></li><li><a href="/plan">Trip planner</a></li><li><a href="/account#trips">',
+      '<ul><li><a href="/#places">Destinations</a></li><li><a href="/plan">Trip planner</a></li><li><a href="/account#trips">',
     );
+  }
   // Baku: tours beside transfers, tickets and hotels
   const hotels = '<li><a href="#hotels"><span>Hotels</span>';
   const at = out.indexOf(hotels);
@@ -96,3 +96,12 @@ export function withHead(html: string, tags: string): string {
  */
 export const LIGHT_SCENE_ON_PHONES =
   '<style>@media (max-width:759px),(pointer:coarse){#scene>.pl{animation:none!important;will-change:auto!important;transform:none!important}#scene .lamp.show{animation:none!important}#plane{will-change:auto!important}}</style>';
+
+/** For the .md twins of Home and Baku: what the menu now links to, so agents see what people see (tours, the planner). */
+export function toursAndPlannerMarkdown(): string {
+  const tours = TOURS.map(
+    (t) =>
+      `- [${t.name}](/baku/tours#tour-${t.id}--private): ${t.days === 1 ? 'a day' : `${t.days} days`}${t.group ? `, from ${t.group.price} AZN a person in a small group` : ', private car with a guide only'}.`,
+  ).join('\n');
+  return `\n\n## Tours from Baku, with a guide\n\nSample prices. A seat in a small group is paid at once; a private car with a guide brings offers from tour companies. Details and the API: [/baku/tours.md](/baku/tours.md).\n\n${tours}\n\n## Trip planner\n\nPlan days across Azerbaijan and ask drivers and Baku hotels for the whole trip at once: [/plan](/plan), described in [/plan.md](/plan.md).\n`;
+}
