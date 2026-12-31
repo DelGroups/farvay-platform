@@ -142,6 +142,7 @@
         L = { live: tripIsLive() };
         SV = null;
         svKey = '';
+        svSince = 0;
         if (L.live) {
           const r = await call('POST', '/api/v1/transfers/requests', requestInput(), key());
           L.request = r.request ? r.request.id : r.id;
@@ -333,28 +334,42 @@
     const o = cur();
     if (o && o.plain) loadReviews(o);
   }
+  let svSince = 0;
   function followOffers() {
     clearTimeout(svTimer);
     const h = location.hash;
     if (!L.request || !tripIsLive() || !(h.startsWith('#offers') || h.startsWith('#offer-') || h === '#compare')) return;
+    if (document.hidden) return; // starts again when the tab is seen
+    if (!svSince) svSince = Date.now();
     loadOffers().finally(() => {
-      // Every 2 seconds while companies are still answering, then every half minute.
-      svTimer = setTimeout(followOffers, SV && !SV.stillComing ? 30000 : 2000);
+      // Every 2 seconds in the first minute, then every 12 seconds while companies are still answering (the window can
+      // last hours before a far pickup), then every half minute.
+      const gap = SV && !SV.stillComing ? 30000 : Date.now() - svSince < 60000 ? 2000 : 12000;
+      svTimer = setTimeout(followOffers, gap);
     });
   }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) followOffers();
+  });
 
   /* ---------- 2. payment step: hold the offer, start the payment ---------- */
   const payBtn = () => $('#pay [data-act=paid]');
   let preparing = null;
 
+  // The exact offer the page showed (ADR 0028), or, for the design's own list before offers load, the company's offer.
   async function offerFor(company) {
+    const shown = cur();
+    const id = shown && shown.id === company ? shown.offerId : null;
     for (let i = 0; i < 30; i++) {
       const r = await call('GET', `/api/v1/transfers/requests/${L.request}/offers`);
-      const o = r.offers.find((x) => x.company.id.replace(/\W/g, '_') === company);
-      if (o) return o;
+      const o = id ? r.offers.find((x) => x.id === id) : r.offers.find((x) => x.company.id.replace(/\W/g, '_') === company);
+      if (o && o.status === 'active') return o;
+      if (id) break; // that offer was on the page: gone or taken now
       await wait(500);
     }
-    throw new Error('This offer is not there any more. Choose another one.');
+    const e = new Error('This offer changed or is not there any more. Choose another one.');
+    e.code = 'offer_taken';
+    throw e;
   }
 
   async function preparePayment() {
