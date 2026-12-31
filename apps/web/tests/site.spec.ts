@@ -110,3 +110,15 @@ test('every page shows the Ride2Room name and logo, never the old name', async (
     for (const l of logos) expect(l, p).toContain('aria-label="Ride2Room"');
   }
 });
+
+test('on a phone the Baku scene layers stay flat, so Safari does not run out of memory while scrolling', async ({ page }) => {
+  await page.goto('/baku');
+  await page.mouse.wheel(0, 600);
+  const layers = await page.locator('#scene > .pl').evaluateAll((els) =>
+    els.map((e) => { const s = getComputedStyle(e); return [s.animationName, s.transform, s.willChange].join(' '); }));
+  expect(layers.length).toBeGreaterThan(3);
+  const phone = (page.viewportSize()?.width ?? 1000) < 760;
+  for (const l of layers) {
+    if (phone) expect(l).toBe('none none auto');
+  }
+});
