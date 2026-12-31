@@ -272,5 +272,14 @@ export async function purgeDeleted(db: Db, now = new Date()) {
   await db.update(supportMessage).set({ text: '' }).where(inArray(supportMessage.caseId, theirCases));
   await db.update(hotelBooking).set({ guestName: 'Deleted', guestPhone: null, guestEmail: null }).where(inArray(hotelBooking.customerId, ids));
   await db.update(ticketOrder).set({ guestName: 'Deleted', guestPhone: null, guestEmail: null }).where(inArray(ticketOrder.customerId, ids));
+  // Request notes are the traveller's own words (a planner day out names what they want to see): they go too.
+  await db.update(transferRequest).set({ note: null }).where(inArray(transferRequest.customerId, ids));
+  for (const t of await db.select({ id: trip.id, plan: trip.plan }).from(trip).where(inArray(trip.customerId, ids))) {
+    const plan = t.plan as { dayTrips?: { what?: string }[] };
+    await db
+      .update(trip)
+      .set({ plan: { ...plan, dayTrips: (plan.dayTrips ?? []).map((d) => ({ ...d, what: '' })) } })
+      .where(eq(trip.id, t.id));
+  }
   return { wiped: ids.length };
 }

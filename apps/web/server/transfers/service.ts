@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { capacityOf, CARS, CLASSES, findRoad, LEVELS, luggagePieces, overCapacity, price as fixedPrice, SPECIAL_ITEMS, type CapacityTable, type CarType, type Level, type SpecialItem } from '@/lib/transfers';
 import type { Db } from '../db';
@@ -115,6 +115,8 @@ export const HoldInput = z
 /* ---------- Helpers ---------- */
 
 const actor = (userId: string) => `user:${userId}`;
+/** Requests waiting for offers that one traveller may have at once (a trip of the planner counts each ride). */
+export const OPEN_REQUESTS_MAX = 30;
 const AIRPORT = /airport|gyd/i;
 
 function knownRoad(from: string, to: string) {
@@ -241,6 +243,14 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
   const sampleBidders = await getSetting<boolean>(db, 'transfer.sample_bidders');
 
   return db.transaction(async (tx) => {
+    // Open requests per traveller, across the transfer page, the planner and agents: one lock, one count.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'requests:' + userId}))`);
+    const [open] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(transferRequest)
+      .where(and(eq(transferRequest.customerId, userId), eq(transferRequest.status, 'open'), gt(transferRequest.pickupAt, now)));
+    if ((open?.n ?? 0) >= OPEN_REQUESTS_MAX)
+      throw new ApiError(429, 'too_many_requests', `You have ${OPEN_REQUESTS_MAX} requests waiting for offers. Choose or cancel some of them first.`);
     const id = newId();
     const closeAt = new Date(now.getTime() + (input.mode === 'fixed' ? 0 : offersWindowMs(pickupAt, now)));
     const [row] = await tx

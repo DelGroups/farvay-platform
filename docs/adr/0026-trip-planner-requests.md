@@ -12,8 +12,10 @@ Status: accepted, 2026-12-31. The planner page (W35) was agreed by Del on 2026-1
   - **hotels in other towns are not on Ride2Room yet.** Those nights are kept with the trip, and the check page and the sent page say so; the page never says "waiting for the first offer" for them.
   - bags by number and size are required whenever there is a ride (Del's luggage rule), and the car class limits apply to every ride.
   - **all or nothing:** every part is checked first and everything is created in one transaction, so a refused ride (for example too many people for the car) sends nothing.
-  - at most 5 trips per traveller per day (429 `too_many_trips`).
-- **The trip record** (`trip`, migration 0029) is written once: the plan as sent, and which request each part became. The requests point back to it (`trip_id`). The traveller's data export includes it.
+  - at most 5 trips per traveller per day (429 `too_many_trips`), counted under a per-traveller lock so parallel sends cannot pass together;
+  - **one cap for every path:** a traveller may have at most 30 transfer requests waiting for offers at once, from the transfer page, the planner or an agent (429 `too_many_requests`), so one account cannot flood the companies;
+  - a day out's words go into the note companies read; phone numbers, emails and links in them are taken out (the reviews' contact check).
+- **The trip record** (`trip`, migration 0029) is written once: the plan as sent, and which request each part became. The requests point back to it (`trip_id`). The traveller's data export includes it; the purge after a deleted account blanks the day-out words in it and the notes of their requests.
 - **Sample prices for long roads:** the sample companies price a road between the planner's towns with the planner's own formula (5 AZN per 28 km or so, at least 28 AZN, times the class), so the estimate on the page and the sample offers agree. Real companies price every road themselves.
 
 ## Not yet

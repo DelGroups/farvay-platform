@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/server/db';
 import { offer, priceRequest, transferRequest, trip, user } from '@/server/db/schema';
+import { purgeDeleted } from '@/server/me';
+import { createRequest, RequestInput } from '@/server/transfers/service';
 import { createTrip, getTrip, myTrips, TripInput } from '@/server/trips';
 
 // "Get offers for all" from the trip planner (ADR 0026), on an in-memory database of its own.
@@ -76,4 +78,40 @@ test('a planned trip asks drivers for every ride and Baku hotels for its nights,
   const small = TripInput.parse({ ...plan, rides: [], dayTrips: [], stays: [{ town: 'baku', checkIn: day(5), checkOut: day(6) }] });
   for (let i = 0; i < 4; i++) await createTrip(db, me, small);
   await expect(createTrip(db, me, small)).rejects.toMatchObject({ status: 429, code: 'too_many_trips' });
+});
+
+test('one cap on open requests covers the transfer page and the planner; a purge takes the planner words', async ({}, info) => {
+  test.skip(info.project.name !== 'laptop', 'runs once');
+  delete process.env.DATABASE_URL;
+  const db = await getDb();
+  const tag = `cap-${Date.now()}`;
+  const me = `cap-${tag}`;
+  await db.insert(user).values({ id: me, name: me, email: `${me}@example.com`, emailVerified: true });
+  const day = (d: number) => new Date(Date.now() + 4 * 36e5 + d * 864e5).toISOString().slice(0, 10);
+  const lug = { cabin: 1, medium: 0, large: 0, xl: 0, special: [] };
+  // A day out: contact details in its words are taken out before companies see them.
+  const t = await createTrip(
+    db,
+    me,
+    TripInput.parse({ adults: 2, luggage: lug, dayTrips: [{ town: 'sheki', day: day(4), what: 'Palace, call +994 50 111 22 33' }] }),
+  );
+  const [r] = await db.select().from(transferRequest).where(eq(transferRequest.tripId, t.id));
+  expect(r!.note).toContain('[removed]');
+  expect(r!.note).not.toContain('111 22 33');
+
+  // 29 more from the transfer page: 30 open, the most at once.
+  for (let i = 0; i < 29; i++)
+    await createRequest(db, me, RequestInput.parse({ from: 'Baku airport', to: 'Old City', pickupAt: `${day(3)}T10:00:00+04:00`, people: 1 }));
+  await expect(createRequest(db, me, RequestInput.parse({ from: 'Baku airport', to: 'Old City', pickupAt: `${day(3)}T10:00:00+04:00`, people: 1 }))).rejects.toMatchObject({ status: 429, code: 'too_many_requests' });
+  // A trip with a ride is refused whole: no trip is written.
+  const before = (await db.select().from(trip).where(eq(trip.customerId, me))).length;
+  await expect(createTrip(db, me, TripInput.parse({ adults: 1, luggage: lug, rides: [{ from: 'gyd', to: 'baku', day: day(3) }] }))).rejects.toMatchObject({ status: 429 });
+  expect(await db.select().from(trip).where(eq(trip.customerId, me))).toHaveLength(before);
+
+  // Deleted and purged after 30 days: the planner's words and request notes go, the trip's shape stays.
+  await db.update(user).set({ deletedAt: new Date(Date.now() - 31 * 864e5) }).where(eq(user.id, me));
+  await purgeDeleted(db);
+  const [kept] = await db.select().from(trip).where(eq(trip.id, t.id));
+  expect((kept!.plan as { dayTrips: { what: string; town: string }[] }).dayTrips[0]).toMatchObject({ town: 'sheki', what: '' });
+  expect((await db.select().from(transferRequest).where(eq(transferRequest.id, r!.id)))[0]!.note).toBeNull();
 });

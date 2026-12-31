@@ -7,6 +7,7 @@ import { offer, priceOffer, priceRequest, transferRequest, trip } from './db/sch
 import { ApiError, notFound } from './errors';
 import { record } from './events';
 import { createPriceRequest, PriceRequestInput } from './hotels/service';
+import { CONTACT } from './reviews';
 import { newId, newRef } from './ids';
 import { createRequest, LuggageInput, RequestInput } from './transfers/service';
 
@@ -66,11 +67,6 @@ const bakuPickup = (d: string, t: string) => `${d}T${t}:00+04:00`;
 const HOTEL_STARS = { low: [1, 2, 3], mid: [3, 4], top: [4, 5] } as const;
 
 export async function createTrip(db: Db, userId: string, input: TripInput, now = new Date()) {
-  const [made] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(trip)
-    .where(and(eq(trip.customerId, userId), gte(trip.createdAt, new Date(now.getTime() - 864e5))));
-  if ((made?.n ?? 0) >= TRIPS_PER_DAY) throw new ApiError(429, 'too_many_trips', 'You sent several trips today. Offers for them are on the way; change one of them instead.');
   const people = input.adults + input.children;
   const childAges = input.childAges ?? Array.from({ length: input.children }, () => 8);
   const first = [...input.rides.map((r) => r.day), ...input.dayTrips.map((r) => r.day), ...input.stays.map((s) => s.checkIn)].sort()[0]!;
@@ -99,19 +95,28 @@ export async function createTrip(db: Db, userId: string, input: TripInput, now =
       level: input.level,
       people,
       luggage: input.luggage,
-      note: `A day out from the Ride2Room trip planner${d.what ? `: ${d.what}` : ''}.`,
+      // Companies read the note: contact details in it are taken out, as in reviews (ADR 0018).
+      note: `A day out from the Ride2Room trip planner${d.what ? `: ${d.what.replace(new RegExp(CONTACT.source, 'gi'), '[removed]')}` : ''}.`,
     }),
   );
   const stays = input.stays.map((s) => {
     if (s.town !== 'baku') return { ...s, asked: false as const, ask: null };
     const stars: readonly number[] = HOTEL_STARS[s.level];
     const hotelIds = HOTELS.filter((h) => stars.includes(h.stars)).map((h) => h.id);
+    if (!hotelIds.length) return { ...s, asked: false as const, ask: null };
     const ask = PriceRequestInput.parse({ stay: { checkIn: s.checkIn, checkOut: s.checkOut, adults: input.adults, childAges, rooms: s.rooms }, hotelIds });
     return { ...s, asked: true as const, ask };
   });
 
   return db.transaction(async (tx) => {
     const t = tx as unknown as Db;
+    // One trip at a time per traveller, so parallel sends cannot pass the daily limit together.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'trip:' + userId}))`);
+    const [made] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(trip)
+      .where(and(eq(trip.customerId, userId), gte(trip.createdAt, new Date(now.getTime() - 864e5))));
+    if ((made?.n ?? 0) >= TRIPS_PER_DAY) throw new ApiError(429, 'too_many_trips', 'You sent several trips today. Offers for them are on the way; change one of them instead.');
     const id = newId();
     const rideIds: string[] = [];
     for (const r of [...rides, ...days]) rideIds.push((await createRequest(t, userId, r, now)).id);
