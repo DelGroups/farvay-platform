@@ -197,6 +197,13 @@
       "when": 1798751234599,
       "tag": "0027_trip_shapes",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798751974204,
+      "tag": "0028_ride_legs",
+      "breakpoints": true
     }
   ]
 }

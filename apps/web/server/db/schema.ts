@@ -590,6 +590,8 @@ export const ride = pgTable('ride', {
   /** Shown only to the traveller; the driver types it in to say the right person is on board. */
   pin: text('pin').notNull(),
   pinTries: integer('pin_tries').notNull().default(0),
+  /** 1, or 2 for the way back of a return trip (ADR 0024): leg 1's "done" starts leg 2; only leg 2's "done" completes the booking. */
+  leg: integer('leg').notNull().default(1),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

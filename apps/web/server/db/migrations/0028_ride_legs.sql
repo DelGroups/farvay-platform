@@ -1,0 +1,1 @@
+ALTER TABLE "ride" ADD COLUMN "leg" integer DEFAULT 1 NOT NULL;

@@ -76,6 +76,7 @@ export async function teamWork(db: Db) {
     service: 'transfer',
     from: r.fromPlace,
     to: r.toPlace,
+    trip: tripName(r),
     at: r.pickupAt,
     traveller: who(u),
     people: r.people,

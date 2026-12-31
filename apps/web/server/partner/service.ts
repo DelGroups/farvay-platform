@@ -258,7 +258,7 @@ export async function myBookings(db: Db, p: Partner) {
     ride: requestForPartner(r),
     passenger: b.status === 'paid' || b.status === 'completed' ? { name: b.passengerName, phone: b.passengerPhone } : null,
     /** Who drives which car, and how far the ride is (never the traveller's code). */
-    driveBy: (({ step, carId, driverId }) => ({ step, carId, driverId }))(rides.get(b.id) ?? { step: null, carId: null, driverId: null }),
+    driveBy: (({ step, carId, driverId, leg }) => ({ step, carId, driverId, leg }))(rides.get(b.id) ?? { step: null, carId: null, driverId: null, leg: null }),
   }));
 }
 

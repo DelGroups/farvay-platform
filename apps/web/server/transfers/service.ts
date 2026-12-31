@@ -421,8 +421,10 @@ export async function cancelBooking(db: Db, userId: string, bookingId: string, n
     // The airport car of a hotel stay is paid with the stay, so it is cancelled with the stay (ADR 0015).
     const [stay] = await tx.select({ id: hotelBooking.id }).from(hotelBooking).where(eq(hotelBooking.rideBookingId, b.id));
     if (stay) throw new ApiError(409, 'cancel_with_stay', 'This car comes with your hotel booking. Cancel the hotel booking, or ask Ride2Room support.');
-    const [rd] = await tx.select({ step: ride.step }).from(ride).where(eq(ride.bookingId, b.id));
+    const [rd] = await tx.select({ step: ride.step, leg: ride.leg }).from(ride).where(eq(ride.bookingId, b.id));
     if (rd && (rd.step === 'on_board' || rd.step === 'done')) throw new ApiError(409, 'ride_under_way', 'You are already in the car. For a problem, ask Ride2Room support.');
+    // The first road of a return trip is done: the way back is changed or called off through support (ADR 0024).
+    if (rd && rd.leg === 2) throw new ApiError(409, 'ride_under_way', 'The first ride is done. To change or call off the way back, ask Ride2Room support.');
     const [o] = await tx.select().from(offer).where(eq(offer.id, b.offerId));
     const free = now <= o!.freeCancelUntil;
     const refundMinor = b.status === 'paid' ? (free ? b.totalMinor : 0) : 0;

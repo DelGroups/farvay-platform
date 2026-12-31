@@ -284,7 +284,15 @@
     if (!L.booking) return;
     try {
       const r = await call('GET', `/api/v1/bookings/${L.booking}`);
-      trip = r.ride ? { ...r.ride, to: r.request && r.request.to, at: r.request && r.request.pickupAt, status: r.booking.status } : null;
+      trip = r.ride
+        ? {
+            ...r.ride,
+            // On the way back of a return trip (ADR 0024) the ride goes from the first stop back to the start.
+            to: r.request && (r.ride.leg === 2 ? r.request.from : r.request.to),
+            at: r.ride.pickupAt || (r.request && r.request.pickupAt),
+            status: r.booking.status,
+          }
+        : null;
     } catch {
       trip = null;
     }
@@ -305,10 +313,10 @@
     const to = esc(t.to || 'your stop');
     const at = t.at ? new Date(t.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Baku' }) : '';
     const title = {
-      assigned: [`${d} will pick you up`, at ? `At ${at}, Baku time. Your price stays the same.` : 'Your price stays the same.'],
+      assigned: [t.leg === 2 ? `${d} will take you back` : `${d} will pick you up`, at ? `At ${at}, Baku time. Your price stays the same.` : 'Your price stays the same.'],
       on_way: [`${d} is on the way`, t.driverAt ? seenText(t.driverAt) : 'You will see here when the driver is at the door.'],
       arrived: [`${d} is here`, 'Tell the driver your code when you meet.'],
-      on_board: [`On the way to ${to}`, 'Have a good ride.'],
+      on_board: [t.leg === 2 ? `On the way back to ${to}` : `On the way to ${to}`, 'Have a good ride.'],
       done: ['You have arrived', `Thank you for riding with ${d}.`],
     }[t.step] || ['Your ride', ''];
     put($('[data-t=livetitle]'), title[0]);
@@ -391,7 +399,7 @@
     }
     const pic = $('.pic28');
     if (pic) pic.hidden = true;
-    rateText = [esc([r.ride && r.ride.driver, r.offer && r.offer.company.name].filter(Boolean).join(', ')), r.request ? esc(`${r.request.from} to ${r.request.to}`) : ''];
+    rateText = [esc([r.ride && r.ride.driver, r.offer && r.offer.company.name].filter(Boolean).join(', ')), r.request ? esc(r.request.trip || `${r.request.from} to ${r.request.to}`) : ''];
     showRateText();
     try {
       const mine = await call('GET', `/api/v1/bookings/${rateFor}/review`);
