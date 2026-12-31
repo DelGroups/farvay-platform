@@ -98,14 +98,26 @@ async function seedPanelTesters(db: Db) {
     for (const [id, name, about] of [['elvin', 'Elvin M.', 'Speaks English and Russian'], ['nigar', 'Nigar A.', 'Speaks English'], ['rauf', 'Rauf H.', 'Speaks Russian and Turkish']])
       await db.insert(partnerDriver).values({ id: `demo-driver-${id}`, providerId: 'demo-partner', name: name!, about: about!, addedBy: 'system' }).onConflictDoNothing();
   }
-  // A demo login taken out of PARTNER_DEMO_EMAIL stops working at the next start (its old row is taken off the team).
-  const stale = await db
-    .select({ id: partnerMember.id, email: partnerMember.email })
-    .from(partnerMember)
-    .where(and(eq(partnerMember.providerId, 'demo-partner'), like(partnerMember.id, 'demo-partner-%'), isNull(partnerMember.removedAt)));
-  for (const m of stale.filter((m) => !demos.includes(m.email))) {
-    await db.update(partnerMember).set({ removedAt: new Date() }).where(eq(partnerMember.id, m.id));
-    await record(db, 'partner_member', m.id, 'member.removed', 'system', { reason: 'no_longer_a_demo_login' });
+  // A sample hotel that answers within 30 minutes (North Wind Hotel) for PARTNER_DEMO_HOTEL_EMAIL, test servers only.
+  const hotelDemos = (process.env.PARTNER_DEMO_HOTEL_EMAIL ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  if (hotelDemos.length) {
+    await db.insert(provider).values({ id: 'demo-hotel', name: 'North Wind Hotel (sample)', service: 'hotel', listing: 'north-wind', sample: true }).onConflictDoNothing();
+    for (const email of hotelDemos)
+      await db.insert(partnerMember).values({ id: `demo-hotel-${email}`, providerId: 'demo-hotel', email, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
+  }
+  // A demo login taken out of its setting stops working at the next start (its old row is taken off the team).
+  for (const [company, list] of [['demo-partner', demos], ['demo-hotel', hotelDemos]] as const) {
+    const stale = await db
+      .select({ id: partnerMember.id, email: partnerMember.email })
+      .from(partnerMember)
+      .where(and(eq(partnerMember.providerId, company), like(partnerMember.id, `${company}-%`), isNull(partnerMember.removedAt)));
+    for (const m of stale.filter((m) => !list.includes(m.email))) {
+      await db.update(partnerMember).set({ removedAt: new Date() }).where(eq(partnerMember.id, m.id));
+      await record(db, 'partner_member', m.id, 'member.removed', 'system', { reason: 'no_longer_a_demo_login' });
+    }
   }
   await seedTeam(db);
   if (real) {

@@ -73,6 +73,8 @@ export const provider = pgTable('provider', {
   reviews: integer('reviews').notNull().default(0),
   /** Sample companies stand in until real providers join. Never shown as real. */
   sample: boolean('sample').notNull().default(false),
+  /** A hotel or ticket company: the hotel (lib/hotels.ts) or place (lib/ticket-data.ts) it sells. One company per listing. */
+  listing: text('listing').unique(),
   createdAt: created(),
 });
 

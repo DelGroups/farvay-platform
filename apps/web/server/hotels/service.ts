@@ -16,7 +16,7 @@ import {
   type Room,
 } from '@/lib/hotels';
 import type { Db } from '../db';
-import { hotelBooking, hotelPayment, priceOffer, priceRequest } from '../db/schema';
+import { hotelBooking, hotelPayment, priceOffer, priceRequest, provider } from '../db/schema';
 import { SAMPLE_PRICE_ANSWERS } from '../db/seed';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
@@ -409,7 +409,7 @@ export async function settleHotelPayment(db: Db, paymentId: string, outcome: 'su
   });
 }
 
-/** The hotel's answer within 30 minutes. From the hotel's own panel later; from the sandbox test page now. */
+/** The hotel's answer within 30 minutes: from the hotel's own panel (server/partner/hotel.ts), or the sandbox test page. */
 export async function hotelAnswer(db: Db, bookingId: string, answer: 'yes' | 'no', by: string, now = new Date()) {
   return db.transaction(async (tx) => {
     const [b] = await tx.select().from(hotelBooking).where(eq(hotelBooking.id, bookingId)).for('update');
@@ -514,6 +514,15 @@ export async function createPriceRequest(db: Db, userId: string, input: z.infer<
   if (!list.length) throw new ApiError(422, 'no_hotels', 'None of these hotels is on Ride2Room.');
   const holdHours = await getSetting<number>(db, 'hotel.better_price_hold_hours');
   const sample = await getSetting<boolean>(db, 'hotel.sample_answers');
+  // A hotel whose company has joined answers in its own panel (ADR 0014); no sample answer stands in for it.
+  const joined = new Set(
+    (
+      await db
+        .select({ listing: provider.listing })
+        .from(provider)
+        .where(and(eq(provider.service, 'hotel'), inArray(provider.listing, list.map((h) => h.id))))
+    ).map((r) => r.listing),
+  );
   return db.transaction(async (tx) => {
     const id = newId();
     const [r] = await tx
@@ -526,7 +535,7 @@ export async function createPriceRequest(db: Db, userId: string, input: z.infer<
       const want = pick.get(h.id);
       const best = want ? all.find((x) => x.room.id === want.room && x.rate.kind === want.rate) : cheapest(all);
       if (!best) continue;
-      const [k, sec] = sample ? (SAMPLE_PRICE_ANSWERS[h.id] ?? [0, 60]) : [0, 2 * 3600];
+      const [k, sec] = sample && !joined.has(h.id) ? (SAMPLE_PRICE_ANSWERS[h.id] ?? [0, 60]) : [0, 2 * 3600];
       const answerAt = new Date(now.getTime() + sec * 1000);
       await tx.insert(priceOffer).values({
         id: newId(),

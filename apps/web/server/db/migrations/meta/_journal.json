@@ -120,6 +120,13 @@
       "when": 1798611938769,
       "tag": "0016_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798740452716,
+      "tag": "0017_hotel_listing",
+      "breakpoints": true
     }
   ]
 }
