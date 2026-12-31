@@ -160,7 +160,7 @@ export function GET() {
 <ul class="list">${shown.map(row).join('')}</ul>
 </section>
 ${shown.map(article).join('\n')}
-<footer><p>Photos: Zulfugar Karimov, isgandar Ganbarov and Tahir Xəlfəquliyev (Pexels); Sefer azeri and Diego Delso (CC BY-SA 4.0), President.az (CC BY 4.0), shankar s. (CC BY 2.0) and Peretz Partensky (CC BY-SA 2.0), cropped, via Wikimedia Commons.</p><p>Map and walking ways: a stand-in drawn from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data (ODbL), walks by OSRM. Hours and prices are samples, except where a place says “Checked December 2026”.</p></footer>
+<footer><p>Photos: Zulfugar Karimov, isgandar Ganbarov and Tahir Xəlfəquliyev (Pexels); Sefer azeri and Diego Delso (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), President.az (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), shankar s. (<a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>) and Peretz Partensky (<a href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a>), each photo cropped, via Wikimedia Commons.</p><p>Map and walking ways: a stand-in drawn from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data (ODbL), walks by OSRM. Hours and prices are samples, except where a place says “Checked December 2026”.</p></footer>
 </main>
 <div id="map" aria-label="Map of central Baku">
 <div class="stage" role="application" aria-label="Map of central Baku. Drag to move, or use the zoom buttons.">

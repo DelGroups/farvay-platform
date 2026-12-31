@@ -11,7 +11,7 @@ test('the map page holds every place, its facts and its walk as text, with JSON-
   expect(html).toMatch(/href="\/baku\/transfers\?to=Little%20Venice"/);
   expect(html).toContain('Arrive at Maiden Tower');
   expect(html).toContain('Stand-in map © OpenStreetMap');
-  expect(html).toContain('Diego Delso (CC BY-SA 4.0)');
+  expect(html).toContain('Diego Delso (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>)');
   expect(html).not.toContain('geolocation');
   const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!);
   const items = ld['@graph'][1].itemListElement.map((i: { item: { name: string } }) => i.item.name);

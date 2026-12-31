@@ -227,6 +227,8 @@
       stage.hidden = true;
       $('.credit').hidden = true;
       $('.zoom').hidden = true;
+      // The line is Google's; the written steps are from OpenStreetMap, so say so under them.
+      $$('.steps').forEach((ol) => ol.insertAdjacentHTML('afterend', '<p class="muted" style="font-size:13px">Written steps from OpenStreetMap; the line on the map is Google\'s walking route and may differ a little.</p>'));
       const map = new g.Map(box, { center: { lat: D.meAt[0], lng: D.meAt[1] }, zoom: 15, clickableIcons: false, streetViewControl: false, mapTypeControl: false });
       const marks = D.places
         .filter((p) => p.lat)
