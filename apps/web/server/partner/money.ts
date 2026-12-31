@@ -25,7 +25,7 @@ export async function moneyOf(db: Db, p: Partner, now = new Date()) {
   const part = (minor: number) => (share === null ? null : Math.round(minor * (1 - share / 100)));
 
   const rows = await db
-    .select({ id: booking.id, status: booking.status, totalMinor: booking.totalMinor })
+    .select({ id: booking.id, status: booking.status, totalMinor: booking.totalMinor, createdAt: booking.createdAt })
     .from(booking)
     .innerJoin(offer, eq(booking.offerId, offer.id))
     .where(and(eq(offer.providerId, p.company.id), inArray(booking.status, ['paid', 'completed'])));
@@ -49,7 +49,8 @@ export async function moneyOf(db: Db, p: Partner, now = new Date()) {
     const to = end - (WEEKS - 1 - i) * 7 * DAY;
     const from = to - 7 * DAY;
     const inWeek = rows.filter((r) => {
-      const at = doneAt.get(r.id)?.getTime();
+      // A ride closed without the driver's "done" step (for example by support) counts at its booking time.
+      const at = (doneAt.get(r.id) ?? r.createdAt)?.getTime();
       return r.status === 'completed' && at !== undefined && at > from && at <= to;
     });
     return { until: new Date(to).toISOString(), ...sum(inWeek) };

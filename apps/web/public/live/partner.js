@@ -396,7 +396,7 @@
     const mx = Math.max(1, ...wk);
     const day = (t, o) => new Date(t).toLocaleDateString('en-GB', { ...o, timeZone: 'Asia/Baku' });
     return (
-      h1('Money', own ? 'Every job goes this way, and you can see where each AZN is.' : 'Full prices of your rides. Your part shows here once Ride2Room’s share is set.') +
+      h1('Money', own ? 'Every job goes this way. Your part is an estimate: the payout statement is final.' : 'Full prices of your rides. Your part shows here once Ride2Room’s share is set.') +
       `<ol class="mw">${[
         [az(v(m.booked)), `Booked, not done yet (${m.booked.rides})`],
         [az(v(m.waiting)), `${K('payWait')} (${m.waiting.rides})`],
