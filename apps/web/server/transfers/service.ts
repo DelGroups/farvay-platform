@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { capacityOf, CARS, CLASSES, findRoad, LEVELS, luggagePieces, overCapacity, price as fixedPrice, SPECIAL_ITEMS, type CapacityTable, type CarType, type Level, type SpecialItem } from '@/lib/transfers';
 import type { Db } from '../db';
 import { sendAutoOffers } from '../partner/auto';
-import { booking, offer, payment, provider, transferRequest, ride } from '../db/schema';
+import { booking, hotelBooking, offer, payment, provider, transferRequest, ride } from '../db/schema';
 import { SAMPLE_TRANSFER_COMPANIES } from '../db/seed';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
@@ -12,6 +12,20 @@ import { getSetting } from '../settings';
 import { travellerRide } from '../partner/ride';
 
 /* ---------- Input ---------- */
+
+/** Every piece of luggage by size, stated in full (Del, 2026-12-28). Also used by the airport car of a hotel stay. */
+export const LuggageInput = z
+.object({
+  cabin: z.number().int().min(0).max(20),
+  medium: z.number().int().min(0).max(20),
+  large: z.number().int().min(0).max(20),
+  xl: z.number().int().min(0).max(20),
+  special: z
+    .array(z.object({ kind: z.enum(Object.keys(SPECIAL_ITEMS) as [SpecialItem, ...SpecialItem[]]), note: z.string().trim().max(80).optional() }).strict())
+    .max(5)
+    .default([]),
+})
+.strict();
 
 const place = z.string().trim().min(2).max(160);
 export const RequestInput = z
@@ -28,19 +42,7 @@ export const RequestInput = z
      * Every piece of luggage by size, stated in full (Del, 2026-12-28): drivers price with it. When given, `bags` is
      * worked out from it. It becomes required once the request page asks for it.
      */
-    luggage: z
-      .object({
-        cabin: z.number().int().min(0).max(20),
-        medium: z.number().int().min(0).max(20),
-        large: z.number().int().min(0).max(20),
-        xl: z.number().int().min(0).max(20),
-        special: z
-          .array(z.object({ kind: z.enum(Object.keys(SPECIAL_ITEMS) as [SpecialItem, ...SpecialItem[]]), note: z.string().trim().max(80).optional() }).strict())
-          .max(5)
-          .default([]),
-      })
-      .strict()
-      .optional(),
+    luggage: LuggageInput.optional(),
     childSeats: z
       .object({ baby: z.number().int().min(0), toddler: z.number().int().min(0), booster: z.number().int().min(0) })
       .default({ baby: 0, toddler: 0, booster: 0 }),
@@ -344,6 +346,9 @@ export async function cancelBooking(db: Db, userId: string, bookingId: string, n
     if (!b) throw notFound('booking');
     if (b.status === 'cancelled') return { booking: b, refundMinor: 0 };
     if (!['held', 'paid'].includes(b.status)) throw new ApiError(409, 'cannot_cancel', `A ${b.status} booking cannot be cancelled.`);
+    // The airport car of a hotel stay is paid with the stay, so it is cancelled with the stay (ADR 0015).
+    const [stay] = await tx.select({ id: hotelBooking.id }).from(hotelBooking).where(eq(hotelBooking.rideBookingId, b.id));
+    if (stay) throw new ApiError(409, 'cancel_with_stay', 'This car comes with your hotel booking. Cancel the hotel booking, or ask Ride2Room support.');
     const [rd] = await tx.select({ step: ride.step }).from(ride).where(eq(ride.bookingId, b.id));
     if (rd && (rd.step === 'on_board' || rd.step === 'done')) throw new ApiError(409, 'ride_under_way', 'You are already in the car. For a problem, ask Ride2Room support.');
     const [o] = await tx.select().from(offer).where(eq(offer.id, b.offerId));

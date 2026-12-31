@@ -8,7 +8,9 @@
  *     "The card is fine / does not work"     -> the test payment gateway settles it
  *   - "The hotel says yes / has no room"     -> the hotel's answer (sandbox, until hotels have their panel)
  * No email code is needed: a guest books, and the booking joins their account when they sign in later.
- * The airport car added to a stay is not booked through the API yet: such a booking stays a sample, and the page says so.
+ * The airport car added to a stay (ADR 0015) is booked with it: this script adds a "Flight number" field under the
+ * car switch, and the number and size of every bag with the transfer page's sizes (serve-time additions to the
+ * approved page), so the driver can follow the flight and knows the bags fit.
  *
  * It runs after the design's script and uses its globals: S, ACT, go, get, toast, wait.
  */
@@ -70,7 +72,94 @@
       .map(Number),
     rooms: +S.rooms,
   });
-  const isLive = () => !S.car;
+  const isLive = () => true;
+  const FLIGHT = /^[A-Z0-9]{2}\s?\d{1,4}[A-Z]?$/i;
+  const flight = () => ((document.getElementById('d-flight') || {}).value || '').trim();
+  // The same bag sizes as the transfer page (Del's luggage rule: number and size of every bag).
+  const BAGS = [
+    ['cabin', 'Cabin', '55 × 40 × 23 cm'],
+    ['medium', 'Medium', '68 × 45 × 28 cm'],
+    ['large', 'Large', '78 × 52 × 31 cm'],
+    ['xl', 'Extra large', 'Over 78 × 52 × 31 cm'],
+  ];
+  const bags = { cabin: 0, medium: 0, large: 0, xl: 0 };
+
+  /* ---------- the flight number, under "Bring me from the airport" ---------- */
+  // The design redraws every .fv-counter as one of its own, so the bag counters use their own class with the same look.
+  function copyCounterLook() {
+    const css = [];
+    for (const sh of document.styleSheets) {
+      let rules;
+      try {
+        rules = sh.cssRules;
+      } catch {
+        continue;
+      }
+      for (const r of rules) if (r.cssText && r.cssText.includes('.fv-counter')) css.push(r.cssText.replaceAll('.fv-counter', '.bag-counter'));
+    }
+    const st = document.createElement('style');
+    st.textContent = css.join('\n');
+    document.head.append(st);
+  }
+
+  function flightField() {
+    const sw = document.getElementById('d-car');
+    if (!sw || document.getElementById('d-flight')) return;
+    const box = document.createElement('div');
+    box.id = 'flightbox';
+    box.innerHTML =
+      '<div class="fv-control"><label class="fv-label" for="d-flight">Flight number</label>' +
+      '<input class="fv-input" id="d-flight" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="J2 8" aria-describedby="e-flight"></div>' +
+      '<p class="fv-error msg" id="e-flight" role="alert" hidden></p>' +
+      '<fieldset class="bags15" style="border:0;margin:12px 0 0;padding:0"><legend style="padding:0;margin:0 0 4px;font-weight:650">Your bags, every one, so the driver knows they fit</legend>' +
+      BAGS.map(
+        ([k, name, size]) =>
+          `<div class="fv-row"><b id="g-${k}">${name}<small style="display:block;font-weight:400">${size}</small></b>` +
+          `<div class="bag-counter" role="group" aria-labelledby="g-${k}" data-bag="${k}">` +
+          `<button type="button" data-d="-1" aria-label="One ${name.toLowerCase()} bag less" disabled><svg class="fv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 H19"/></svg></button>` +
+          `<output aria-live="polite">0</output>` +
+          `<button type="button" data-d="1" aria-label="One ${name.toLowerCase()} bag more"><svg class="fv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 H19 M12 5 V19"/></svg></button></div></div>`,
+      ).join('') +
+      '<p class="fv-note">One backpack or handbag each is free and need not be counted. Your name and phone go to the driver.</p></fieldset>';
+    sw.closest('label').after(box);
+    copyCounterLook();
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-bag] button');
+      if (!b) return;
+      e.stopPropagation(); // the design's own counter handler is for its counters only
+      const k = b.parentElement.dataset.bag;
+      bags[k] = Math.max(0, Math.min(9, bags[k] + +b.dataset.d));
+      b.parentElement.querySelector('output').textContent = bags[k];
+      b.parentElement.querySelector('[data-d="-1"]').disabled = bags[k] === 0;
+      b.parentElement.querySelector('[data-d="1"]').disabled = bags[k] === 9;
+    });
+    const show = () => {
+      box.hidden = !sw.checked;
+      document.getElementById('d-flight').required = sw.checked;
+    };
+    sw.addEventListener('change', show);
+    show();
+  }
+  flightField();
+  addEventListener(
+    'submit',
+    (e) => {
+      if (e.target.id !== 'f21' || !S.car) return;
+      const m = document.getElementById('e-flight');
+      if (FLIGHT.test(flight())) {
+        if (m) m.hidden = true;
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (m) {
+        m.textContent = 'Type the flight number, like J2 8 or TK 334, so the driver can follow it.';
+        m.hidden = false;
+      }
+      document.getElementById('d-flight')?.focus();
+    },
+    true,
+  );
   const phone = () => {
     const p = (S.phone || '').replace(/[()-]/g, ' ').replace(/\s+/g, ' ').trim();
     return /^\+[0-9 ]{7,18}$/.test(p) ? p : undefined;
@@ -134,6 +223,7 @@
         guestName: (S.name || '').trim(),
         ...(phone() ? { guestPhone: phone() } : {}),
         ...(S.email ? { guestEmail: S.email.trim() } : {}),
+        ...(S.car ? { airportCar: { flight: flight(), luggage: { ...bags, special: [] } } } : {}),
       },
       key(),
     );
@@ -143,12 +233,7 @@
   }
 
   function prepare() {
-    if (!S.sel || !isLive()) {
-      if (S.sel && !L.notice) {
-        L.notice = true;
-        keep();
-        toast('A stay with an airport car is still a sample on this site, so this booking is not real yet');
-      }
+    if (!S.sel) {
       preparing = null;
       return;
     }

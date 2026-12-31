@@ -68,6 +68,10 @@ test('a ticket seller sees its departures and checks codes at the door; others a
     expect(again.result).toBe('used');
     const after = (await (await seller.get('/api/v1/partner/tickets/departures')).json()).departures.find((d: { day: string; time: string }) => d.day === day(0) && d.time === today);
     expect(after.checkedIn).toBe(2);
+    // A ticket used at the door cannot be cancelled.
+    const cancel = await guest.post(`/api/v1/tickets/orders/${now.id}/cancel`, { headers: { 'Idempotency-Key': key() } });
+    expect(cancel.status()).toBe(409);
+    expect((await cancel.json()).error.code).toBe('ticket_used');
   } else test.info().annotations.push({ type: 'note', description: 'No cruise left to book today: the door check of a good ticket was not run.' });
 
   // Others are refused.

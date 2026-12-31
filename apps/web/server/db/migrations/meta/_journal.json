@@ -134,6 +134,13 @@
       "when": 1798741051760,
       "tag": "0018_ticket_door_check",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798742397813,
+      "tag": "0019_hotel_airport_car",
+      "breakpoints": true
     }
   ]
 }
