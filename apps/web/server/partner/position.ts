@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import { PLACE_POINT, placeId } from '@/lib/transfers';
 import type { Db } from '../db';
@@ -49,8 +49,8 @@ export function kmBetween(a: { lat: number; lng: number }, b: { lat: number; lng
 }
 
 /** What the traveller sees: the driver's position while sharing and fresh, else nothing. */
-export async function driverPosition(db: Db, bookingId: string, step: string, pickup?: string) {
-  if (!SHARING.includes(step)) return null;
+export async function driverPosition(db: Db, bookingId: string, step: string, status: string, pickup?: string) {
+  if (status !== 'paid' || !SHARING.includes(step)) return null;
   const [p] = await db.select().from(ridePosition).where(eq(ridePosition.bookingId, bookingId));
   if (!p || Date.now() - p.at.getTime() > FRESH_MS) return null;
   const point = pickup ? PLACE_POINT[placeId(pickup) ?? ''] : undefined;
@@ -62,6 +62,12 @@ export async function driverPosition(db: Db, bookingId: string, step: string, pi
     // straight line to the pickup place, when it is a known place; road distance and arrival time need the maps account
     kmAway: point ? Math.round(kmBetween(p, point) * 10) / 10 : null,
   };
+}
+
+/** Backstop for rides that end some other way (no-show, left at "arrived", support cancels): drop readings over an hour old. */
+export async function sweepPositions(db: Db) {
+  const gone = await db.delete(ridePosition).where(lt(ridePosition.at, new Date(Date.now() - 60 * 60_000))).returning({ id: ridePosition.bookingId });
+  return gone.length;
 }
 
 /** Pickup or the end of the ride: the position goes. */

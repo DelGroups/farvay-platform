@@ -138,7 +138,7 @@ export async function ridesOf(db: Db, providerId: string) {
 /** What the traveller sees: the driver's first name, the car and plate, and the code until they are on board. */
 export async function travellerRide(db: Db, bookingId: string) {
   const [row] = await db
-    .select({ rd: ride, c: partnerCar, d: partnerDriver, from: transferRequest.fromPlace })
+    .select({ rd: ride, c: partnerCar, d: partnerDriver, from: transferRequest.fromPlace, status: booking.status })
     .from(ride)
     .innerJoin(partnerCar, eq(partnerCar.id, ride.carId))
     .innerJoin(partnerDriver, eq(partnerDriver.id, ride.driverId))
@@ -146,12 +146,12 @@ export async function travellerRide(db: Db, bookingId: string) {
     .innerJoin(transferRequest, eq(transferRequest.id, booking.requestId))
     .where(eq(ride.bookingId, bookingId));
   if (!row) return null;
-  const { rd, c, d, from } = row;
+  const { rd, c, d, from, status } = row;
   return {
     step: rd.step as Step,
     driver: d.name.split(/\s+/)[0]!,
     car: { model: c.model, plate: c.plate, type: c.car },
     pin: ['assigned', 'on_way', 'arrived'].includes(rd.step) ? rd.pin : null,
-    driverAt: await driverPosition(db, bookingId, rd.step, from),
+    driverAt: await driverPosition(db, bookingId, rd.step, status, from),
   };
 }
