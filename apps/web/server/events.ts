@@ -23,6 +23,8 @@ export async function record(
     | 'setting'
     | 'ticket_order'
     | 'ticket_payment'
+    | 'tour_booking'
+    | 'tour_payment'
     | 'auto_price'
     | 'partner_car'
     | 'partner_driver'

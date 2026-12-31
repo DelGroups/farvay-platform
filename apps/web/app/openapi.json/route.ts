@@ -209,6 +209,39 @@ const spec = {
       get: { operationId: 'listTrips', summary: 'Your trips from the planner, with offers so far.', security: [{ session: [] }], responses: { '200': ok } },
     },
     '/api/v1/trips/{id}': { get: { operationId: 'getTrip', security: [{ session: [] }], parameters: [pid], responses: { '200': ok, '404': err } } },
+    '/api/v1/tours': { get: { operationId: 'listTours', summary: 'Tours from Baku with a guide: days, small-group price per seat (children up to 11 half), usual private price. No sign-in. Prices are samples.', responses: { '200': ok } } },
+    '/api/v1/tours/{id}': {
+      get: {
+        operationId: 'getTourOnDay',
+        summary: 'One tour on one day (?day=YYYY-MM-DD): whether it goes, group seats left, the last moment to cancel for free.',
+        parameters: [pid, { name: 'day', in: 'query', schema: { type: 'string', format: 'date' } }],
+        responses: { '200': ok, '404': err, '422': err },
+      },
+    },
+    '/api/v1/tours/bookings': {
+      post: {
+        operationId: 'bookTour',
+        summary:
+          'mode group: seats in a small group at the fixed price; the answer has continueUrl, the payment page (15 minutes). mode private: a request to tour companies (car suv up to 3 people or van up to 6, place = hotel or street); offers appear on the booking within 6 hours. bags by number and size are required (or none: true). Free to cancel until 24 hours before a day tour, 3 days before a two-day tour. Group sign-in can be a guest session; private needs an email code.',
+        security: [{ session: [] }],
+        parameters: [idem],
+        responses: { '201': ok, '401': err, '409': err, '422': err, '429': err },
+      },
+      get: { operationId: 'listTourBookings', security: [{ session: [] }], responses: { '200': ok } },
+    },
+    '/api/v1/tours/bookings/{id}': { get: { operationId: 'getTourBooking', summary: 'A tour booking, with the companies\' offers for a private tour.', security: [{ session: [] }], parameters: [pid], responses: { '200': ok, '404': err } } },
+    '/api/v1/tours/bookings/{id}/offers/{offerId}/choose': {
+      post: {
+        operationId: 'chooseTourOffer',
+        summary: 'Choose a company\'s offer for a private tour. The answer has continueUrl, the payment page (15 minutes to pay).',
+        security: [{ session: [] }],
+        parameters: [pid, { name: 'offerId', in: 'path', required: true, schema: { type: 'string' } }, idem],
+        responses: { '200': ok, '404': err, '409': err },
+      },
+    },
+    '/api/v1/tours/bookings/{id}/cancel': {
+      post: { operationId: 'cancelTourBooking', summary: 'Take a private request back, or cancel: all the money back while free cancellation lasts, nothing back after it.', security: [{ session: [] }], parameters: [pid, idem], responses: { '200': ok, '404': err, '409': err } },
+    },
     '/api/v1/companies/{id}/reviews': {
       get: {
         operationId: 'companyReviews',

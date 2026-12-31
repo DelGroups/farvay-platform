@@ -68,7 +68,7 @@ export const verification = pgTable('verification', {
 export const provider = pgTable('provider', {
   id: id(),
   name: text('name').notNull(),
-  service: text('service').notNull(), // transfer | hotel | ticket
+  service: text('service').notNull(), // transfer | hotel | ticket | tour
   rating: integer('rating_x10'), // 4.8 -> 48
   reviews: integer('reviews').notNull().default(0),
   /** Sample companies stand in until real providers join. Never shown as real. */
@@ -820,4 +820,87 @@ export const paymentNotice = pgTable('payment_notice', {
   amountMinor: integer('amount_minor').notNull(),
   currency: text('currency').notNull(),
   receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* ---------- Tours from Baku (ADR 0027) ---------- */
+
+/**
+ * One tour booking. A small group is booked at its fixed price and paid at once (awaiting_payment -> paid).
+ * A private tour starts as a request to tour companies (asking); choosing an offer makes it awaiting_payment.
+ * Status: asking | awaiting_payment | paid | cancelled | withdrawn | expired.
+ */
+export const tourBooking = pgTable(
+  'tour_booking',
+  {
+    id: id(),
+    ref: text('ref').notNull().unique(),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => user.id),
+    tourId: text('tour_id').notNull(),
+    mode: text('mode').notNull(), // private | group
+    day: text('day').notNull(),
+    startAt: text('start_at').notNull(),
+    adults: integer('adults').notNull(),
+    children: integer('children').notNull(),
+    car: text('car'), // private: suv | van
+    lang: text('lang').notNull(),
+    /** Number of bags of each size, required (the luggage rule); {} with none = true means no suitcases. */
+    bags: jsonb('bags').notNull(),
+    /** Private: the hotel or street where the car comes. Group: null (everyone meets at the station). */
+    place: text('place'),
+    note: text('note'),
+    guestName: text('guest_name').notNull(),
+    guestEmail: text('guest_email'),
+    status: text('status').notNull(),
+    /** Set once there is a price: the group price, or the chosen company's offer. */
+    totalMinor: integer('total_minor'),
+    currency: text('currency').notNull().default('AZN'),
+    /** Private: offers are taken until this time (6 hours). */
+    answerBy: timestamp('answer_by', { withTimezone: true }),
+    /** While awaiting_payment: pay by this time. */
+    dueAt: timestamp('due_at', { withTimezone: true }),
+    freeCancelUntil: timestamp('free_cancel_until', { withTimezone: true }).notNull(),
+    offerId: text('offer_id'),
+    providerId: text('provider_id').references(() => provider.id),
+    createdAt: created(),
+  },
+  (t) => [index('tour_booking_customer').on(t.customerId), index('tour_booking_day').on(t.tourId, t.day)],
+);
+
+/** A tour company's price for a private tour request. Open for 24 hours. */
+export const tourOffer = pgTable(
+  'tour_offer',
+  {
+    id: id(),
+    bookingId: text('booking_id')
+      .notNull()
+      .references(() => tourBooking.id),
+    providerId: text('provider_id')
+      .notNull()
+      .references(() => provider.id),
+    priceMinor: integer('price_minor').notNull(),
+    /** What the price includes and about the car and guide: { tickets, lunch, carYear, langs, note }. */
+    detail: jsonb('detail').notNull(),
+    /** open | taken | not_taken | withdrawn */
+    status: text('status').notNull(),
+    validUntil: timestamp('valid_until', { withTimezone: true }).notNull(),
+    createdAt: created(),
+  },
+  (t) => [index('tour_offer_booking').on(t.bookingId), uniqueIndex('tour_offer_once').on(t.bookingId, t.providerId)],
+);
+
+export const tourPayment = pgTable('tour_payment', {
+  id: id(),
+  bookingId: text('booking_id')
+    .notNull()
+    .references(() => tourBooking.id),
+  gateway: text('gateway').notNull(),
+  amountMinor: integer('amount_minor').notNull(),
+  currency: text('currency').notNull(),
+  idempotencyKey: text('idempotency_key').notNull().unique(),
+  /** pending | captured | failed | voided | refunded */
+  status: text('status').notNull(),
+  refundedMinor: integer('refunded_minor').notNull().default(0),
+  createdAt: created(),
 });

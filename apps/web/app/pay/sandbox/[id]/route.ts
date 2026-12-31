@@ -4,6 +4,8 @@ import { getPaymentForCheckout } from '@/server/payments';
 import { getHotelPaymentForCheckout, hotelAnswer, hotelCompanies } from '@/server/hotels/service';
 import { hotelById } from '@/lib/hotels';
 import { getTicketPaymentForCheckout } from '@/server/tickets/service';
+import { getTourPaymentForCheckout } from '@/server/tours';
+import { tourById } from '@/lib/tours';
 import { newId } from '@/server/ids';
 import { sandboxNotices, takeNotice } from '@/server/payments/notice';
 
@@ -33,6 +35,8 @@ async function load(request: Request, id: string) {
   if (hotel && hotel.b.customerId === user.id) return { db, hotel };
   const ticket = await getTicketPaymentForCheckout(db, id);
   if (ticket && ticket.o.customerId === user.id) return { db, ticket };
+  const tour = await getTourPaymentForCheckout(db, id);
+  if (tour && tour.b.customerId === user.id) return { db, tour };
   return { error: notHere() };
 }
 
@@ -75,12 +79,27 @@ function ticketPage(r: NonNullable<Awaited<ReturnType<typeof getTicketPaymentFor
   return page('Payment', `${tag}<h1>${esc(word)}</h1><p>Tickets ${esc(o.ref)}: ${total}.</p><p><a href="/api/v1/tickets/orders/${esc(o.id)}">See the tickets</a></p>`);
 }
 
+function tourPage(r: NonNullable<Awaited<ReturnType<typeof getTourPaymentForCheckout>>>) {
+  const { p, b } = r;
+  const total = `${(p.amountMinor / 100).toFixed(0)} AZN`;
+  const name = esc(tourById(b.tourId)?.name ?? b.tourId);
+  const tag = '<span class="tag">Test payment, no real money</span>';
+  if (p.status === 'pending')
+    return page(
+      'Pay',
+      `${tag}<h1>Pay for ${name}</h1><p>Tour ${esc(b.ref)}, ${esc(b.day)}. This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Ride2Room.</p><p class="sum">${total}</p>${form('succeeded', 'The payment goes through', true)}${form('failed', 'The payment fails')}`,
+    );
+  const word = { captured: 'Paid', refunded: 'Paid back', failed: 'Not paid', voided: 'Not paid in time' }[p.status] ?? 'Not paid';
+  return page('Payment', `${tag}<h1>${esc(word)}</h1><p>Tour ${esc(b.ref)}, ${name}: ${total}.</p><p><a href="/api/v1/tours/bookings/${esc(b.id)}">See the booking</a></p>`);
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const r = await load(request, id);
   if (r.error) return r.error;
   if (r.hotel) return hotelPage(r.hotel, (await hotelCompanies(r.db!, [r.hotel.b.hotelId])).has(r.hotel.b.hotelId));
   if (r.ticket) return ticketPage(r.ticket);
+  if (r.tour) return tourPage(r.tour);
   const { p, b } = r.row!;
   const amount = `${(p.amountMinor / 100).toFixed(0)} ${esc(p.currency)}`;
   if (p.status !== 'pending')
@@ -107,7 +126,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return back;
   }
   // The test page plays the bank: it sends the same signed notice a real gateway would, through the same checks.
-  const p = r.hotel?.p ?? r.ticket?.p ?? r.row!.p;
+  const p = r.hotel?.p ?? r.ticket?.p ?? r.tour?.p ?? r.row!.p;
   const body = JSON.stringify({ id: newId(), payment: id, outcome: asked === 'succeeded' ? 'succeeded' : 'failed', amountMinor: p.amountMinor, currency: p.currency });
   const notice = sandboxNotices.read(new Headers({ 'r2r-signature': sandboxNotices.sign(body) }), body);
   await takeNotice(r.db!, 'sandbox', notice).catch(() => null);

@@ -2,11 +2,12 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db';
-import { hotelPayment, payment, paymentNotice, ticketPayment } from '../db/schema';
+import { hotelPayment, payment, paymentNotice, ticketPayment, tourPayment } from '../db/schema';
 import { ApiError } from '../errors';
 import { record } from '../events';
 import { settleHotelPayment } from '../hotels/service';
 import { settleTicketPayment } from '../tickets/service';
+import { settleTourPayment } from '../tours';
 import { settlePayment } from './index';
 
 // A gateway tells us how a payment ended by a signed notice to /api/v1/payments/notice/{gateway} (ADR 0023). We believe a
@@ -72,7 +73,7 @@ export function noticeReader(name: string): NoticeReader | null {
   return Object.hasOwn(READERS, name) ? READERS[name]! : null;
 }
 
-/** Which of our three payment kinds this is, with what we asked for. */
+/** Which of our payment kinds this is, with what we asked for. */
 async function findPayment(db: Db, id: string) {
   const [t] = await db.select({ amountMinor: payment.amountMinor, currency: payment.currency, gateway: payment.gateway, status: payment.status }).from(payment).where(eq(payment.id, id));
   if (t) return { kind: 'transfer' as const, ...t };
@@ -80,6 +81,8 @@ async function findPayment(db: Db, id: string) {
   if (h) return { kind: 'hotel' as const, ...h };
   const [k] = await db.select({ amountMinor: ticketPayment.amountMinor, currency: ticketPayment.currency, gateway: ticketPayment.gateway, status: ticketPayment.status }).from(ticketPayment).where(eq(ticketPayment.id, id));
   if (k) return { kind: 'ticket' as const, ...k };
+  const [o] = await db.select({ amountMinor: tourPayment.amountMinor, currency: tourPayment.currency, gateway: tourPayment.gateway, status: tourPayment.status }).from(tourPayment).where(eq(tourPayment.id, id));
+  if (o) return { kind: 'tour' as const, ...o };
   return null;
 }
 
@@ -112,7 +115,8 @@ export async function takeNotice(db: Db, gatewayName: string, n: Notice) {
     }
     if (p.kind === 'transfer') await settlePayment(db, n.paymentId, n.outcome);
     else if (p.kind === 'hotel') await settleHotelPayment(db, n.paymentId, n.outcome);
-    else await settleTicketPayment(db, n.paymentId, n.outcome);
+    else if (p.kind === 'ticket') await settleTicketPayment(db, n.paymentId, n.outcome);
+    else await settleTourPayment(db, n.paymentId, n.outcome);
   } catch (e) {
     // Not settled: forget the notice so the gateway's next try is taken again instead of answered as a repeat.
     await db.delete(paymentNotice).where(eq(paymentNotice.id, fresh.id));

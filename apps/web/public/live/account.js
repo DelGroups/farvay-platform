@@ -125,6 +125,8 @@
     cancelled: "Cancelled",
     declined: "The hotel had no room, nothing was taken",
     expired: "Not booked in time",
+    asking: "Waiting for tour companies' offers",
+    withdrawn: "Request taken back",
   };
   function view(t) {
     const hotel = t.kind === "hotel";
@@ -584,7 +586,7 @@
   const WHY_KEY = { transfer: "ride", hotel: "hotel", ticket: "tower" };
   const caseTrips = () =>
     data
-      ? [...data.upcoming, ...data.past].filter((t) => t.id && t.kind)
+      ? [...data.upcoming, ...data.past].filter((t) => t.id && WHY_KEY[t.kind])
       : [];
   const realAbout = () => {
     const l = caseTrips();
