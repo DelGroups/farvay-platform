@@ -77,8 +77,8 @@ export function getAuth(): Promise<Auth> {
 }
 
 /** The signed-in user for this request (cookie or bearer token), or null. */
-export async function currentUser(request: Request): Promise<{ id: string; email: string } | null> {
+export async function currentUser(request: Request): Promise<{ id: string; email: string; anonymous: boolean } | null> {
   const auth = await getAuth();
   const s = await auth.api.getSession({ headers: request.headers });
-  return s ? { id: s.user.id, email: s.user.email } : null;
+  return s ? { id: s.user.id, email: s.user.email, anonymous: Boolean((s.user as { isAnonymous?: boolean | null }).isAnonymous) } : null;
 }

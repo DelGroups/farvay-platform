@@ -10,6 +10,6 @@ export async function POST(request: Request) {
     const body = ReadInput.parse(await request.json().catch(() => ({})));
     const db = await getDb();
     const user = await currentUser(request);
-    return json(await readText(db, body.text, callerOf(request, user?.id)));
+    return json(await readText(db, body.text, callerOf(request, user)));
   });
 }

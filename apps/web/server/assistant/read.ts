@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
-import { sql } from 'drizzle-orm';
+import { lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { bakuToday, readRequest, sentenceOf, type Reading } from '@/lib/read-request';
 import type { Db } from '../db';
@@ -60,10 +60,17 @@ function provider(): 'claude' | 'standin' {
 export const readerInUse = provider;
 
 /** A caller is a signed-in user, or a hashed address (never stored as it is). */
-export function callerOf(request: Request, userId?: string) {
-  if (userId) return `u:${userId}`;
+export function callerOf(request: Request, user?: { id: string; anonymous?: boolean } | null) {
+  if (user && !user.anonymous) return `u:${user.id}`; // a guest gets a new account each session, so guests count by address
   const ip = (request.headers.get('x-forwarded-for') ?? '').split(',')[0]!.trim() || 'unknown';
   return 'a:' + createHash('sha256').update(`${process.env.BETTER_AUTH_SECRET ?? ''}:${ip}`).digest('hex').slice(0, 24);
+}
+
+/** Counts are only for today's caps: the daily clean-up job drops rows older than two days. */
+export async function sweepAssistantUse(db: Db) {
+  const keep = new Date(bakuToday().getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
+  const gone = await db.delete(assistantUse).where(lt(assistantUse.day, keep)).returning({ day: assistantUse.day });
+  return gone.length;
 }
 
 async function count(db: Db, dayKey: string, who: string, paid: boolean) {
@@ -117,13 +124,15 @@ export async function readText(db: Db, text: string, who: string) {
 
   let reading: Reading | null = null;
   let by: 'claude' | 'standin' = 'standin';
-  if (provider() === 'claude' && mine.paid < paidMax) {
-    const all = await count(db, today, '*', true); // counted before the call, so the cap holds under load
-    if (all.paid <= paidAllMax) {
-      await db
-        .update(assistantUse)
-        .set({ paid: sql`${assistantUse.paid} + 1` })
-        .where(sql`${assistantUse.day} = ${today} and ${assistantUse.who} = ${who}`);
+  if (provider() === 'claude') {
+    // Both caps are taken in one conditional update each, before the call, so parallel calls cannot slip past them.
+    const [mineOk] = await db
+      .update(assistantUse)
+      .set({ paid: sql`${assistantUse.paid} + 1` })
+      .where(sql`${assistantUse.day} = ${today} and ${assistantUse.who} = ${who} and ${assistantUse.paid} < ${paidMax}`)
+      .returning({ paid: assistantUse.paid });
+    const all = mineOk ? await count(db, today, '*', true) : null;
+    if (all && all.paid <= paidAllMax) {
       reading = await askClaude(text, today);
       if (reading) by = 'claude';
     }

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { readText } from '@/server/assistant/read';
+import { readText, sweepAssistantUse } from '@/server/assistant/read';
 import { getDb } from '@/server/db';
-import { setting } from '@/server/db/schema';
+import { assistantUse, setting } from '@/server/db/schema';
 import { bakuToday, readRequest, sentenceOf } from '@/lib/read-request';
 
 // Chista reading a request (ADR 0022): the stand-in reads like the Home page; the sentence handed back to the page reads the
@@ -51,6 +51,10 @@ test('a day has a cap per caller; the paid reader stays off without its key', as
   await expect(readText(db, 'and again', who)).rejects.toMatchObject({ status: 429 });
   expect((await readText(db, 'someone else', `${who}-2`)).by).toBe('standin');
   await db.delete(setting);
+  // Counts are kept two days, then the clean-up job drops them.
+  await db.insert(assistantUse).values({ day: '2020-01-01', who, reads: 1 });
+  expect(await sweepAssistantUse(db)).toBeGreaterThanOrEqual(1);
+  expect((await db.select().from(assistantUse)).every((r) => r.day > '2020-01-01')).toBe(true);
 });
 
 test('the API: anyone may ask, words are only data, nothing is booked', async ({ request }) => {
