@@ -25,7 +25,8 @@ export async function record(
     | 'auto_price'
     | 'partner_car'
     | 'partner_driver'
-    | 'review',
+    | 'review'
+    | 'price_offer',
   entityId: string,
   type: string,
   actor: string,

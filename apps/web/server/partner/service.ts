@@ -57,7 +57,7 @@ export async function rulesFor(db: Db) {
 
 export async function partnerMe(db: Db, p: Partner) {
   return {
-    company: { id: p.company.id, name: p.company.name, service: p.company.service, sample: p.company.sample },
+    company: { id: p.company.id, name: p.company.name, service: p.company.service, sample: p.company.sample, listing: p.company.listing },
     role: p.role,
     email: p.email,
     rules: await rulesFor(db),

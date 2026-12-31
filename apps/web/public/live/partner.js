@@ -176,10 +176,92 @@
         won.filter((b) => b.d === 0).map((b) => [b.h, 45, b.t, '', b.who, b.id]),
       );
     }
+    if (kind === 'room') await loadHotel();
     draw();
   }
 
-  /* ---------- cars and drivers ---------- */
+  /* ---------- a hotel: bookings to answer and "better price" questions ---------- */
+  const dateOff = (ymd) => Math.round((Date.parse(ymd) - Date.parse(bakuNow().toISOString().slice(0, 10))) / 864e5);
+  const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  async function loadHotel() {
+    const [bk, qs] = await Promise.all([call('GET', '/api/v1/partner/hotel/bookings'), call('GET', '/api/v1/partner/hotel/price-questions')]);
+    S.sent = {};
+    fill(
+      REQ.room,
+      qs.questions.map((q) => {
+        const left = minsLeft(q.answerBy);
+        return {
+          id: q.id,
+          t: `${plural(q.nights, 'night')}, ${q.rooms > 1 ? plural(q.rooms, 'room') : esc(q.room.name).toLowerCase()}`,
+          d: dateOff(q.checkIn),
+          h: '',
+          pp: q.adults + q.children,
+          left,
+          of: left > 1440 ? 'offerFar' : left > 90 ? 'offerLong' : left > 30 ? 'offerMid' : 'offerShort',
+          last: q.shown,
+          sug: q.shown,
+          ask: q.shown,
+          cls: `${esc(q.room.name)}${q.breakfast ? ' with breakfast' : ''}`,
+          need: q.children ? [plural(q.children, 'child') + ' in the room'] : [],
+          nights: q.nights,
+        };
+      }),
+    );
+    const live = bk.bookings.filter((b) => b.status === 'waiting_hotel' || b.status === 'confirmed');
+    fill(
+      BK.room,
+      live.map((b) => ({
+        id: b.id,
+        t: `${esc(b.guestName)}, ${plural(b.nights, 'night')}`,
+        d: dateOff(b.checkIn),
+        who: esc(b.guestName),
+        pp: b.adults + b.children,
+        cls: `${b.rooms > 1 ? b.rooms + ' x ' : ''}${esc(b.room.name)}${b.breakfast ? ' with breakfast' : ''}`,
+        az: b.total,
+        no: b.ref,
+        st: b.status === 'waiting_hotel' ? 0 : 1,
+        need: b.children ? [plural(b.children, 'child') + ' in the room'] : [],
+        nights: b.nights,
+        left: b.answerBy ? Math.max(1, minsLeft(b.answerBy)) : 0,
+        pay: b.payAtHotel
+          ? 'Pays you at the desk. The card was checked'
+          : b.status === 'waiting_hotel'
+            ? 'Held on the guest’s card. Taken when you confirm'
+            : 'Paid to Ride2Room',
+      })),
+    );
+    fill(
+      DAY.room,
+      live.filter((b) => b.status === 'confirmed' && dateOff(b.checkIn) === 0).map((b) => ['14:00', 60, `${esc(b.guestName)} arrives`, `${esc(b.room.name)}, ${plural(b.nights, 'night')}`, '', b.id]),
+    );
+  }
+  const hotelLive = () => me && S.kind === 'room';
+  addEventListener(
+    'click',
+    (e) => {
+      if (!hotelLive()) return;
+      const ok = e.target.closest && e.target.closest('[data-ok]');
+      const cant = e.target.closest && e.target.closest('[data-a="cant"]');
+      if (!ok && !cant) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const id = ok ? ok.dataset.ok : arg;
+      const b = BK.room.find((x) => x.id === id);
+      const answer = (yes) =>
+        call('POST', `/api/v1/partner/hotel/bookings/${id}/answer`, { answer: yes ? 'yes' : 'no' }, key()).then(
+          async () => {
+            await loadHotel();
+            go('bookings');
+            toast(yes ? 'Confirmed. The guest knows' : 'Said no. The guest gets other hotels and the money back');
+          },
+          (err) => toast(err.message),
+        );
+      if (ok) return answer(true);
+      if (!b || b.st !== 0) return toast('For a confirmed guest, write to Ride2Room support from Help, and we find the guest another room.');
+      ask('No room for this guest?', '<p>The guest gets other hotels at once, and the held money goes back to their card.</p>', 'Say no', () => void answer(false), 1, 'Keep it');
+    },
+    true,
+  );
   // The sample company keeps the design's ids (corolla, elvin...), so its photos and texts show; real ids stay as they are.
   const shortId = (id, prefix) => (id.startsWith(prefix) ? id.slice(prefix.length) : id);
   const REAL = {};
@@ -601,6 +683,21 @@
           }
         })();
       }
+      if (f.id === 'f-offer' && hotelLive()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!F.az) return bad('#o-az', '#e-az', 'Type a price.');
+        const id = arg;
+        call('POST', `/api/v1/partner/hotel/price-questions/${id}`, { total: Number(F.az) }, key()).then(
+          async () => {
+            F = {};
+            await loadHotel();
+            go('requests');
+            toast('Your lower price is with the traveller');
+          },
+          (err) => toast(err.message),
+        );
+      }
       if (f.id === 'f-offer' && me && S.kind === 'car') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -632,6 +729,25 @@
     },
     true,
   );
+
+  // A hotel with no lower price says so, and the question closes for the traveller at once.
+  if (typeof A === 'object' && A && A.decline) {
+    const decline = A.decline;
+    A.decline = function () {
+      if (!hotelLive()) return decline.apply(this, arguments);
+      const id = arg;
+      ask('No lower price?', '<p>The traveller hears at once that the shown price stays.</p>', 'No lower price', () => {
+        call('POST', `/api/v1/partner/hotel/price-questions/${id}`, { total: null }, key()).then(
+          async () => {
+            await loadHotel();
+            go('requests');
+            toast('The traveller knows');
+          },
+          (err) => toast(err.message),
+        );
+      }, 0, 'Keep it');
+    };
+  }
 
   // "Send it again" on the code step.
   if (typeof A === 'object' && A) {
