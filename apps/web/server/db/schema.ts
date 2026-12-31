@@ -774,3 +774,14 @@ export const assistantUse = pgTable(
   },
   (t) => [primaryKey({ columns: [t.day, t.who] })],
 );
+
+/** Every notice a payment gateway sent us, once (ADR 0023): repeats are answered the same and never settle twice. */
+export const paymentNotice = pgTable('payment_notice', {
+  id: text('id').primaryKey(), // `${gateway}:${the gateway's own notice id}`
+  gateway: text('gateway').notNull(),
+  paymentId: text('payment_id').notNull(),
+  outcome: text('outcome').notNull(),
+  amountMinor: integer('amount_minor').notNull(),
+  currency: text('currency').notNull(),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+});

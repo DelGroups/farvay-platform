@@ -1,9 +1,11 @@
 import { currentUser } from '@/server/auth';
 import { getDb } from '@/server/db';
-import { getPaymentForCheckout, settlePayment } from '@/server/payments';
-import { getHotelPaymentForCheckout, hotelAnswer, hotelCompanies, settleHotelPayment } from '@/server/hotels/service';
+import { getPaymentForCheckout } from '@/server/payments';
+import { getHotelPaymentForCheckout, hotelAnswer, hotelCompanies } from '@/server/hotels/service';
 import { hotelById } from '@/lib/hotels';
-import { getTicketPaymentForCheckout, settleTicketPayment } from '@/server/tickets/service';
+import { getTicketPaymentForCheckout } from '@/server/tickets/service';
+import { newId } from '@/server/ids';
+import { sandboxNotices, takeNotice } from '@/server/payments/notice';
 
 // The sandbox gateway's own page: a stand-in for the bank's page until Del names the real gateway.
 // No card is asked for and no money moves. Turned off with PAYMENTS_SANDBOX=0.
@@ -97,16 +99,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (r.error) return r.error;
   const data = await request.formData();
   const asked = String(data.get('outcome'));
-  if (r.hotel) {
-    // A hotel whose company has joined answers only in its own panel, never from the traveller's test page.
-    if ((asked === 'hotel_yes' || asked === 'hotel_no') && !(await hotelCompanies(r.db!, [r.hotel.b.hotelId])).has(r.hotel.b.hotelId)) await hotelAnswer(r.db!, r.hotel.b.id, asked === 'hotel_yes' ? 'yes' : 'no', `provider:${r.hotel.b.hotelId}`).catch(() => null);
-    else await settleHotelPayment(r.db!, id, asked === 'succeeded' ? 'succeeded' : 'failed');
-    return new Response(null, { status: 303, headers: { Location: `/pay/sandbox/${id}` } });
+  const back = new Response(null, { status: 303, headers: { Location: `/pay/sandbox/${id}` } });
+  // A hotel whose company has joined answers only in its own panel, never from the traveller's test page.
+  if (r.hotel && (asked === 'hotel_yes' || asked === 'hotel_no')) {
+    if (!(await hotelCompanies(r.db!, [r.hotel.b.hotelId])).has(r.hotel.b.hotelId))
+      await hotelAnswer(r.db!, r.hotel.b.id, asked === 'hotel_yes' ? 'yes' : 'no', `provider:${r.hotel.b.hotelId}`).catch(() => null);
+    return back;
   }
-  if (r.ticket) {
-    await settleTicketPayment(r.db!, id, asked === 'succeeded' ? 'succeeded' : 'failed');
-    return new Response(null, { status: 303, headers: { Location: `/pay/sandbox/${id}` } });
-  }
-  await settlePayment(r.db!, id, asked === 'succeeded' ? 'succeeded' : 'failed');
-  return new Response(null, { status: 303, headers: { Location: `/pay/sandbox/${id}` } });
+  // The test page plays the bank: it sends the same signed notice a real gateway would, through the same checks.
+  const p = r.hotel?.p ?? r.ticket?.p ?? r.row!.p;
+  const body = JSON.stringify({ id: newId(), payment: id, outcome: asked === 'succeeded' ? 'succeeded' : 'failed', amountMinor: p.amountMinor, currency: p.currency });
+  const notice = sandboxNotices.read(new Headers({ 'r2r-signature': sandboxNotices.sign(body) }), body);
+  await takeNotice(r.db!, 'sandbox', notice).catch(() => null);
+  return back;
 }
