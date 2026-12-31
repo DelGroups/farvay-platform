@@ -414,6 +414,22 @@
         .join('')}</ul>`
     );
   };
+  // Phone photos are 3 to 8 MB: made smaller on the phone first (at most 2000 px, JPEG), which also turns HEIC into JPEG.
+  async function smaller(f) {
+    try {
+      const bm = await createImageBitmap(f, { imageOrientation: 'from-image' });
+      const k = Math.min(1, 2000 / Math.max(bm.width, bm.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(bm.width * k);
+      cv.height = Math.round(bm.height * k);
+      cv.getContext('2d').drawImage(bm, 0, 0, cv.width, cv.height);
+      bm.close();
+      const out = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85));
+      return out || f;
+    } catch {
+      return f; // not a picture this browser can read: the server says why
+    }
+  }
   if (typeof A !== 'undefined') {
     const designShoot = A.shoot;
     A.shoot = function (...a) {
@@ -433,7 +449,7 @@
         if (!f) return;
         const fd = new FormData();
         fd.append('shot', String(i));
-        fd.append('photo', f);
+        fd.append('photo', await smaller(f), 'photo.jpg');
         toast('Sending the photo');
         try {
           const r = await fetch(`/api/v1/partner/cars/${encodeURIComponent(c.realId)}/photos`, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } });

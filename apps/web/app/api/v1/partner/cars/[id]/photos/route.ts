@@ -13,8 +13,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   return api(request, async (ctx) => {
     const p = await partnerOf(ctx.db, ctx.user);
-    if (Number(request.headers.get('content-length') ?? 0) > MAX_BYTES + 64 * 1024)
-      throw new ApiError(413, 'photo_too_big', 'The photo is bigger than 12 MB. Take it again with the phone camera.');
+    // The size is known before reading: a body without a length is refused, so nothing big is read into memory.
+    const length = request.headers.get('content-length');
+    if (!length) throw new ApiError(411, 'length_required', 'Send the photo with a Content-Length.');
+    if (Number(length) > MAX_BYTES + 64 * 1024) throw new ApiError(413, 'photo_too_big', 'The photo is bigger than 4 MB. Take it again with the phone camera.');
     let form: FormData;
     try {
       form = await request.formData();

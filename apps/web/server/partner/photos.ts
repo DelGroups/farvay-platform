@@ -20,12 +20,13 @@ import type { Partner } from './service';
 export const SHOTS = ['Front corner', 'Back corner', 'Whole side', 'Straight front', 'Front seats', 'Back seat', 'Boot', 'Charger and water', 'Child seat', 'Car papers'];
 export const PAPERS = 9;
 const OPTIONAL = new Set([8]);
-export const MAX_BYTES = 12 * 1024 * 1024;
+// The page makes each photo smaller before sending (about 0.5 MB); hosting refuses bodies over about 4.5 MB anyway.
+export const MAX_BYTES = 4 * 1024 * 1024;
 const FORMATS = new Set(['jpeg', 'png', 'webp', 'avif', 'heif']);
 
 /** Turns what the phone sent into the stored photo, or refuses it. */
 export async function cleanPhoto(input: Uint8Array) {
-  if (input.byteLength > MAX_BYTES) throw new ApiError(413, 'photo_too_big', 'The photo is bigger than 12 MB. Take it again with the phone camera.');
+  if (input.byteLength > MAX_BYTES) throw new ApiError(413, 'photo_too_big', 'The photo is bigger than 4 MB. Take it again with the phone camera.');
   let meta: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
   try {
     meta = await sharp(input, { limitInputPixels: 60_000_000 }).metadata();
@@ -134,11 +135,13 @@ export async function carsToCheck(db: Db) {
     .select({ c: partnerCar, company: provider.name })
     .from(partnerCar)
     .innerJoin(provider, eq(provider.id, partnerCar.providerId))
-    .where(eq(partnerCar.status, 'checking'))
+    .where(inArray(partnerCar.status, ['checking', 'ready']))
     .orderBy(partnerCar.createdAt)
-    .limit(200);
+    .limit(500);
   const rows = await newest(db, cars.map((x) => x.c.id));
-  return cars.map(({ c, company }) => {
+  // A ready car is listed again when it has new photos the team has not seen.
+  const listed = cars.filter(({ c }) => c.status === 'checking' || rows.some((r) => r.carId === c.id && !r.verdict));
+  return listed.slice(0, 200).map(({ c, company }) => {
     const mine = rows.filter((r) => r.carId === c.id);
     const needed = SHOTS.map((_, i) => i).filter((i) => !OPTIONAL.has(i));
     return {
@@ -152,6 +155,8 @@ export async function carsToCheck(db: Db) {
       photos: mine.length,
       missing: needed.filter((i) => !mine.some((r) => r.shot === i)).map((i) => SHOTS[i]),
       takeAgain: mine.filter((r) => r.verdict === 'redo').length,
+      status: c.status,
+      newPhotos: mine.filter((r) => !r.verdict).length,
     };
   });
 }
@@ -177,15 +182,24 @@ export const RedoInput = z.object({ note: z.string().trim().min(3).max(200) }).s
 
 /** Ask for one photo again, with a note the company sees. */
 export async function askAgain(db: Db, st: Staff, carId: string, photoId: string, input: z.infer<typeof RedoInput>) {
-  return db.transaction(async (tx) => {
+  const providerId = await db.transaction(async (tx) => {
     const [r] = await tx.select().from(carPhoto).where(and(eq(carPhoto.id, photoId), eq(carPhoto.carId, carId))).for('update');
     if (!r) throw notFound('photo');
     if (r.verdict) throw new ApiError(409, 'already_checked', 'Somebody on the team already looked at this photo.');
     const by = `staff:${st.member.id}`;
     await tx.update(carPhoto).set({ verdict: 'redo', note: input.note, verdictBy: by, verdictAt: new Date() }).where(eq(carPhoto.id, r.id));
     await record(tx, 'partner_car', carId, 'partner_car.photo_take_again', by, { photo: r.id, shot: r.shot, note: input.note });
-    return { ok: true };
+    // A ready car whose new photo is not right gets no requests until it is checked again.
+    const back = await tx
+      .update(partnerCar)
+      .set({ status: 'checking' })
+      .where(and(eq(partnerCar.id, carId), eq(partnerCar.status, 'ready')))
+      .returning({ providerId: partnerCar.providerId });
+    if (back.length) await record(tx, 'partner_car', carId, 'partner_car.back_to_checking', by, { photo: r.id });
+    return back[0]?.providerId ?? null;
   });
+  if (providerId) await syncAutoCars(db, providerId);
+  return { ok: true };
 }
 
 /** The car is checked: every needed photo is in and none waits to be taken again. It gets requests from now on. */
@@ -193,8 +207,8 @@ export async function markReady(db: Db, st: Staff, carId: string) {
   const out = await db.transaction(async (tx) => {
     const [c] = await tx.select().from(partnerCar).where(eq(partnerCar.id, carId)).for('update');
     if (!c || c.status === 'removed') throw notFound('car');
-    if (c.status === 'ready') throw new ApiError(409, 'already_ready', 'This car is ready already.');
     const rows = await newest(tx, [c.id]);
+    if (c.status === 'ready' && !rows.some((r) => !r.verdict)) throw new ApiError(409, 'already_ready', 'This car is ready already, with no new photos.');
     const missing = SHOTS.map((_, i) => i).filter((i) => !OPTIONAL.has(i) && !rows.some((r) => r.shot === i));
     if (missing.length) throw new ApiError(409, 'photos_missing', `Photos still missing: ${missing.map((i) => SHOTS[i]).join(', ')}.`);
     if (rows.some((r) => r.verdict === 'redo')) throw new ApiError(409, 'photos_to_take_again', 'Some photos wait to be taken again.');
@@ -202,9 +216,16 @@ export async function markReady(db: Db, st: Staff, carId: string) {
     const waiting = rows.filter((r) => !r.verdict).map((r) => r.id);
     if (waiting.length) await tx.update(carPhoto).set({ verdict: 'ok', verdictBy: by, verdictAt: new Date() }).where(inArray(carPhoto.id, waiting));
     await tx.update(partnerCar).set({ status: 'ready' }).where(eq(partnerCar.id, c.id));
-    await record(tx, 'partner_car', c.id, 'partner_car.checked_ready', by, { photos: rows.map((r) => r.id) });
+    await record(tx, 'partner_car', c.id, c.status === 'ready' ? 'partner_car.new_photos_checked' : 'partner_car.checked_ready', by, { photos: rows.map((r) => r.id) });
     return c.providerId;
   });
   await syncAutoCars(db, out);
   return { ok: true };
+}
+
+/** A car taken off the list: its papers are personal data, so their files go (the rows stay as history, with no file). */
+export async function dropPapers(db: Db, carId: string) {
+  const rows = await db.select().from(carPhoto).where(and(eq(carPhoto.carId, carId), eq(carPhoto.shot, PAPERS)));
+  const store = fileStore(db);
+  for (const r of rows) await store.remove(r.fileKey);
 }

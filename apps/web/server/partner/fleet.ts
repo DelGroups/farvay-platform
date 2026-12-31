@@ -7,6 +7,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId } from '../ids';
 import { getSetting } from '../settings';
+import { dropPapers } from './photos';
 import { LEVEL_YEAR, type Partner } from './service';
 
 /*
@@ -101,6 +102,7 @@ export async function removeCar(db: Db, p: Partner, id: string) {
   if (!row) throw notFound('car');
   await record(db, 'partner_car', id, 'car.removed', `user:${p.userId}`, {});
   await syncAutoCars(db, p.company.id);
+  await dropPapers(db, id);
   return { removed: true };
 }
 

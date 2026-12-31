@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import type { Staff } from '@/server/admin/access';
 import { getDb } from '@/server/db';
 import { carPhoto, event, partnerCar, provider } from '@/server/db/schema';
-import { addCar } from '@/server/partner/fleet';
+import { addCar, removeCar } from '@/server/partner/fleet';
 import { addPhoto, askAgain, carPhotos, carsToCheck, cleanPhoto, markReady, partnerPhotoFile, teamPhotoFile } from '@/server/partner/photos';
 import type { Partner } from '@/server/partner/service';
 
@@ -85,6 +85,21 @@ test('a car is ready only after its photos are in and checked, and only its comp
   const types = (await db.select().from(event).where(eq(event.entityId, car.id))).map((e) => e.type);
   expect(types).toEqual(expect.arrayContaining(['partner_car.photo_added', 'partner_car.photo_take_again', 'partner_car.checked_ready']));
   expect((await db.select().from(carPhoto).where(eq(carPhoto.carId, car.id))).length).toBe(10);
+
+  // A new photo of a ready car goes to the team again; asked again, the car stops getting requests until it is checked.
+  const swap = await addPhoto(db, owner, car.id, 0, await jpeg());
+  expect((await carsToCheck(db)).find((c) => c.id === car.id)).toMatchObject({ status: 'ready', newPhotos: 1 });
+  await askAgain(db, staff, car.id, swap.id, { note: 'This is not the same car.' });
+  expect((await db.select().from(partnerCar).where(eq(partnerCar.id, car.id)))[0]!.status).toBe('checking');
+  await addPhoto(db, owner, car.id, 0, await jpeg());
+  await markReady(db, staff, car.id);
+  const fresh = await addPhoto(db, owner, car.id, 1, await jpeg());
+  await markReady(db, staff, car.id); // a ready car's new photos are checked
+  expect((await carPhotos(db, owner, car.id)).shots[1]!.photo).toMatchObject({ id: fresh.id, state: 'checked' });
+
+  // A car taken off the list: its papers' file is gone.
+  await removeCar(db, owner, car.id);
+  await expect(teamPhotoFile(db, car.id, papers.id)).rejects.toMatchObject({ status: 404 });
 });
 
 test('a car missing photos is not marked ready', async ({}, info) => {

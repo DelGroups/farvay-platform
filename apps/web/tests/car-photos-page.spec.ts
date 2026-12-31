@@ -28,10 +28,16 @@ test('a company sends its car photos from the panel and sees them waiting for th
   await page.getByRole('link', { name: 'Go on with the photos' }).click();
   await expect(page.getByRole('heading', { name: 'Front corner' })).toBeVisible();
 
-  const photo = await sharp({ create: { width: 1200, height: 900, channels: 3, background: { r: 30, g: 60, b: 120 } } }).jpeg().toBuffer();
+  // A big phone photo (over 4 MB): the page makes it smaller before sending.
+  const photo = await sharp({ create: { width: 4000, height: 3000, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 40 } } })
+    .jpeg({ quality: 95 })
+    .toBuffer();
+  expect(photo.byteLength).toBeGreaterThan(4 * 1024 * 1024);
+  const upload = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/photos'));
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Take the photo' }).click();
   await (await chooser).setFiles({ name: 'front.jpg', mimeType: 'image/jpeg', buffer: photo });
+  expect((await upload).status()).toBe(201); // the server refuses anything over 4 MB, so the page sent less
   await expect(page.getByRole('heading', { name: 'Back corner' })).toBeVisible();
 
   // Not a photo: the page says why, and stays on the same shot.
