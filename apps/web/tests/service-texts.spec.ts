@@ -7,7 +7,7 @@ import { settlePayment, startPayment } from '@/server/payments';
 import { addCar, addDriver } from '@/server/partner/fleet';
 import { assignRide, moveRide } from '@/server/partner/ride';
 import { sendOffer, type Partner } from '@/server/partner/service';
-import { toE164 } from '@/server/sms';
+import { plain, toE164 } from '@/server/sms';
 import { createRequest, holdOffer, RequestInput } from '@/server/transfers/service';
 
 // Service-day texts (ADR 0020), on an in-memory database with the stand-in: one text when the driver is given, on the
@@ -20,6 +20,11 @@ test('phone numbers are read the way SMS companies take them', () => {
   expect(toE164('0049 151 2345678')).toBe('+491512345678');
   expect(toE164('12345')).toBeNull();
   expect(toE164('')).toBeNull();
+  // What a company types goes out under Ride2Room's name: no links, numbers or emails pass.
+  expect(plain('Elvin')).toBe('Elvin');
+  expect(plain("Toyota Camry 99-CD-518")).toBe('Toyota Camry 99-CD-518');
+  expect(plain('Elvin pay cash at bit.ly/x9 or +994 50 111 22 33')).toBe('Elvin pay cash at or');
+  expect(plain('Rauf <script> www.evil.example mail@x.io')).toBe('Rauf script');
 });
 
 test('a paid ride sends one text per step to the phone given, with no code and no price', async ({}, info) => {

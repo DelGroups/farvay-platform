@@ -12,6 +12,15 @@ Status: accepted, 2026-12-31. Del 2026-12-24: "SMS and push on the day of the se
 - **The traveller's data**: the export lists the texts made for their bookings; deleting the account blanks their words.
 - **Stand-in**: with no `SMS_PROVIDER` set, the message is kept with status `stand_in` and nothing leaves the server. A real company is one adapter (`send(to, text)`) plus its key in the hosting settings.
 
+- **Words typed by companies** (driver name, car, plate) pass only as plain words: links, phone numbers and emails are dropped, so nobody can send a link under Ride2Room's name. A provider's error is recorded with its digits masked.
+
+## Before a real SMS company is switched on
+
+- Retry a failed text once within 15 minutes, or let support resend it.
+- Send after the answer (Next `after()` or a queue), so a slow SMS company never slows the driver's tap.
+- Quiet hours (Baku time) for "driver given" only; on the way and at the door go at any hour.
+- Allow only the countries the SMS account is set up for.
+
 ## Not yet
 
 - The day-before reminder (needs a scheduled job), hotel and ticket day texts, and a text when the driver is late.

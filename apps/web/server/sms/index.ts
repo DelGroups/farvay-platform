@@ -49,16 +49,33 @@ export function toE164(raw: string | null | undefined): string | null {
 const bakuTime = (d: Date) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
 
+/**
+ * Names and plates are typed by the company and go out under Ride2Room's name, so only plain words pass: no links,
+ * no phone numbers, no emails, only letters, digits, spaces and . , - ' (anything else is dropped), at most 40 characters.
+ */
+export function plain(raw: string): string {
+  return raw
+    .replace(/(https?:\/\/|www\.)\S*/gi, ' ')
+    .replace(/\S+@\S+/g, ' ')
+    .replace(/\S*\.(com|net|org|az|ru|io|me|link|ly|xyz|top|site|online|app)\b\S*/gi, ' ')
+    .replace(/\+?\d[\d\s().-]{6,}\d/g, ' ')
+    .replace(/[^\p{L}\p{N} .,'-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40);
+}
+
 /** The words of each message: short, plain, in English, with no price and no code (the code stays on the trip page). */
 async function words(db: Db, kind: TextKind, b: typeof booking.$inferSelect) {
   const r = await travellerRide(db, b.id);
   if (!r) return null;
   const [rq] = await db.select({ at: transferRequest.pickupAt }).from(transferRequest).where(eq(transferRequest.id, b.requestId));
-  const car = `${r.car.model.split(',')[0]} ${r.car.plate}`;
+  const car = plain(`${r.car.model.split(',')[0]} ${r.car.plate}`);
+  const driver = plain(r.driver) || 'Your driver';
   const page = `${SITE_URL}/account#trips`;
-  if (kind === 'ride_assigned') return `Ride2Room ${b.ref}: your driver for ${rq ? bakuTime(rq.at) : 'your ride'} is ${r.driver}, ${car}. Your code for the driver is on your trip page: ${page}`;
-  if (kind === 'ride_on_way') return `Ride2Room ${b.ref}: ${r.driver} is on the way in the ${car}.`;
-  return `Ride2Room ${b.ref}: ${r.driver} is here, ${car}. Show your code from the trip page: ${page}`;
+  if (kind === 'ride_assigned') return `Ride2Room ${b.ref}: your driver for ${rq ? bakuTime(rq.at) : 'your ride'} is ${driver}, ${car}. Your code for the driver is on your trip page: ${page}`;
+  if (kind === 'ride_on_way') return `Ride2Room ${b.ref}: ${driver} is on the way in the ${car}.`;
+  return `Ride2Room ${b.ref}: ${driver} is here, ${car}. Show your code from the trip page: ${page}`;
 }
 
 /** Sends one service text for a ride step, at most once per booking and kind. Never throws. */
@@ -84,7 +101,7 @@ export async function rideText(db: Db, bookingId: string, kind: TextKind): Promi
       await record(db, 'booking', bookingId, `booking.text_${status}`, 'system', { kind });
     } catch (e) {
       await db.update(serviceText).set({ status: 'failed' }).where(and(eq(serviceText.id, id), eq(serviceText.status, 'sending')));
-      await record(db, 'booking', bookingId, 'booking.text_failed', 'system', { kind, why: String((e as Error).message).slice(0, 200) });
+      await record(db, 'booking', bookingId, 'booking.text_failed', 'system', { kind, why: String((e as Error).message).replace(/\d/g, '#').slice(0, 120) });
     }
   } catch (e) {
     console.error('[sms] service text not made', (e as Error).message);
