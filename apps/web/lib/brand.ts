@@ -29,9 +29,15 @@ export function logoSvg(): string {
  * size stays), and the old name in words becomes the brand. Lower-case "farvay" is left alone: it is in storage keys,
  * ids and file names that must not change.
  */
+const ICONS = '<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">';
+
 export function withBrand(text: string): string {
   const svg = logoSvg();
   let out = text.replace(/<svg class="(logo[^"]*)"[^>]*>[\s\S]*?<\/svg>/g, (_m, cls: string) => svg.replace('<svg', `<svg class="${cls}" role="img" aria-label="${BRAND}"`));
   out = out.replace(/\bFarvay\b/g, BRAND).replace(/\bFARVAY\b/g, BRAND.toUpperCase());
+  // The designs use --lg only for the logo accent; on light backgrounds the Ride2Room accent is #DB7412.
+  out = out.replace(/--lg:#A67B27/g, '--lg:#DB7412');
+  if (out.includes('</head>') && !out.includes('rel="icon"'))
+    out = out.replace('</head>', `${ICONS}</head>`);
   return out;
 }
