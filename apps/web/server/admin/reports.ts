@@ -1,4 +1,4 @@
-import { and, gte, inArray, sql } from 'drizzle-orm';
+import { and, gte, inArray, sql, isNotNull } from 'drizzle-orm';
 import { HOTELS } from '@/lib/hotels';
 import type { Db } from '../db';
 import { booking, hotelBooking, hotelPayment, offer, payment, priceRequest, provider, supportCase, ticketItem, ticketOrder, ticketPayment, transferRequest } from '../db/schema';
@@ -51,7 +51,12 @@ export async function reports(db: Db, now = new Date()) {
     .select({ id: ticketOrder.id, total: ticketOrder.totalMinor })
     .from(ticketOrder)
     .where(and(gte(ticketOrder.createdAt, since), inArray(ticketOrder.status, ['paid'])));
-  const booked = rides.length + stays.length + orders.length;
+  // An airport car booked with a stay is part of that stay (one payment), so it is not counted again as a ride.
+  const withStay = new Set(
+    (await db.select({ id: hotelBooking.rideBookingId }).from(hotelBooking).where(isNotNull(hotelBooking.rideBookingId))).map((r) => r.id),
+  );
+  const ownRides = rides.filter((r) => !withStay.has(r.id));
+  const booked = ownRides.length + stays.length + orders.length;
 
   // Money that stayed with Ride2Room's payments: taken minus what went back.
   const kept = (rows: { amount: number; refunded?: number; status: string }[], ok: string[]) =>
@@ -63,7 +68,7 @@ export async function reports(db: Db, now = new Date()) {
   };
   const rules = await rulesFor(db);
   const shares = { Rides: share(rules['share.car']), Hotels: share(rules['share.room']), Tickets: share(rules['share.tick']) };
-  const counts = { Rides: rides.length, Hotels: stays.length, Tickets: orders.length };
+  const counts = { Rides: ownRides.length, Hotels: stays.length, Tickets: orders.length };
   const services = (['Rides', 'Hotels', 'Tickets'] as const).map((s) => ({
     service: s,
     bookings: counts[s],

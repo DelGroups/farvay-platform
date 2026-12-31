@@ -34,7 +34,11 @@ export async function changeNote(db: Db, st: Staff, slug: string, input: z.infer
     const [last] = await tx.select().from(knowledgeNote).where(eq(knowledgeNote.slug, slug)).orderBy(desc(knowledgeNote.version)).limit(1).for('update');
     if (!last) throw notFound('note');
     const id = newId();
-    await tx.insert(knowledgeNote).values({ id, slug, version: last.version + 1, city: last.city, title: last.title, body: input.body, by: actor(st) });
+    try {
+      await tx.insert(knowledgeNote).values({ id, slug, version: last.version + 1, city: last.city, title: last.title, body: input.body, by: actor(st) });
+    } catch {
+      throw new ApiError(409, 'note_changed', 'Someone saved this note a moment ago. Reload it and try again.');
+    }
     await record(tx, 'knowledge_note', slug, 'knowledge_note.changed', actor(st), { version: last.version + 1 });
     return { slug, version: last.version + 1 };
   });
@@ -89,6 +93,9 @@ export async function undoReview(db: Db, st: Staff, bookingId: string) {
   return db.transaction(async (tx) => {
     const [r] = await tx.select().from(review).where(eq(review.bookingId, bookingId)).for('update');
     if (!r) throw notFound('review');
+    // Undo is for a decision just made: within 10 minutes of it.
+    if (!r.checkedAt) throw new ApiError(409, 'not_decided', 'Nobody has decided on this review yet.');
+    if (Date.now() - r.checkedAt.getTime() > 10 * 60_000) throw new ApiError(409, 'too_late_to_undo', 'This decision was made more than 10 minutes ago. Decide again instead.');
     await tx.update(review).set({ checkedAt: null, hiddenAt: null }).where(eq(review.bookingId, bookingId));
     await record(tx, 'review', bookingId, 'review.decision_undone', actor(st));
     return { ok: true };

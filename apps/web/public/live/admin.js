@@ -405,7 +405,7 @@
         if (!slug) return;
         ask(
           KNOWS[i][0],
-          `<div style="margin-top:14px"><div class="fv-control"><label class="fv-label" for="n-k">What Chista may say</label><textarea class="fv-input" id="n-k" rows="5"></textarea></div><p class="fv-error" id="e-nk" role="alert" hidden></p></div>`,
+          `<div style="margin-top:14px"><div class="fv-control"><label class="fv-label" for="n-k">What Chista may say</label><textarea class="fv-input" id="n-k" rows="5" aria-describedby="h-nk"></textarea></div><p class="fv-hint" id="h-nk" style="margin-top:8px">Anyone can read written notes, travellers and their AI agents too. Write facts only, no private details.</p><p class="fv-error" id="e-nk" role="alert" hidden></p></div>`,
           'Save',
           async () => {
             const body = ($('#n-k').value || '').trim();
@@ -413,7 +413,7 @@
               await call('POST', `/api/v1/admin/content/notes/${encodeURIComponent(slug)}`, { body });
               await loadNotes();
               draw();
-              toast('Saved. Chista uses the newest version');
+              toast('Saved. Chista and the public page use the newest version');
             } catch (err) {
               if (err.code === 'session_ended') return away();
               failed(err);
@@ -508,7 +508,7 @@
       ...rep.partners.map((p) => [p.name, p.service, p.bookings, p.rating ? p.rating / 10 : '', p.complaints]),
     ];
     // A cell that starts like a formula is kept as text, so a spreadsheet never runs it.
-    const safe = (v) => (/^[=+\-@]/.test(String(v)) ? `'${v}` : v);
+    const safe = (v) => (/^\s*[=+\-@\t\r]/.test(String(v)) ? `'${v}` : v);
     const blob = new Blob([lines.map((l) => l.map((v) => q(safe(v))).join(',')).join('\n')], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

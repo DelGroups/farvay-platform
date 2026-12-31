@@ -54,7 +54,9 @@ test('reported reviews are kept or taken down, and notes change by new versions'
   const seen = await companyReviews(db, p);
   expect(seen.count).toBe(2);
   expect(seen.reviews.find((r) => r.id === phone)).toMatchObject({ text: '', takenDown: true });
-  // Undo puts it back on the list.
+  // Undo is only for a decision just made; it puts the review back on the list.
+  const fresh = (await reported(db))[0]?.id;
+  if (fresh) await expect(undoReview(db, staff, fresh)).rejects.toMatchObject({ status: 409 });
   await undoReview(db, staff, phone);
   expect((await reported(db)).map((x) => x.id)).toContain(phone);
   const types = (await db.select().from(event).where(eq(event.entityId, phone))).map((e) => e.type);
