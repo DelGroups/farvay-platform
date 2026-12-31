@@ -128,6 +128,15 @@ const PLACES: [RegExp, string][] = [
   [/shahdag/i, 'shahdag'],
   [/cent(re|er)|old city|fairmont|fountain|nizami|^baku$/i, 'city-centre'],
 ];
+/** Rough points of the known places (public map positions), for "how far is the driver" until the maps account gives road distances. */
+export const PLACE_POINT: Record<string, { lat: number; lng: number }> = {
+  gyd: { lat: 40.4675, lng: 50.0467 },
+  'city-centre': { lat: 40.37, lng: 49.838 },
+  'sea-breeze': { lat: 40.588, lng: 50.052 },
+  gobustan: { lat: 40.11, lng: 49.383 },
+  gabala: { lat: 40.981, lng: 47.846 },
+  shahdag: { lat: 41.43, lng: 48.29 },
+};
 export const placeId = (name: string) => PLACES.find(([re]) => re.test(name.trim()))?.[1] ?? null;
 
 /** The fixed-price road between two places, either way round, or null. */

@@ -6,6 +6,7 @@ import { booking, offer, partnerCar, partnerDriver, ride, transferRequest } from
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { rideText } from '../sms';
+import { driverPosition, forgetPosition } from './position';
 import { office } from './fleet';
 import { LEVEL_YEAR, type Partner } from './service';
 
@@ -102,6 +103,7 @@ export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.i
     await record(tx, 'booking', b.id, `booking.ride_${input.step}`, `user:${p.userId}`, {});
     return { bookingId: b.id, step: input.step as Step, moved: true };
   });
+  if ('moved' in out && (out.step === 'on_board' || out.step === 'done')) await forgetPosition(db, [out.bookingId]);
   if ('moved' in out && (out.step === 'on_way' || out.step === 'arrived')) await rideText(db, out.bookingId, out.step === 'on_way' ? 'ride_on_way' : 'ride_arrived');
   return { bookingId: out.bookingId, step: out.step };
 }
@@ -136,17 +138,20 @@ export async function ridesOf(db: Db, providerId: string) {
 /** What the traveller sees: the driver's first name, the car and plate, and the code until they are on board. */
 export async function travellerRide(db: Db, bookingId: string) {
   const [row] = await db
-    .select({ rd: ride, c: partnerCar, d: partnerDriver })
+    .select({ rd: ride, c: partnerCar, d: partnerDriver, from: transferRequest.fromPlace })
     .from(ride)
     .innerJoin(partnerCar, eq(partnerCar.id, ride.carId))
     .innerJoin(partnerDriver, eq(partnerDriver.id, ride.driverId))
+    .innerJoin(booking, eq(booking.id, ride.bookingId))
+    .innerJoin(transferRequest, eq(transferRequest.id, booking.requestId))
     .where(eq(ride.bookingId, bookingId));
   if (!row) return null;
-  const { rd, c, d } = row;
+  const { rd, c, d, from } = row;
   return {
     step: rd.step as Step,
     driver: d.name.split(/\s+/)[0]!,
     car: { model: c.model, plate: c.plate, type: c.car },
     pin: ['assigned', 'on_way', 'arrived'].includes(rd.step) ? rd.pin : null,
+    driverAt: await driverPosition(db, bookingId, rd.step, from),
   };
 }

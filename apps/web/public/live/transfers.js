@@ -264,7 +264,7 @@
 
   /* ---------- 5. the trip page follows the real ride ---------- */
   // After booking, the live trip page (#live) shows the company's real driver (first name), car, plate and the 4-digit
-  // code to tell the driver, and follows the ride's steps. The driver's position needs the map key, so it is not shown.
+  // code to tell the driver, and follows the ride's steps. On the way, it says how far the driver is (ADR 0021).
   const PIC = { sedan: 'out-corolla', suv: 'out-sorento', van: 'out-vito' };
   let trip = null;
   let tripTimer = 0;
@@ -278,6 +278,13 @@
     }
     if (trip && location.hash.startsWith('#live')) showTrip();
   }
+  // Where the driver is: a straight line to a known pickup place, and when the phone last said so. Roads, traffic and an
+  // arrival time come with the maps account.
+  function seenText(w) {
+    const min = Math.max(0, Math.round((Date.now() - Date.parse(w.at)) / 60000));
+    const ago = min < 1 ? 'just now' : min === 1 ? '1 minute ago' : `${min} minutes ago`;
+    return w.kmAway != null ? `About ${w.kmAway < 1 ? 'less than 1' : String(w.kmAway)} km away in a straight line, seen ${ago}.` : `Seen on the way ${ago}.`;
+  }
   function showTrip() {
     const t = trip;
     if (!t) return;
@@ -287,7 +294,7 @@
     const at = t.at ? new Date(t.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Baku' }) : '';
     const title = {
       assigned: [`${d} will pick you up`, at ? `At ${at}, Baku time. Your price stays the same.` : 'Your price stays the same.'],
-      on_way: [`${d} is on the way`, 'You will see here when the driver is at the door.'],
+      on_way: [`${d} is on the way`, t.driverAt ? seenText(t.driverAt) : 'You will see here when the driver is at the door.'],
       arrived: [`${d} is here`, 'Tell the driver your code when you meet.'],
       on_board: [`On the way to ${to}`, 'Have a good ride.'],
       done: ['You have arrived', `Thank you for riding with ${d}.`],

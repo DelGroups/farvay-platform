@@ -501,7 +501,7 @@
                     : c.takeAgain
                       ? bdg(`${c.takeAgain} to take again`, 'danger')
                       : c.missing.length
-                        ? bdg(`${c.photos} of 9 in`, 'warning')
+                        ? bdg(`${9 - c.missing.length} of 9 in`, 'warning')
                         : bdg('Ready to check', 'success')
                 }</div></li>`,
             ).join('')}</ul>`

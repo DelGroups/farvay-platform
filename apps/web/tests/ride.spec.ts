@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/server/db';
-import { booking, event, partnerCar, provider, ride, user } from '@/server/db/schema';
+import { booking, event, partnerCar, provider, ride, ridePosition, user } from '@/server/db/schema';
 import { settlePayment, startPayment } from '@/server/payments';
 import { addCar, addDriver } from '@/server/partner/fleet';
+import { sendPosition } from '@/server/partner/position';
 import { assignRide, moveRide } from '@/server/partner/ride';
 import { myBookings, sendOffer, type Partner } from '@/server/partner/service';
 import { cancelBooking, createRequest, getBooking, holdOffer, RequestInput } from '@/server/transfers/service';
@@ -56,7 +57,7 @@ test('a paid ride gets a driver and car, and the driver moves it on with the tra
 
   // The traveller sees the first name, car, plate and code; another person gets 404; the company never gets the code.
   const seen = await getBooking(db, rider, held.id);
-  expect(seen.ride).toEqual({ step: 'assigned', driver: 'Elvin', car: { model: 'Toyota Camry, white', plate: '99-CD-518', type: 'sedan' }, pin });
+  expect(seen.ride).toEqual({ step: 'assigned', driver: 'Elvin', car: { model: 'Toyota Camry, white', plate: '99-CD-518', type: 'sedan' }, pin, driverAt: null });
   await expect(getBooking(db, stranger, held.id)).rejects.toMatchObject({ status: 404 });
   const mine = (await myBookings(db, p)).find((b) => b.id === held.id)!;
   expect(mine.driveBy).toEqual({ step: 'assigned', carId: camry.id, driverId: elvin.id });
@@ -66,7 +67,17 @@ test('a paid ride gets a driver and car, and the driver moves it on with the tra
   await expect(moveRide(db, p, held.id, { step: 'arrived' })).rejects.toMatchObject({ code: 'wrong_step' });
   await expect(moveRide(db, other, held.id, { step: 'on_way' })).rejects.toMatchObject({ status: 404 });
   const driver = { ...p, role: 'driver' as const };
+  const here = { lat: 40.4093, lng: 49.8671, accuracy: 12 };
+  await expect(sendPosition(db, driver, held.id, here)).rejects.toMatchObject({ code: 'not_sharing_now' }); // not on the way yet
   expect(await moveRide(db, driver, held.id, { step: 'on_way' })).toMatchObject({ step: 'on_way' });
+  // On the way: the driver's phone says where it is; the traveller sees how far away (straight line to the airport).
+  await expect(sendPosition(db, other, held.id, here)).rejects.toMatchObject({ status: 404 });
+  expect(await sendPosition(db, driver, held.id, here)).toEqual({ kept: true });
+  expect(await sendPosition(db, driver, held.id, { ...here, lat: 40.41 })).toEqual({ kept: false }); // a few seconds later: not kept
+  const seenNow = (await getBooking(db, rider, held.id)).ride!.driverAt!;
+  expect(seenNow).toMatchObject({ lat: 40.4093, lng: 49.8671 });
+  expect(seenNow.kmAway).toBeGreaterThan(10);
+  expect(seenNow.kmAway).toBeLessThan(20);
   expect(await moveRide(db, driver, held.id, { step: 'on_way' })).toMatchObject({ step: 'on_way' }); // the same again is fine
   await expect(assignRide(db, p, held.id, { carId: camry.id, driverId: elvin.id })).rejects.toMatchObject({ code: 'ride_started' });
   // "On board" sent before the driver is at the door never counts, even if "at the door" lands at the same moment.
@@ -81,6 +92,9 @@ test('a paid ride gets a driver and car, and the driver moves it on with the tra
   await expect(moveRide(db, driver, held.id, { step: 'on_board', pin: wrong })).rejects.toMatchObject({ code: 'wrong_code' });
   expect(await moveRide(db, driver, held.id, { step: 'on_board', pin })).toMatchObject({ step: 'on_board' });
   expect((await getBooking(db, rider, held.id)).ride!.pin).toBeNull();
+  // On board: the position is gone, and no trail is kept.
+  expect((await getBooking(db, rider, held.id)).ride!.driverAt).toBeNull();
+  expect(await db.select().from(ridePosition).where(eq(ridePosition.bookingId, held.id))).toHaveLength(0);
   await expect(cancelBooking(db, rider, held.id)).rejects.toMatchObject({ status: 409, code: 'ride_under_way' });
   expect(await moveRide(db, driver, held.id, { step: 'done' })).toMatchObject({ step: 'done' });
   expect((await db.select({ s: booking.status }).from(booking).where(eq(booking.id, held.id)))[0]!.s).toBe('completed');

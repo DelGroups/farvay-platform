@@ -9,6 +9,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId, newRef } from '../ids';
 import { getSetting } from '../settings';
+import { forgetPosition } from '../partner/position';
 import { travellerRide } from '../partner/ride';
 
 /* ---------- Input ---------- */
@@ -336,7 +337,7 @@ export async function listBookings(db: Db, userId: string) {
 
 export async function cancelBooking(db: Db, userId: string, bookingId: string, now = new Date()) {
   await ownBooking(db, userId, bookingId); // 404 for anyone else
-  return db.transaction(async (tx) => {
+  const out = await db.transaction(async (tx) => {
     // Decided under the booking's row lock, so a payment arriving now waits and then sees the cancel.
     const [b] = await tx
       .select()
@@ -378,4 +379,6 @@ export async function cancelBooking(db: Db, userId: string, bookingId: string, n
     }
     return { booking: nb!, refundMinor };
   });
+  await forgetPosition(db, [bookingId]); // a cancelled ride shares no position
+  return out;
 }

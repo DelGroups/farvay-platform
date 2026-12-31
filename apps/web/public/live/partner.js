@@ -574,8 +574,41 @@
       S.job = Math.min(4, st - 2);
     }
     const html = designJob.apply(this, a);
-    return isReal(arg) ? html.replace('In this design it is 4817.', '') : html;
+    setTimeout(shareWhere);
+    if (!isReal(arg)) return html;
+    const note = S.job === 1 || S.job === 2 ? `<p class="sm mu" id="where-note">${where.denied ? 'Your phone does not share its position, so the traveller only sees the steps. You can allow it in the browser settings.' : 'Until pickup, the traveller sees how far away you are. It stops when they are on board.'}</p>` : '';
+    return html.replace('In this design it is 4817.', '') + note;
   };
+  // The driver's position, only between "on the way" and pickup (ADR 0021): the newest reading goes to the server.
+  const where = { watch: null, for: null, denied: false };
+  function shareWhere() {
+    const on = me && v === 'job' && isReal(arg) && (S.job === 1 || S.job === 2) && 'geolocation' in navigator;
+    if (!on || where.for !== arg) {
+      if (where.watch !== null) navigator.geolocation.clearWatch(where.watch);
+      where.watch = null;
+      where.for = null;
+    }
+    if (!on || where.watch !== null) return;
+    const id = arg;
+    where.for = id;
+    where.watch = navigator.geolocation.watchPosition(
+      (pos) => {
+        call('POST', `/api/v1/partner/bookings/${encodeURIComponent(id)}/ride/position`, {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: Math.min(100000, pos.coords.accuracy || 0),
+        }).catch(() => {});
+      },
+      (err) => {
+        if (err.code === 1 && !where.denied) {
+          where.denied = true;
+          draw();
+        }
+      },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 },
+    );
+  }
+  addEventListener('hashchange', () => setTimeout(shareWhere));
 
   /* ---------- the team ---------- */
   const ROLE = { owner: ['Owner', 'Sees everything, money too'], staff: ['Dispatcher', 'Answers requests, chooses drivers'], driver: ['Driver', 'Sees only the rides given to them'] };

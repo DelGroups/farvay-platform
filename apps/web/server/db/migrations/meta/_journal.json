@@ -169,6 +169,13 @@
       "when": 1798745485616,
       "tag": "0023_service_texts",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798746357098,
+      "tag": "0024_ride_position",
+      "breakpoints": true
     }
   ]
 }
