@@ -4,6 +4,8 @@ import { at, watch } from './helpers';
 // The offers list shows the offers companies really sent (ADR 0028): a company outside the page's sample list prices
 // the request through the partner API, its offer appears on the page with honest words, and booking it is real.
 test('a company’s real offer shows on the page and is booked', async ({ page, playwright, baseURL }, info) => {
+  // Its own caller address, so its sign-in does not count against other page tests' sign-in limit.
+  await page.setExtraHTTPHeaders({ 'x-forwarded-for': info.project.name === 'laptop' ? '198.18.3.1' : '198.18.3.2' });
   const w = watch(page);
   const mail = `real-offer-${info.project.name}@example.com`;
   const bt = (n: string | RegExp, o: { exact?: boolean } = {}) => page.getByRole('button', { name: n, ...o });
@@ -29,7 +31,7 @@ test('a company’s real offer shows on the page and is booked', async ({ page, 
   // The company sees the request and prices it.
   const request = await page.evaluate(() => JSON.parse(sessionStorage.getItem('farvay-live') || '{}').request as string);
   expect(request).toBeTruthy();
-  const ip = info.project.name === 'laptop' ? '198.51.100.71' : '198.51.100.72';
+  const ip = info.project.name === 'laptop' ? '198.18.3.11' : '198.18.3.12';
   const company = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': ip, origin: baseURL! } });
   // The laptop and phone runs sign in as the same sample company at once: one code can be used up by the other run.
   await expect
@@ -53,7 +55,9 @@ test('a company’s real offer shows on the page and is booked', async ({ page, 
   await at(page, '#offer-demo_partner');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Demo Transfers (sample)');
   await expect(page.locator('#offer [data-t="o.nums"]')).toHaveText('New on Ride2Room');
-  await expect(page.locator('#rev18')).toHaveText(/No reviews yet/);
+  // Its real reviews, or none yet; never the design's sample reviews (other tests may have reviewed this company).
+  await expect(page.locator('#rev18')).not.toContainText('sample review');
+  await expect(page.locator('#rev18')).toHaveText(/No reviews yet|Traveller, /);
   await expect(page.locator('#offer')).not.toContainText('On time in 98');
 
   await ln('Choose for 24 AZN').click();
