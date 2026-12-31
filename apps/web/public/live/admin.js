@@ -10,7 +10,8 @@
  * Every check is made again on the server; this script only follows what the server answers. Requests, bookings and
  * partners show real data (owners and support); Payments shows real card payments and refunds (owners and money).
  * Support shows the travellers' real cases ("Something is wrong"); answering and closing are real.
- * The other pages (payouts, shares, content, reports) still show the design's samples, keep nothing on the server,
+ * Reports show the last 30 days from real bookings and payments.
+ * The other pages (payouts, shares, content) still show the design's samples, keep nothing on the server,
  * and carry a "Sample data" note so nobody acts on them.
  *
  * Runs after the design's script and uses its globals: S, F, v, arg, A, route, draw, go, toast, ask, Gate.
@@ -113,6 +114,7 @@
     if (me.role === 'owner' || me.role === 'support') await loadWork();
     if (me.role === 'owner' || me.role === 'support') await loadSupport();
     if (me.role === 'owner' || me.role === 'money') await loadMoney();
+    if (me.role === 'owner' || me.role === 'money') await loadReports();
     const want = (window.__farvayWant || '').replace(/^#/, '');
     window.__farvayWant = '';
     go(to || (want && !GATE.includes(viewOf('#' + want)) ? want : 'dashboard'));
@@ -350,6 +352,75 @@
   A.give = function () {
     if (!realSupport || !isReal(arg)) return designGive();
     toast('There is no agent on cases yet. Answer it, or close it when it is done');
+  };
+
+  /* ---------- reports: the last 30 days from real bookings and payments (ADR 0017) ---------- */
+  let rep = null;
+  async function loadReports() {
+    try {
+      rep = await call('GET', '/api/v1/admin/reports');
+    } catch {
+      rep = null;
+      return;
+    }
+    if (typeof V === 'undefined' || typeof h1 !== 'function' || typeof tbl !== 'function') return;
+    const money = (n) => (typeof az === 'function' ? az(n) : `${n} AZN`);
+    const SV = { transfer: 'Rides', hotel: 'Hotels', ticket: 'Tickets' };
+    V.reports = () => {
+      const until = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', day: 'numeric', month: 'long' }).format(new Date(rep.until));
+      const top = rep.way[0].count || 1;
+      return (
+        h1('Reports', `The last 30 days, until ${until}`, btn('Download the table', 'data-a="file"', 'outline', sm)) +
+        `<h2 class="t2">From a request to a booking</h2><ol class="fu">${rep.way
+          .map(
+            (w, i) =>
+              `<li><span>${esc(w.step)}</span><i style="--p:${(w.count / top).toFixed(3)}" aria-hidden="true"></i><b>${w.count}</b><small>${i && rep.way[i - 1].count ? `${Math.round((w.count / rep.way[i - 1].count) * 100)}% of the step before` : ''}</small></li>`,
+          )
+          .join('')}</ol><p class="sub">Visits and searches come once web analytics is set up. Until a payment provider is chosen, payments are test payments.</p>` +
+        `<h2 class="t2">Money by service</h2>` +
+        tbl(
+          'Money by service',
+          [['Service'], ['Bookings', 1], ['Travellers paid online', 1], ['Ride2Room kept, estimate', 1], ['A usual booking', 1]],
+          [
+            ...rep.services.map((x) => [x.service, x.bookings, money(x.paid), x.keptEstimate === null ? 'Share not set' : money(x.keptEstimate), money(x.usual)]),
+            ['All', rep.total.bookings, money(rep.total.paid), rep.total.keptEstimate === null ? 'Share not set' : money(rep.total.keptEstimate), ''],
+          ],
+        ) +
+        (rep.hotelsAtDesk ? `<p class="sub sm">${rep.hotelsAtDesk} hotel ${rep.hotelsAtDesk === 1 ? 'stay is' : 'stays are'} paid at the hotel, so not in the money above.</p>` : '') +
+        `<h2 class="t2">Partners</h2>` +
+        tbl(
+          'Partners',
+          [['Partner'], ['Service'], ['Bookings', 1], ['Rating', 1], ['Complaints', 1]],
+          rep.partners.map((p) => [
+            `<a href="#partner-${encodeURIComponent(p.id)}">${esc(p.name)}</a>`,
+            SV[p.service] || esc(p.service),
+            p.bookings,
+            p.rating ? (p.rating / 10).toFixed(1) : 'New',
+            p.complaints,
+          ]),
+        )
+      );
+    };
+  }
+  const designFile = A.file;
+  A.file = function () {
+    if (!rep || viewOf(location.hash) !== 'reports') return designFile();
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [
+      ['Service', 'Bookings', 'Travellers paid online (AZN)', 'Ride2Room kept, estimate (AZN)', 'A usual booking (AZN)'],
+      ...rep.services.map((x) => [x.service, x.bookings, x.paid, x.keptEstimate ?? '', x.usual]),
+      [],
+      ['Partner', 'Service', 'Bookings', 'Rating', 'Complaints'],
+      ...rep.partners.map((p) => [p.name, p.service, p.bookings, p.rating ? p.rating / 10 : '', p.complaints]),
+    ];
+    // A cell that starts like a formula is kept as text, so a spreadsheet never runs it.
+    const safe = (v) => (/^[=+\-@]/.test(String(v)) ? `'${v}` : v);
+    const blob = new Blob([lines.map((l) => l.map((v) => q(safe(v))).join(',')).join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `ride2room-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
   const extra = () => Number((window.FARVAY_RULES || {})['limits.extraMinutes']) || 0;
@@ -656,7 +727,9 @@
         n.textContent =
           realWork && WORK.includes(viewOf('#' + h))
             ? 'Real requests, bookings and companies. Remind, more time, letting a company in and saying no are real and recorded with your name. Other buttons, money, papers and shares are still samples.'
-            : realSupport && ['support', 'ticket'].includes(viewOf('#' + h))
+            : rep && viewOf('#' + h) === 'reports'
+              ? 'Real numbers from bookings and payments of the last 30 days. Payments are test payments until the payment provider is chosen.'
+              : realSupport && ['support', 'ticket'].includes(viewOf('#' + h))
               ? 'Real cases from travellers. Your answers and closing are real: the traveller sees them in their account, signed "Ride2Room support".'
               : realMoney && viewOf('#' + h) === 'payments'
               ? 'Real payments and refunds of the last 30 days, read only. They are test payments until the payment provider is chosen, so no real money moves.'
