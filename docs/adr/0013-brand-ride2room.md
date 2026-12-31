@@ -11,4 +11,12 @@ Status: accepted, 2026-12-31. Del chose Ride2Room as the final name in place of 
 
 ## The domain
 
-The site moves to `https://ride2room.com`. Because the public address is baked in at build time (ADR 0003 follow-up), the switch is one deploy: add ride2room.com (and www) to the Vercel project, set `SITE_URL=https://ride2room.com` and `MAIL_DOMAIN=ride2room.com`, then redeploy. Before that: the domain's DNS points at Vercel, the domain is verified with the email service (otherwise no sign-in codes are delivered), and Google sign-in lists the new address. Admin passkeys are tied to the address they were made on, so team members add their device again on the new address (with a backup code or another owner).
+The site moves to `https://ride2room.com`. The public address is baked in at build time, so the switch is one deploy. Do not add the domain to Vercel earlier: Vercel's production address (used when `SITE_URL` is unset) would change at the next build, before Google sign-in knows the new address.
+
+Checklist:
+1. Del: DNS for ride2room.com points at Vercel (the A and CNAME records Vercel recommends for the project).
+2. Del: ride2room.com verified with the email service, or no sign-in codes are delivered.
+3. Del: Google sign-in lists `https://ride2room.com` as an origin and `https://ride2room.com/api/auth/callback/google` as a redirect.
+4. Del: admin team members have backup codes. Passkeys belong to the address they were made on, so each member adds their device again on the new address.
+5. Add ride2room.com and www.ride2room.com to the Vercel project (www redirects to the bare domain), and set farvay.vercel.app to redirect to https://ride2room.com: after the switch sign-in only works on the new address.
+6. Set `SITE_URL=https://ride2room.com` and `MAIL_DOMAIN=ride2room.com`, then redeploy. Better Auth's base address, trusted origin and the passkey rpID all follow `SITE_URL`; check sign-in with a code, Google sign-in and the admin device check on the new address.

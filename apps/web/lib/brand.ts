@@ -12,7 +12,8 @@ let logo: string | null = null;
 export function logoSvg(): string {
   if (logo === null) {
     const raw = fs.readFileSync(path.join(process.cwd(), 'brand', 'logo.svg'), 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim();
-    if (!/^<svg\b[^>]*\bviewBox=/.test(raw) || /<script|\son[a-z]+=/i.test(raw)) throw new Error('brand/logo.svg must be one <svg> with a viewBox and no scripts');
+    if (!/^<svg\b[^>]*\bviewBox=/.test(raw) || /<script|<foreignObject|<image|\son[a-z]+=|javascript:|(xlink:)?href="(?!#)/i.test(raw))
+      throw new Error('brand/logo.svg must be one <svg> with a viewBox, no scripts, no embedded content and no outside links');
     logo = raw.replace(/\s(width|height|class|role|aria-label)="[^"]*"/g, '');
   }
   return logo;

@@ -37,7 +37,7 @@ Launch market: Baku, Azerbaijan (airport GYD). Website language: **English only*
 - Do not hand-roll authentication or cryptography; use the libraries named in the ADRs.
 - Personal data: collect the minimum; customers can view, export and delete their data and the assistant's memory of them.
 - **Agent-friendly by design (mandatory, Del 2026-12-24):** every page, component and API must let a general AI agent (Grok, ChatGPT, Gemini, Claude) find, read and complete the flow with no install: server-rendered content + JSON-LD, price visible without sign-in, guest path to payment, labelled native controls, 3D/motion optional, no CAPTCHA for verified agents, stable URLs, same public API for site and agents. Follow `docs/agent-friendly-sop.md`; its checklist goes into every issue and design handoff.
-- Brand: logo edition 3.1 from the brand folder; modern + ancient Achaemenid design language with **no direct reference to Iran**. No Persian text on the site.
+- Brand: the logo is `apps/web/brand/logo.svg` (ADR 0013); modern + ancient Achaemenid design language with **no direct reference to Iran**. No Persian text on the site.
 
 ## Standards (details in `docs/standards.md`)
 
