@@ -7,7 +7,7 @@ import { record } from '../events';
 import type { Staff } from './access';
 
 /**
- * Farvay's rules for the panels (shares, times, limits, sentences): setting rows "rules.<key>", kept only in the
+ * Ride2Room's rules for the panels (shares, times, limits, sentences): setting rows "rules.<key>", kept only in the
  * database, never in this public code. Owners change them; every change is written to history with the old value.
  */
 export const RulesInput = z.object({
@@ -20,9 +20,9 @@ export const RulesInput = z.object({
 const SESSION_KEYS = ['session.idleMinutes', 'session.maxHours', 'session.freshMinutes'];
 
 export async function saveRules(db: Db, st: Staff, values: Record<string, unknown>) {
-  // A test team never changes Farvay's rules. Only the automatic tests, on their own throwaway database, may turn this on.
+  // A test team never changes Ride2Room's rules. Only the automatic tests, on their own throwaway database, may turn this on.
   if (st.member.sample && !(process.env.FARVAY_TEST_RULES === '1' && !process.env.VERCEL_ENV))
-    throw new ApiError(403, 'sample_cannot_change_rules', 'A test team cannot change Farvay’s rules.');
+    throw new ApiError(403, 'sample_cannot_change_rules', 'A test team cannot change Ride2Room’s rules.');
   for (const k of SESSION_KEYS)
     if (k in values && !(typeof values[k] === 'number' && (values[k] as number) > 0 && (values[k] as number) <= 10000))
       throw new z.ZodError([{ code: 'custom', path: ['values', k], message: 'Must be a number above zero' }]);

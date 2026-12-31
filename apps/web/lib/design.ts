@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { withBrand } from './brand';
 import { withOwnAddress } from './site';
 
 /**
@@ -12,7 +13,7 @@ export type DesignName = 'home' | 'baku' | 'transfers' | 'hotels' | 'tickets' | 
 const dir = path.join(process.cwd(), 'designs');
 
 export function readDesign(name: DesignName, ext: 'html' | 'md' = 'html'): string {
-  return withOwnAddress(fs.readFileSync(path.join(dir, `${name}.${ext}`), 'utf8'));
+  return withBrand(withOwnAddress(fs.readFileSync(path.join(dir, `${name}.${ext}`), 'utf8')));
 }
 
 export function readContent(file: string): string {

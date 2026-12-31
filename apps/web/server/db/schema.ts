@@ -295,7 +295,7 @@ export const idempotency = pgTable('idempotency', {
   createdAt: created(),
 });
 
-/* ---------- Partners and Farvay's own staff ---------- */
+/* ---------- Partners and Ride2Room's own staff ---------- */
 
 /**
  * Who works for a partner company. Added by email, so an owner can invite a driver before they first sign in;
@@ -324,11 +324,11 @@ export const partnerMember = pgTable(
   ],
 );
 
-/** Farvay's own people with access to the admin panel. Granted in the database only, never through the public API. */
+/** Ride2Room's own people with access to the admin panel. Granted in the database only, never through the public API. */
 /* ---------- Admin panel (ADR 0010) ---------- */
 
 /**
- * A person on the Farvay team, invited by email. Roles: owner, support, money, content; the server checks the role
+ * A person on the Ride2Room team, invited by email. Roles: owner, support, money, content; the server checks the role
  * on every call. `sample` rows are made only for tests and never open on a real deployment.
  */
 export const staffMember = pgTable(

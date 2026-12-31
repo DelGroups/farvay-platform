@@ -156,7 +156,7 @@ test('"Partner with us" really sends the application, and signing in with that e
   await B(page, 'Continue with email').click();
   expect((await codeSent).status()).toBe(200);
   await code(page, '123456');
-  const dialog = page.getByRole('dialog', { name: 'Did you apply to work with Farvay?' });
+  const dialog = page.getByRole('dialog', { name: 'Did you apply to work with Ride2Room?' });
   await expect(dialog).toBeVisible({ timeout: 15000 });
   await expect(dialog).toContainText('Not <b>Mine</b> Hotel');
   const gone = page.waitForResponse((r) => r.url().endsWith(`/api/v1/partner-applications/${otherId}/not-mine`));

@@ -1,9 +1,9 @@
 /*
- * Connects the approved partner panel to Farvay's server (ADR 0006, ADR 0009).
+ * Connects the approved partner panel to Ride2Room's server (ADR 0006, ADR 0009).
  *
  * The panel keeps its look and steps. This script adds the real step where the design has it:
  *   - sign in with a work email and a 6-number code   -> Better Auth email code (SMS can replace it later)
- *   - after sign-in                                   -> the company, and Farvay's rules from the database
+ *   - after sign-in                                   -> the company, and Ride2Room's rules from the database
  *                                                       (window.FARVAY_RULES, then the 'farvay:rules' event)
  *   - Requests, sending a price                       -> the real open requests and offers (transfer companies)
  *   - Bookings                                        -> the bookings the company won, the traveller's name once paid;
@@ -550,7 +550,7 @@
             await call('POST', '/api/auth/sign-in/email-otp', { email: email || F.who || F.tel, otp: c });
           } catch (err) {
             delete f.dataset.busy;
-            return bad('#i-code', '#e-code', err.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'That code is not right. Look at the newest email from Farvay.');
+            return bad('#i-code', '#e-code', err.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'That code is not right. Look at the newest email from Ride2Room.');
           }
           try {
             await enter();

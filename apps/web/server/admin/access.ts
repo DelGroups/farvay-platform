@@ -45,7 +45,7 @@ export async function sessionLimits(db: Db) {
   return out;
 }
 
-const notStaff = () => new ApiError(403, 'not_staff', 'This account is not on the Farvay team. An owner must invite your work email.');
+const notStaff = () => new ApiError(403, 'not_staff', 'This account is not on the Ride2Room team. An owner must invite your work email.');
 
 /**
  * The team member behind a signed-in user, or an error. On a test site that accepts the sample code 123456 only sample

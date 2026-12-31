@@ -1,8 +1,8 @@
 import { MAIL_DOMAIN } from '@/lib/site';
 
-/** Sender: EMAIL_FROM, or hello@ Farvay's own verified domain. Never a domain Farvay does not own. */
+/** Sender: EMAIL_FROM, or hello@ Ride2Room's own verified domain. Never a domain Ride2Room does not own. */
 function sender(): string | null {
-  return process.env.EMAIL_FROM ?? (MAIL_DOMAIN ? `Farvay <hello@${MAIL_DOMAIN}>` : null);
+  return process.env.EMAIL_FROM ?? (MAIL_DOMAIN ? `Ride2Room <hello@${MAIL_DOMAIN}>` : null);
 }
 
 /**
@@ -16,15 +16,15 @@ export async function sendSignInCode(email: string, code: string): Promise<void>
     return;
   }
   const from = sender();
-  if (!from) throw new Error('No sender address: set MAIL_DOMAIN (a domain Farvay owns and verified with the email service) or EMAIL_FROM');
+  if (!from) throw new Error('No sender address: set MAIL_DOMAIN (a domain Ride2Room owns and verified with the email service) or EMAIL_FROM');
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       from,
       to: email,
-      subject: `${code} is your Farvay code`,
-      text: `Your Farvay code is ${code}. It works for 10 minutes. If you did not ask for it, you can ignore this email.`,
+      subject: `${code} is your Ride2Room code`,
+      text: `Your Ride2Room code is ${code}. It works for 10 minutes. If you did not ask for it, you can ignore this email.`,
     }),
   });
   if (!res.ok) throw new Error(`Email service answered ${res.status}`);

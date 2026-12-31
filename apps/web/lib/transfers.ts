@@ -20,7 +20,7 @@ export const CARS: Record<CarType, { name: string }> = {
 
 /**
  * Published maximum per class (type + level), Del 2026-12-28: an Economy sedan (C class) holds less than a Premium one
- * (D class or full size). Above it the class cannot be chosen, on the page and in the API. Farvay never suggests a car
+ * (D class or full size). Above it the class cannot be chosen, on the page and in the API. Ride2Room never suggests a car
  * from the luggage; whether the bags fit is the driver's call when pricing.
  * Luggage is counted in points (LUGGAGE_POINTS); the page never shows points, only an example such as
  * "2 large bags and 1 cabin bag". Numbers APPROVED by Del 2026-12-28 (docs in the project folder, vehicle-classes.md);

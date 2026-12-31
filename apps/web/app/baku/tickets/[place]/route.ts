@@ -7,6 +7,6 @@ import { readDesign } from '@/lib/design';
 export async function GET(request: Request, { params }: { params: Promise<{ place: string }> }) {
   const { place } = await params;
   const known = new Set([...readDesign('tickets', 'md').matchAll(/#ticket-([a-z0-9-]+)/g)].map((m) => m[1]));
-  if (!known.has(place)) return new Response('This place is not on Farvay yet.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  if (!known.has(place)) return new Response('This place is not on Ride2Room yet.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   return new Response(null, { status: 308, headers: { Location: `/baku/tickets#ticket-${place}` } });
 }

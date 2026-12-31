@@ -81,14 +81,32 @@ test.describe('Home leads to the next page', () => {
 });
 
 // farvay.com belongs to someone else: no page, plain-text twin or machine file may send people or mail there.
-test('no address points to a domain Farvay does not own', async ({ request }) => {
+test('no address points to a domain Ride2Room does not own', async ({ request }) => {
   const paths = ['/', '/baku', '/baku/transfers', '/baku/hotels', '/baku/tickets', '/account', '/partner', '/admin'];
   const files = ['/llms.txt', '/sitemap.xml', '/robots.txt', '/openapi.json', '/.well-known/api-catalog', '/account.md', '/baku.md', '/index.md'];
   for (const p of [...paths, ...files]) {
     const body = await (await request.get(p)).text();
     expect(body, p).not.toMatch(/farvay\.com/i);
   }
-  // Until Farvay has its own email domain, contact links lead to the help page.
+  // Until Ride2Room has its own email domain, contact links lead to the help page.
   const account = await (await request.get('/account')).text();
   expect(account).toContain('/account#help');
+});
+
+// The brand is Ride2Room (ADR 0013): no page, plain-text twin or machine file shows the old name, and every logo is the
+// brand's logo with its name as the label.
+test('every page shows the Ride2Room name and logo, never the old name', async ({ request }) => {
+  const paths = ['/', '/baku', '/baku/transfers', '/baku/hotels', '/baku/tickets', '/account', '/partner', '/admin'];
+  const files = ['/llms.txt', '/openapi.json', '/account.md', '/baku.md', '/index.md', '/baku/transfers.md', '/baku/hotels.md', '/baku/tickets.md'];
+  for (const p of [...paths, ...files]) {
+    const body = await (await request.get(p)).text();
+    expect(body, p).not.toMatch(/\bFarvay\b|\bFARVAY\b/);
+    if (paths.includes(p) || p === '/llms.txt') expect(body, p).toContain('Ride2Room');
+  }
+  for (const p of paths) {
+    const body = await (await request.get(p)).text();
+    const logos = body.match(/<svg class="logo"[^>]*>/g) ?? [];
+    expect(logos.length, p).toBeGreaterThan(0);
+    for (const l of logos) expect(l, p).toContain('aria-label="Ride2Room"');
+  }
 });

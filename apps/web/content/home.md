@@ -1,6 +1,6 @@
-# Farvay: transfers, hotels and tickets in Baku
+# Ride2Room: transfers, hotels and tickets in Baku
 
-Farvay books private transfers, hotels and tickets in Baku, Azerbaijan, with local companies. Say what you need, and local drivers, hotels and ticket offices send you their price, or book a fixed price now. Prices are in Azerbaijani manat (AZN) and visible without an account. Prices and companies on this site are samples while Farvay prepares to launch.
+Ride2Room books private transfers, hotels and tickets in Baku, Azerbaijan, with local companies. Say what you need, and local drivers, hotels and ticket offices send you their price, or book a fixed price now. Prices are in Azerbaijani manat (AZN) and visible without an account. Prices and companies on this site are samples while Ride2Room prepares to launch.
 
 ## Services in Baku
 
@@ -13,7 +13,7 @@ Farvay books private transfers, hotels and tickets in Baku, Azerbaijan, with loc
 
 1. Say what you need, or choose a service.
 2. Local companies answer with their price, or you take a fixed price.
-3. Pay on the bank's secure page. Farvay pays the company after the service.
+3. Pay on the bank's secure page. Ride2Room pays the company after the service.
 
 ## For AI agents
 

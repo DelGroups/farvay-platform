@@ -45,7 +45,7 @@ export async function partnerOf(db: Db, me: { id: string; email: string }): Prom
 const canOffer = (p: Partner) => p.role === 'owner' || p.role === 'staff';
 
 /**
- * Farvay's numbers and rule wording for the panel (shares, levels, penalties ...). They live only in the database
+ * Ride2Room's numbers and rule wording for the panel (shares, levels, penalties ...). They live only in the database
  * (setting rows whose key starts with "rules."), are given only to a signed-in partner, and are never in this code.
  */
 export async function rulesFor(db: Db) {
@@ -280,7 +280,7 @@ export async function confirmLuggage(db: Db, p: Partner, bookingId: string, inpu
       return { id: b.id, luggageConfirmedAt: now.toISOString(), fits: true };
     }
     await record(tx, 'booking', b.id, 'booking.luggage_does_not_fit', `user:${p.userId}`, { luggage: r.luggage });
-    return { id: b.id, luggageConfirmedAt: null, fits: false, next: 'Farvay support will call you about another car. The traveller is not charged more for bags they stated.' };
+    return { id: b.id, luggageConfirmedAt: null, fits: false, next: 'Ride2Room support will call you about another car. The traveller is not charged more for bags they stated.' };
   });
 }
 

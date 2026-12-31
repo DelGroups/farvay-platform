@@ -72,7 +72,7 @@ test('a company prices a request, the traveller books it, the company sees the b
   expect(made.status()).toBe(201);
   const { request: req } = await made.json();
 
-  // The company sees it, without the traveller's name or email, and with no Farvay numbers in this code.
+  // The company sees it, without the traveller's name or email, and with no Ride2Room numbers in this code.
   await signIn(company, 'owner@demo-partner.example');
   const me = await (await company.get('/api/v1/partner/me')).json();
   expect(me).toMatchObject({ company: { id: 'demo-partner', sample: true }, role: 'owner', rules: {} });

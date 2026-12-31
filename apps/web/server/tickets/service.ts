@@ -25,7 +25,7 @@ import { getSetting } from '../settings';
 
 /*
  * Fixed-price tickets (ADR 0011). Booked at once at the published price, paid on the payment provider's page.
- * The catalogue is the approved page's sample; the boat's seats are the page's sample numbers minus what Farvay sold.
+ * The catalogue is the approved page's sample; the boat's seats are the page's sample numbers minus what Ride2Room sold.
  */
 
 const actor = (userId: string) => `user:${userId}`;

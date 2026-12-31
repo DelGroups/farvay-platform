@@ -31,7 +31,7 @@ const PAGES = {
   home: {
     route: '/',
     markdown: null,
-    title: 'Farvay | Transfers, hotels and tickets in Baku',
+    title: 'Ride2Room | Transfers, hotels and tickets in Baku',
   },
   baku: { route: '/baku', markdown: 'baku.md' },
   transfers: { route: '/baku/transfers', markdown: 'transfers.md' },

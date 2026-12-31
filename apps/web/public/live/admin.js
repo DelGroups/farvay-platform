@@ -1,5 +1,5 @@
 /*
- * Connects the approved admin panel to Farvay's server (ADR 0010).
+ * Connects the approved admin panel to Ride2Room's server (ADR 0010).
  *
  * The panel keeps its look and steps. This script adds the real step where the design has it:
  *   - work email and a 6-number code      -> Better Auth email code
@@ -328,7 +328,7 @@
     const id = appId(arg);
     if (!realWork || !id) return designLetin();
     if (unconfirmed.has(id))
-      return toast('Not yet: the applicant has not confirmed the email. They do that by signing in with it on Farvay.');
+      return toast('Not yet: the applicant has not confirmed the email. They do that by signing in with it on Ride2Room.');
     try {
       const r = await fresh(() => call('POST', `/api/v1/admin/applications/${encodeURIComponent(id)}/approve`));
       if (!r) return;

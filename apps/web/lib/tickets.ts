@@ -28,7 +28,7 @@ export function hoursOn(p: Place, day: string): [string, string] | null {
   return p.hours[weekday(day)] ?? null;
 }
 
-/** Seats left on the sample boat, the same numbers the page shows, before Farvay's own sales are taken off. */
+/** Seats left on the sample boat, the same numbers the page shows, before Ride2Room's own sales are taken off. */
 export function sampleSeats(day: string, slot: string): number {
   const d = new Date(`${day}T00:00:00Z`);
   const n = ((d.getUTCDate() * 7 + minutes(slot) / 30) | 0) % 11;

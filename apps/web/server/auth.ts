@@ -17,7 +17,7 @@ import { appleOn, socialProviders } from './social';
 async function build() {
   const db = await getDb();
   return betterAuth({
-    appName: 'Farvay',
+    appName: 'Ride2Room',
     baseURL: authBaseURL(),
     // Vercel names its own addresses (production, branch, this deployment) in standard variables; elsewhere these are empty.
     trustedOrigins: [process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL]

@@ -25,7 +25,7 @@ import { getSetting } from '../settings';
 
 /*
  * Hotels, by the approved hotel rules (Booking.com's rules, Del 2026-12-25):
- * - hotels do not keep rooms for Farvay. A hotel with live availability confirms at once;
+ * - hotels do not keep rooms for Ride2Room. A hotel with live availability confirms at once;
  *   the others answer within 30 minutes, and until then the amount is only held on the card.
  * - pay at the hotel: only where the hotel offers it, for rooms with free cancellation. Nothing is taken
  *   online, the card is only checked. Cancelling after the free day, or not coming, costs the first night.
@@ -511,7 +511,7 @@ export async function createPriceRequest(db: Db, userId: string, input: z.infer<
   const list = HOTELS.filter((h) =>
     input.items ? pick.has(h.id) : input.hotelIds ? input.hotelIds.includes(h.id) : !input.area || h.area === input.area,
   );
-  if (!list.length) throw new ApiError(422, 'no_hotels', 'None of these hotels is on Farvay.');
+  if (!list.length) throw new ApiError(422, 'no_hotels', 'None of these hotels is on Ride2Room.');
   const holdHours = await getSetting<number>(db, 'hotel.better_price_hold_hours');
   const sample = await getSetting<boolean>(db, 'hotel.sample_answers');
   return db.transaction(async (tx) => {

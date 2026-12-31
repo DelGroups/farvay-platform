@@ -3,7 +3,7 @@ import { htmlResponse, readDesign, withHead } from '@/lib/design';
 export const dynamic = 'force-static';
 
 // The approved admin panel as it is (ADR 0004), plus scripts that connect it to the server (ADR 0010).
-// Who may see what is decided on the server for every call; this page holds no Farvay numbers or rules.
+// Who may see what is decided on the server for every call; this page holds no Ride2Room numbers or rules.
 // A work panel: not for search engines, not in the sitemap or llms.txt.
 export function GET() {
   const res = htmlResponse(

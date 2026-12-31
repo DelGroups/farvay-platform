@@ -16,7 +16,7 @@ import { insertOffer, LEVEL_YEAR, type Partner } from './service';
  * Luggage (working default chosen by the coordinator, Del to confirm): an automatic price goes out only when the stated
  * luggage is within the published limit of the car the company would send, and has no item the driver must judge
  * ("something else big"). Nobody has looked at the bags yet, so after booking the company confirms that they fit.
- * Before launch: a company that Farvay suspends (no-show rules) must be skipped here too.
+ * Before launch: a company that Ride2Room suspends (no-show rules) must be skipped here too.
  */
 
 const LEVEL_RANK: Record<Level, number> = { economy: 1, comfort: 2, premium: 3 };
@@ -70,7 +70,7 @@ export async function getAutoRules(db: Db, p: Partner) {
 
 export async function saveAutoRules(db: Db, p: Partner, input: AutoInput, now = new Date()) {
   onlyTransferOffice(p);
-  // A real company sends only its ready cars on Farvay; the panel cannot send others. Only a sample company with no
+  // A real company sends only its ready cars on Ride2Room; the panel cannot send others. Only a sample company with no
   // cars listed yet may still name its cars with the rules.
   const fleet = await readyAutoCars(db, p.company.id);
   if (fleet.any || !p.company.sample) input = { ...input, cars: fleet.cars };
@@ -138,7 +138,7 @@ export function autoDecision(
 
 /** Sends the automatic offers for a new request. Runs inside the request's own transaction. */
 export async function sendAutoOffers(db: Db, r: typeof transferRequest.$inferSelect, now = new Date()) {
-  // Farvay's own switch (a database setting): off, only sample companies (until Del decides), or on.
+  // Ride2Room's own switch (a database setting): off, only sample companies (until Del decides), or on.
   const mode = await getSetting<'off' | 'sample_only' | 'on'>(db, 'transfer.auto_price');
   if (mode !== 'on' && mode !== 'sample_only') return 0;
   const rows = await db

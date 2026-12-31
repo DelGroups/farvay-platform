@@ -1,5 +1,5 @@
 /*
- * Connects the approved account page (sign in, sign up, account, trips) to Farvay's server (ADR 0006).
+ * Connects the approved account page (sign in, sign up, account, trips) to Ride2Room's server (ADR 0006).
  *
  * The page keeps its look, motion and steps. This script adds the real step where the design has it:
  *   - email, then the 6-number code              -> Better Auth email code (a new email asks for a name and country)
@@ -244,7 +244,7 @@
       { once: true },
     );
     box({
-      t: "Did you apply to work with Farvay?",
+      t: "Did you apply to work with Ride2Room?",
       p: `Someone sent an application to offer ${text(NAMES[a.service] || a.service)} with your email. Only say yes if it was you.`,
       sum: [
         ["Company", text(a.company)],
@@ -344,7 +344,7 @@
               bad(
                 "#i-code",
                 "#e-code",
-                "That code is not right. Look at the newest email from Farvay, or send a new code.",
+                "That code is not right. Look at the newest email from Ride2Room, or send a new code.",
               );
           } finally {
             delete f.dataset.busy;
