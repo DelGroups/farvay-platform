@@ -235,7 +235,7 @@ async function sampleOffers(tx: Tx, b: typeof tourBooking.$inferSelect, t: Tour,
       status: 'open',
       validUntil: new Date(now.getTime() + hours * 3600e3),
     });
-    await record(tx, 'price_offer', id, 'tour_offer.sent', `provider:${c.id}`, { bookingId: b.id, priceMinor: price * 100, sample: true });
+    await record(tx, 'tour_offer', id, 'tour_offer.sent', `provider:${c.id}`, { bookingId: b.id, priceMinor: price * 100, sample: true });
   }
 }
 

@@ -25,6 +25,7 @@ export async function record(
     | 'ticket_payment'
     | 'tour_booking'
     | 'tour_payment'
+    | 'tour_offer'
     | 'auto_price'
     | 'partner_car'
     | 'partner_driver'
