@@ -32,6 +32,16 @@ import { getSetting } from '../settings';
  * - "ask for a better price": the same search to some hotels; a lower price is held for 24 hours and confirmed at once.
  */
 
+/** The hotels whose own company has joined Ride2Room (ADR 0014): they answer in their panel, nothing answers for them. */
+export async function hotelCompanies(db: Db, hotelIds: string[]) {
+  if (!hotelIds.length) return new Set<string>();
+  const rows = await db
+    .select({ listing: provider.listing })
+    .from(provider)
+    .where(and(eq(provider.service, 'hotel'), inArray(provider.listing, hotelIds)));
+  return new Set(rows.map((r) => r.listing!));
+}
+
 /* ---------- Stay ---------- */
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A date like 2027-03-12');
@@ -515,14 +525,7 @@ export async function createPriceRequest(db: Db, userId: string, input: z.infer<
   const holdHours = await getSetting<number>(db, 'hotel.better_price_hold_hours');
   const sample = await getSetting<boolean>(db, 'hotel.sample_answers');
   // A hotel whose company has joined answers in its own panel (ADR 0014); no sample answer stands in for it.
-  const joined = new Set(
-    (
-      await db
-        .select({ listing: provider.listing })
-        .from(provider)
-        .where(and(eq(provider.service, 'hotel'), inArray(provider.listing, list.map((h) => h.id))))
-    ).map((r) => r.listing),
-  );
+  const joined = await hotelCompanies(db, list.map((h) => h.id));
   return db.transaction(async (tx) => {
     const id = newId();
     const [r] = await tx

@@ -1,8 +1,8 @@
-import { and, asc, eq, gt, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { hotelById, nightsOf, roomsOf } from '@/lib/hotels';
 import type { Db } from '../db';
-import { hotelBooking, priceOffer, priceRequest, provider } from '../db/schema';
+import { hotelBooking, priceOffer, priceRequest } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { hotelAnswer } from '../hotels/service';
@@ -33,16 +33,7 @@ const roomName = (hotelId: string, roomId: string) => {
   return (h && roomsOf(h).find((r) => r.id === roomId)?.name) ?? roomId;
 };
 
-/** The company that sells this hotel on Ride2Room, if one has joined. */
-export async function hotelCompanies(db: Db, hotelIds: string[]) {
-  if (!hotelIds.length) return new Set<string>();
-  const rows = await db
-    .select({ listing: provider.listing })
-    .from(provider)
-    .where(and(eq(provider.service, 'hotel'), inArray(provider.listing, hotelIds)));
-  return new Set(rows.map((r) => r.listing!));
-}
-
+// Bookings made since the company joined: guests from before stay with Ride2Room's support.
 const SHOWN = ['waiting_hotel', 'confirmed', 'declined', 'cancelled'];
 
 export async function hotelBookingsFor(db: Db, p: Partner, now = new Date()) {
@@ -50,7 +41,7 @@ export async function hotelBookingsFor(db: Db, p: Partner, now = new Date()) {
   const rows = await db
     .select()
     .from(hotelBooking)
-    .where(and(eq(hotelBooking.hotelId, h.id), inArray(hotelBooking.status, SHOWN)))
+    .where(and(eq(hotelBooking.hotelId, h.id), inArray(hotelBooking.status, SHOWN), gte(hotelBooking.createdAt, p.company.createdAt)))
     .orderBy(asc(hotelBooking.checkIn));
   return rows.map((b) => ({
     id: b.id,

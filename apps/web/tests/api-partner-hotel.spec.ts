@@ -38,6 +38,10 @@ test('a hotel says yes and no to bookings and answers a better price question; o
     const b = await r.json();
     expect(b.payment.kind).toBe('hold');
     await press(guest, b.payment.id, 'succeeded');
+    // North Wind's company has joined, so the traveller's test payment page cannot answer for the hotel.
+    expect(await (await guest.get(`/pay/sandbox/${b.payment.id}`)).text()).toContain('The hotel answers in its own panel');
+    await press(guest, b.payment.id, 'hotel_yes');
+    expect((await (await guest.get(`/api/v1/hotels/bookings/${b.booking.id}`)).json()).booking.status).toBe('waiting_hotel');
     return b.booking.id as string;
   };
   const yes = await book();

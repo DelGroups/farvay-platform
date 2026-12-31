@@ -177,9 +177,79 @@
       );
     }
     if (kind === 'room') await loadHotel();
+    if (kind === 'tick') await loadTickets();
     draw();
   }
 
+  /* ---------- a ticket seller: who comes at each time, and the code at the door ---------- */
+  let TIX = null;
+  async function loadTickets() {
+    TIX = await call('GET', '/api/v1/partner/tickets/departures');
+    const name = esc(TIX.place.name);
+    const sold = TIX.departures.filter((x) => x.people > 0);
+    fill(
+      BK.tick,
+      sold.map((x) => ({
+        id: `${x.day}_${(x.time || 'day').replace(':', '')}`,
+        t: `${name}${x.time ? ', ' + x.time : ''}`,
+        d: dateOff(x.day),
+        who: `${plural(x.people, 'guest')}, ${plural(x.orders, 'order')}`,
+        az: x.total,
+        no: x.time || '',
+        st: 1,
+        dep: x,
+      })),
+    );
+    fill(
+      DAY.tick,
+      TIX.departures
+        .filter((x) => dateOff(x.day) === 0)
+        .map((x) => [x.time || '10:00', 60, `${x.time ? 'Cruise' : name}, ${plural(x.people, 'guest')}`, x.seatsLeft === null ? '' : x.seatsLeft ? `${plural(x.seatsLeft, 'seat')} left` : 'Full', '', x.people ? `${x.day}_${(x.time || 'day').replace(':', '')}` : '']),
+    );
+  }
+  const ticketsLive = () => me && S.kind === 'tick' && TIX;
+  // One departure: the counts the server gives (the seller sees names only at the door, one ticket at a time).
+  const designBooking = V.booking;
+  V.booking = function (...a) {
+    if (!ticketsLive()) return designBooking.apply(this, a);
+    const b = BK.tick.find((x) => x.id === arg);
+    if (!b) return V.lost();
+    const x = b.dep;
+    const rows = [
+      ['Guests', String(x.people)],
+      ['Orders', String(x.orders)],
+      ['Already in', String(x.checkedIn)],
+      ...(x.seats === null ? [] : [['Seats left', String(x.seatsLeft)]]),
+      ['Sold', `${x.total} AZN`],
+    ];
+    return (
+      bkl('Visitors', 'bookings') +
+      h1(b.t, `${dt(b.d)}. ${b.who}`) +
+      `<div class="act">${lk('Check a code', 'scan', 'primary')}</div><dl class="dl" style="margin-top:24px">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`
+    );
+  };
+  // The code under a ticket is six letters and numbers, not the design's four-number sample.
+  new MutationObserver(() => {
+    const i = document.getElementById('i-scan');
+    if (!i || !ticketsLive() || i.dataset.real) return;
+    i.dataset.real = '1';
+    i.maxLength = 8;
+    i.inputMode = 'text';
+    i.autocapitalize = 'characters';
+    const hint = i.form && i.form.querySelector('.sm.mu');
+    if (hint) hint.textContent = 'Type the six letters and numbers under the code.';
+  }).observe(document.getElementById('main') || document.body, { childList: true, subtree: true });
+  const doorBox = (good, title, line) =>
+    `<div class="pn" style="margin-top:20px;background:var(--${good ? 'success' : 'danger'}-soft)"><h2 class="t2" style="margin:0">${title}</h2><p>${line}</p></div>`;
+  function doorText(r) {
+    const n = dateOff(r.day);
+    const when = `${r.time ? 'at ' + r.time + ' ' : ''}${n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'on ' + dt(n)}`;
+    const what = (r.tickets || []).map((t) => `${t.count} ${esc(t.type).toLowerCase()}${t.count > 1 ? 's' : ''}`).join(', ');
+    if (r.result === 'ok') return doorBox(true, 'Let them in', `${what}, ${when}. ${esc(r.firstName)}.`);
+    if (r.result === 'used') return doorBox(false, 'Used before', `Someone came in with it at ${hhmm(r.usedAt)}${dateOff(r.usedAt.slice(0, 10)) === 0 ? ' today' : ''}.`);
+    if (r.result === 'other_day') return doorBox(false, 'Not for today', `This ticket is for ${what}, ${when}.`);
+    return doorBox(false, 'We don’t know this number', 'Check it and type it again.');
+  }
   /* ---------- a hotel: bookings to answer and "better price" questions ---------- */
   const dateOff = (ymd) => Math.round((Date.parse(ymd) - Date.parse(bakuNow().toISOString().slice(0, 10))) / 864e5);
   const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -682,6 +752,22 @@
             delete f.dataset.busy;
           }
         })();
+      }
+      if (f.id === 'f-scan' && ticketsLive()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const code = document.getElementById('i-scan').value.trim();
+        if (!code) return;
+        call('POST', '/api/v1/partner/tickets/check', { code }, key()).then(
+          async (r) => {
+            F.res = doorText(r);
+            if (r.result === 'ok') await loadTickets();
+            draw();
+            const i = document.getElementById('i-scan');
+            if (i) (i.value = ''), i.focus();
+          },
+          (err) => toast(err.message),
+        );
       }
       if (f.id === 'f-offer' && hotelLive()) {
         e.preventDefault();

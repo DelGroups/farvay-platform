@@ -1,0 +1,1 @@
+ALTER TABLE "ticket_item" ADD COLUMN "used_at" timestamp with time zone;
