@@ -6,7 +6,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId } from '../ids';
 import type { Staff } from './access';
-import { refreshRating } from '../reviews';
+import { awaitingCheck, CONTACT, refreshRating } from '../reviews';
 
 /*
  * Content and moderation in the admin panel (ADR 0018).
@@ -51,14 +51,13 @@ export async function changeNote(db: Db, st: Staff, slug: string, input: z.infer
 /* ---------- Reported reviews ---------- */
 
 // Contact details in a review invite booking outside Ride2Room: a phone number, an email or a link.
-const CONTACT = /(\+?\d[\d\s().-]{7,}\d)|([\w.+-]+@[\w-]+\.[\w.]+)|(https?:\/\/|www\.)/i;
 
 export async function reported(db: Db) {
   const rows = await db
     .select({ r: review, company: provider.name })
     .from(review)
     .innerJoin(provider, eq(provider.id, review.providerId))
-    .where(and(isNull(review.checkedAt), or(sql`${review.stars} <= 1`, sql`${review.text} ~* ${CONTACT.source}`)))
+    .where(awaitingCheck())
     .orderBy(desc(review.createdAt))
     .limit(100);
   return rows

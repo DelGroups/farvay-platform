@@ -370,6 +370,9 @@
     if (who) put(who, rateText[0]);
     const road = $('#rate [data-t=tripshort]');
     if (road && rateText[1]) put(road, rateText[1]);
+    // Reviews are public without the traveller's name (ADR 0025): say so where they write.
+    const say = $('#rate label[for=r-say]');
+    if (say) say.textContent = 'Tell other travellers, if you like. Everyone can read it, without your name.';
   };
   if (typeof all === 'function') {
     const designAll = all;

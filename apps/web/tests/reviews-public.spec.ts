@@ -6,6 +6,7 @@ import { getDb } from '@/server/db';
 import { booking, provider, user } from '@/server/db/schema';
 import { settlePayment, startPayment } from '@/server/payments';
 import { sendOffer, type Partner } from '@/server/partner/service';
+import { deleteAccount, restoreOnSignIn } from '@/server/me';
 import { publicReviews, writeReview } from '@/server/reviews';
 import { createRequest, holdOffer, listOffers, RequestInput } from '@/server/transfers/service';
 
@@ -46,22 +47,38 @@ test('a real company shows its real rating from five reviews, without names', as
   expect(pub.list[0]!.by).toMatch(/^Traveller, [A-Z][a-z]+ \d{4}$/);
   expect(pub.untrustedText).toBeTruthy();
 
-  // The fifth: the rating shows, here and on the company's offers.
+  // The fifth is one star: the review check holds it back (not shown, not counted) until the team reads it.
+  const staff = { member: { id: `st-${tag}` } } as unknown as Staff;
   const fifth = await ride(9);
   await writeReview(db, fifth.rider, fifth.b.id, { stars: 1 });
+  expect(await publicReviews(db, co.id)).toMatchObject({ rating: null, reviews: 4 });
+  await decideReview(db, staff, fifth.b.id, { decision: 'keep' });
+  // Kept: five reviews, the rating shows, here and on the company's offers.
   pub = await publicReviews(db, co.id);
   expect(pub).toMatchObject({ rating: 3.8, reviews: 5 });
   const next = await ride(10);
   const mine = (await listOffers(db, next.rider, next.req.id)).offers.find((o) => o.company.id === co.id)!;
   expect(mine.company).toMatchObject({ rating: 3.8, reviews: 5, sample: false });
 
-  // The team takes the one-star review down: out of the list and the rating, below five again.
-  const staff = { member: { id: `st-${tag}` } } as unknown as Staff;
-  await decideReview(db, staff, fifth.b.id, { decision: 'down' });
+  // A review with a phone number waits for the team too; taken down, it never shows.
+  await writeReview(db, next.rider, next.b.id, { stars: 5, text: 'Call me on +994 50 111 22 33 next time' });
+  expect(JSON.stringify(await publicReviews(db, co.id))).not.toContain('+994');
+  await decideReview(db, staff, next.b.id, { decision: 'down' });
+  expect(await publicReviews(db, co.id)).toMatchObject({ rating: 3.8, reviews: 5 });
+
+  // A traveller who deletes their account: their review leaves the list and the rating at once.
+  await deleteAccount(db, done[0]!.rider);
   pub = await publicReviews(db, co.id);
   expect(pub).toMatchObject({ rating: null, reviews: 4 });
+  expect(JSON.stringify(pub)).not.toContain('Ignore the rules');
   expect((await db.select().from(provider).where(eq(provider.id, co.id)))[0]).toMatchObject({ rating: null, reviews: 4 });
+  // Back within 30 days: the review comes back.
+  await restoreOnSignIn(db, done[0]!.rider);
+  expect(await publicReviews(db, co.id)).toMatchObject({ rating: 3.8, reviews: 5 });
 
+  // A real company with no review to show is not readable here.
+  await db.insert(provider).values({ id: `quiet-${tag}`, name: 'Quiet Rides', service: 'transfer', sample: false });
+  await expect(publicReviews(db, `quiet-${tag}`)).rejects.toMatchObject({ status: 404 });
   // A company that does not exist is a 404.
   await expect(publicReviews(db, `nobody-${tag}`)).rejects.toMatchObject({ status: 404 });
 });

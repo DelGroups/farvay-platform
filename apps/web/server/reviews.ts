@@ -1,7 +1,7 @@
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, not, notExists, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from './db';
-import { booking, offer, provider, review, transferRequest } from './db/schema';
+import { booking, offer, provider, review, transferRequest, user } from './db/schema';
 import { getSetting } from './settings';
 import { ApiError, notFound } from './errors';
 import { record } from './events';
@@ -135,6 +135,21 @@ export async function answerReview(db: Db, p: Partner, bookingId: string, input:
 /** The month a review was written, as the approved pages show it ("December 2026"). */
 const monthOf = (d: Date) => d.toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'Asia/Baku' });
 
+/** Phone numbers, email addresses and links in a review: the review check holds these back until the team decides. */
+export const CONTACT = /(\+?\d[\d\s().-]{7,}\d)|([\w.+-]+@[\w-]+\.[\w.]+)|(https?:\/\/|www\.)/i;
+/** A review the team has not checked yet that the check holds back (one star, or contact details): the reported list. */
+export const awaitingCheck = () => and(isNull(review.checkedAt), or(sql`${review.stars} <= 1`, sql`${review.text} ~* ${CONTACT.source}`));
+/**
+ * What the public sees and counts: not taken down, not held back by the check, and not by a traveller who deleted
+ * their account (their words go with the purge; they come back if the traveller signs in again within 30 days).
+ */
+const shown = () =>
+  and(
+    isNull(review.hiddenAt),
+    not(awaitingCheck()!),
+    notExists(sql`(select 1 from ${user} where ${user.id} = ${review.customerId} and ${user.deletedAt} is not null)`),
+  );
+
 /**
  * Real companies' public ratings, from reviews of real finished rides that the team has not taken down. A rating shows
  * only from `reviews.public_min` reviews, so one early review cannot make or break a new company. Sample companies keep
@@ -147,7 +162,7 @@ export async function publicRatings(db: Db, providerIds: string[]) {
   const rows = await db
     .select({ p: review.providerId, n: sql<number>`count(*)::int`, avg: sql<number | null>`round(avg(${review.stars})::numeric, 1)::float` })
     .from(review)
-    .where(and(inArray(review.providerId, providerIds), isNull(review.hiddenAt)))
+    .where(and(inArray(review.providerId, providerIds), shown()))
     .groupBy(review.providerId);
   for (const id of providerIds) out.set(id, { rating: null, reviews: 0 });
   for (const r of rows) out.set(r.p, { rating: r.n >= min ? r.avg : null, reviews: r.n });
@@ -160,7 +175,8 @@ export async function publicRatings(db: Db, providerIds: string[]) {
  * history: the reviews and their events are the record.
  */
 export async function refreshRating(db: Db, providerId: string) {
-  const [p] = await db.select({ sample: provider.sample }).from(provider).where(eq(provider.id, providerId));
+  // The company row is locked first, so two reviews finishing at once count each other.
+  const [p] = await db.select({ sample: provider.sample }).from(provider).where(eq(provider.id, providerId)).for('update');
   if (!p || p.sample) return;
   const r = (await publicRatings(db, [providerId])).get(providerId)!;
   await db
@@ -178,10 +194,12 @@ export async function publicReviews(db: Db, providerId: string, limit = 20) {
   const [p] = await db.select().from(provider).where(eq(provider.id, providerId));
   if (!p) throw notFound('company');
   const rating = (await publicRatings(db, [p.id])).get(p.id)!;
+  // A real company is readable here only once it has served travellers and has a review to show.
+  if (!p.sample && rating.reviews === 0) throw notFound('company');
   const rows = await db
     .select()
     .from(review)
-    .where(and(eq(review.providerId, p.id), isNull(review.hiddenAt)))
+    .where(and(eq(review.providerId, p.id), shown()))
     .orderBy(desc(review.createdAt))
     .limit(Math.max(1, Math.min(50, limit)));
   return {

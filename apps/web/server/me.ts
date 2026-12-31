@@ -9,6 +9,7 @@ import { textsFor } from './sms';
 import { caseView } from './support/service';
 import { ApiError } from './errors';
 import { record } from './events';
+import { refreshRating } from './reviews';
 
 /**
  * The traveller's own account: profile, trips, a copy of their data, and deleting it (CLAUDE.md: view, export, delete).
@@ -220,6 +221,7 @@ export async function deleteAccount(db: Db, userId: string, now = new Date()) {
   await db.update(user).set({ deletedAt: now, updatedAt: now }).where(eq(user.id, userId));
   await db.delete(session).where(eq(session.userId, userId));
   await record(db, 'user', userId, 'user.deleted', `user:${userId}`, { restoreUntil: restoreUntil(now) });
+  await refreshRatingsOf(db, userId); // their reviews leave the public list and ratings now (ADR 0025)
   return { deleted: true, restoreUntil: restoreUntil(now) };
 }
 
@@ -232,7 +234,13 @@ export async function restoreOnSignIn(db: Db, userId: string, now = new Date()) 
   if (now.getTime() - u.deletedAt.getTime() > RESTORE_DAYS * 864e5) return false;
   await db.update(user).set({ deletedAt: null, updatedAt: now }).where(eq(user.id, userId));
   await record(db, 'user', userId, 'user.restored', `user:${userId}`, {});
+  await refreshRatingsOf(db, userId);
   return true;
+}
+
+async function refreshRatingsOf(db: Db, userId: string) {
+  const rows = await db.selectDistinct({ p: review.providerId }).from(review).where(eq(review.customerId, userId));
+  for (const r of rows) await refreshRating(db, r.p);
 }
 
 /** Wipes the personal details of accounts deleted more than 30 days ago. Bookings keep only what accounting needs. */
