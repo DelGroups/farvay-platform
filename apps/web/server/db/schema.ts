@@ -610,3 +610,47 @@ export const review = pgTable(
   },
   (t) => [index('review_provider').on(t.providerId, t.createdAt)],
 );
+
+/**
+ * Something went wrong with a booking (account page "Something is wrong", ADR 0016). The traveller's words and the
+ * team's answers are kept as messages that are only ever added, never changed; status changes are events.
+ */
+export const supportCase = pgTable(
+  'support_case',
+  {
+    id: text('id').primaryKey(),
+    ref: text('ref').notNull().unique(),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => user.id),
+    /** transfer | hotel | ticket */
+    aboutKind: text('about_kind').notNull(),
+    aboutId: text('about_id').notNull(),
+    /** What happened, from the page's list (driver, late, noroom ...). */
+    why: text('why').notNull(),
+    /** fix | refund | know */
+    wish: text('wish').notNull(),
+    /** open | answered | closed */
+    status: text('status').notNull(),
+    /** On the day of the trip: answered within minutes. */
+    urgent: boolean('urgent').notNull().default(false),
+    createdAt: created(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('support_case_customer').on(t.customerId, t.createdAt), index('support_case_status').on(t.status, t.updatedAt)],
+);
+
+export const supportMessage = pgTable(
+  'support_message',
+  {
+    id: text('id').primaryKey(),
+    caseId: text('case_id')
+      .notNull()
+      .references(() => supportCase.id),
+    /** 'traveller' or 'staff:<member id>' */
+    author: text('author').notNull(),
+    text: text('text').notNull(),
+    createdAt: created(),
+  },
+  (t) => [index('support_message_case').on(t.caseId, t.createdAt)],
+);

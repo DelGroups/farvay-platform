@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // The approved admin panel on the site (ADR 0010): only the sign-in shows until the server says who you are;
 // a new team member adds this device, lands on "Your security" and makes backup codes; a stranger stays out.
-test('a new team member signs in, adds this device and makes backup codes', async ({ page, context }, info) => {
+test('a new team member signs in, adds this device and makes backup codes', async ({ page, context, playwright }, info) => {
   const origin = new URL(info.project.use.baseURL ?? 'http://localhost:3100').origin;
   // Email codes are limited to 3 sends a minute per address, and this test sends three. It keeps its own range
   // (admin-access uses 203.0.113.x), laptop and phone apart, and moves to a fresh address before the third send.
@@ -14,6 +14,25 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true },
   });
+
+  // A traveller reports a problem first, so the support page has a real case to answer.
+  const traveller = await playwright.request.newContext({ baseURL: origin, extraHTTPHeaders: { 'x-forwarded-for': `198.51.100.${120 + (half ? 1 : 0)}`, origin } });
+  const temail = `admin-page-case-${info.project.name}-${Date.now()}@example.com`;
+  await traveller.post('/api/auth/email-otp/send-verification-otp', { data: { email: temail, type: 'sign-in' } });
+  expect((await traveller.post('/api/auth/sign-in/email-otp', { data: { email: temail, otp: '123456' } })).status()).toBe(200);
+  const d = (n: number) => new Date(Date.now() + 4 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  const hb = await traveller.post('/api/v1/hotels/bookings', {
+    headers: { 'Idempotency-Key': `ap-${Date.now()}-${info.project.name}` },
+    data: { stay: { checkIn: d(9), checkOut: d(10), adults: 1, childAges: [], rooms: 1 }, guestName: 'Noor Ali', hotelId: 'fountain', room: 'double', rate: 'flex' },
+  });
+  expect(hb.status(), await hb.text()).toBe(201);
+  const said = `Noise all night ${info.project.name} ${Date.now()}`;
+  const kase = await traveller.post('/api/v1/support/cases', {
+    headers: { 'Idempotency-Key': `apc-${Date.now()}-${info.project.name}` },
+    data: { about: { kind: 'hotel', id: (await hb.json()).booking.id }, why: 'noise', text: said },
+  });
+  expect(kase.status(), await kase.text()).toBe(201);
+  const caseId = (await kase.json()).case.id;
 
   // A work page asked for directly shows the sign-in instead, and the page is kept out of search.
   const res = await page.goto('/admin#settings--people');
@@ -69,6 +88,13 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   await page.locator('#main table a').first().click();
   await expect(page).toHaveURL(/#partner-/);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The traveller's case is on the support page, and the answer typed there reaches the traveller.
+  await page.evaluate((x) => (location.hash = x), `ticket-${caseId}`);
+  await expect(page.locator('#main')).toContainText(said);
+  await expect(page.getByRole('note')).toContainText('Real cases from travellers');
+  await page.getByLabel('Your answer').fill('We are sorry. We asked the hotel for a quieter room tonight.');
+  await page.getByLabel('Your answer').press('Enter');
+  await expect.poll(async () => (await (await traveller.get(`/api/v1/support/cases/${caseId}`)).json()).case.status).toBe('answered');
   expect(errors).toEqual([]);
   // A support person sees their own work, not the money or people pages.
   await expect(page.locator('#nav')).toContainText('Bookings');

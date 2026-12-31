@@ -9,6 +9,7 @@
  *   - the person's role and the team      -> /api/v1/admin/me and /api/v1/admin/staff; rules from the database
  * Every check is made again on the server; this script only follows what the server answers. Requests, bookings and
  * partners show real data (owners and support); Payments shows real card payments and refunds (owners and money).
+ * Support shows the travellers' real cases ("Something is wrong"); answering and closing are real.
  * The other pages (payouts, shares, content, reports) still show the design's samples, keep nothing on the server,
  * and carry a "Sample data" note so nobody acts on them.
  *
@@ -110,6 +111,7 @@
       }
     }
     if (me.role === 'owner' || me.role === 'support') await loadWork();
+    if (me.role === 'owner' || me.role === 'support') await loadSupport();
     if (me.role === 'owner' || me.role === 'money') await loadMoney();
     const want = (window.__farvayWant || '').replace(/^#/, '');
     window.__farvayWant = '';
@@ -269,6 +271,86 @@
     );
     realMoney = true;
   }
+
+  /* ---------- support: real cases from the account page's "Something is wrong" (ADR 0016) ---------- */
+  let realSupport = false;
+  const waits = (iso) => {
+    const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    return m < 1 ? 'Now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`;
+  };
+  async function loadSupport() {
+    let r;
+    try {
+      r = await call('GET', '/api/v1/admin/support');
+    } catch {
+      return;
+    }
+    if (typeof TICK === 'undefined') return;
+    fill(
+      TICK,
+      r.cases.map((c) => ({
+        id: c.id,
+        real: 1,
+        who: esc(c.traveller),
+        r: 'Traveller',
+        t: esc(`${c.why}. ${c.wish}. Case ${c.ref}`),
+        w: waits(c.updatedAt),
+        hot: c.urgent && c.status === 'open' ? 1 : 0,
+        log: c.messages.map((m) => [m.from === 'traveller' ? 'u' : 'c', esc(m.text)]),
+      })),
+    );
+    // Disagreements between a traveller and a company are not connected yet: none are shown rather than samples.
+    if (typeof CASES !== 'undefined') for (const k of Object.keys(CASES)) delete CASES[k];
+    S.tick = {};
+    realSupport = true;
+  }
+  const isReal = (id) => typeof TICK !== 'undefined' && TICK.some((t) => t.id === id && t.real);
+  document.addEventListener(
+    'submit',
+    async (e) => {
+      if (e.target.id !== 'f-say' || !realSupport || !isReal(arg)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const i = $('#i-say');
+      const text = (i.value || '').trim();
+      if (text.length < 5) return toast('Write a few words');
+      const id = arg;
+      try {
+        await call('POST', `/api/v1/admin/support/${encodeURIComponent(id)}/reply`, { text });
+        i.value = '';
+        await loadSupport();
+        draw();
+        toast('Sent. The traveller sees it on their account page, under Something is wrong');
+      } catch (err) {
+        if (err.code === 'session_ended') return away();
+        failed(err);
+      }
+    },
+    true,
+  );
+  const designClose = A.closet;
+  A.closet = async function () {
+    if (!realSupport || !isReal(arg)) return designClose();
+    const id = arg;
+    try {
+      await call('POST', `/api/v1/admin/support/${encodeURIComponent(id)}/close`);
+      await loadSupport();
+      go('support');
+      toast('Closed', async () => {
+        await call('POST', `/api/v1/admin/support/${encodeURIComponent(id)}/reopen`).catch(failed);
+        await loadSupport();
+        draw();
+      });
+    } catch (err) {
+      if (err.code === 'session_ended') return away();
+      failed(err);
+    }
+  };
+  const designGive = A.give;
+  A.give = function () {
+    if (!realSupport || !isReal(arg)) return designGive();
+    toast('There is no agent on cases yet. Answer it, or close it when it is done');
+  };
 
   const extra = () => Number((window.FARVAY_RULES || {})['limits.extraMinutes']) || 0;
   const reload = async () => {
@@ -574,7 +656,9 @@
         n.textContent =
           realWork && WORK.includes(viewOf('#' + h))
             ? 'Real requests, bookings and companies. Remind, more time, letting a company in and saying no are real and recorded with your name. Other buttons, money, papers and shares are still samples.'
-            : realMoney && viewOf('#' + h) === 'payments'
+            : realSupport && ['support', 'ticket'].includes(viewOf('#' + h))
+              ? 'Real cases from travellers. Your answers and closing are real: the traveller sees them in their account, signed "Ride2Room support".'
+              : realMoney && viewOf('#' + h) === 'payments'
               ? 'Real payments and refunds of the last 30 days, read only. They are test payments until the payment provider is chosen, so no real money moves.'
               : 'Sample data: this page is not connected yet. Nothing here is real and nothing you do here is saved.';
         n.style.cssText = 'margin:0 0 16px;padding:10px 14px;border-radius:12px;background:#fff6e0;color:#5a4300;font-weight:600;box-shadow:0 1px 3px rgba(16,24,40,.08)';
