@@ -95,7 +95,11 @@ async function askClaude(text: string, today: string): Promise<Reading | null> {
       system: SYSTEM,
       messages: [{ role: 'user', content: `Today in Baku is ${today}.\n\n<traveller_message>\n${text}\n</traveller_message>` }],
     } as Anthropic.MessageCreateParamsNonStreaming);
-    if (res.stop_reason !== 'end_turn') return null; // refusal, cut off or off-schema: the stand-in answers
+    if (res.stop_reason !== 'end_turn') {
+      // Refusal, cut off or off-schema: the stand-in answers. Logged (never the traveller's words) so a paid miss shows up.
+      console.warn('chista_read_fallback', res.stop_reason, res.usage?.output_tokens);
+      return null;
+    }
     const block = res.content.find((b) => b.type === 'text');
     if (!block || block.type !== 'text') return null;
     const c = ClaudeReading.parse(JSON.parse(block.text));
@@ -107,7 +111,8 @@ async function askClaude(text: string, today: string): Promise<Reading | null> {
     if (r.end && (!r.date || r.end <= r.date)) delete r.end;
     if (r.svc === 'hotel' && r.date && r.end) r.nights = Math.round((Date.parse(r.end) - Date.parse(r.date)) / 86_400_000);
     return r;
-  } catch {
+  } catch (e) {
+    console.warn('chista_read_fallback', e instanceof Error ? e.name : 'error');
     return null;
   }
 }
