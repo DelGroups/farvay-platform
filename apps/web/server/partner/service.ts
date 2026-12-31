@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNull, like } from 'drizzle-orm';
 import { z } from 'zod';
 import { findRoad, price, type CarType, type Level } from '@/lib/transfers';
+import { plainTrip, tripName } from '@/lib/trip';
 import { sandboxCodes } from '../auth';
 import type { Db } from '../db';
 import { booking, offer, partnerApplication, partnerMember, provider, setting, transferRequest, user } from '../db/schema';
@@ -66,10 +67,11 @@ export async function partnerMe(db: Db, p: Partner) {
 
 /* ---------- requests and offers ---------- */
 
-function requestForPartner(r: typeof transferRequest.$inferSelect) {
+export function requestForPartner(r: typeof transferRequest.$inferSelect) {
   // What a company needs to price the ride. Who the traveller is stays hidden until a booking is paid.
-  const road = findRoad(r.fromPlace, r.toPlace);
-  const fixed = road ? price(road, r.car as CarType, r.level as Level) : null;
+  const road = r.kind === 'hourly' ? null : findRoad(r.fromPlace, r.toPlace);
+  // The site's fixed price is for a plain one-way ride; for stops, a return trip or hours the company prices it all.
+  const fixed = road && plainTrip(r) ? price(road, r.car as CarType, r.level as Level) : null;
   return {
     km: road?.km ?? null,
     minutes: road?.minutes ?? null,
@@ -90,6 +92,14 @@ function requestForPartner(r: typeof transferRequest.$inferSelect) {
     needs: r.needs,
     flight: r.flight,
     note: r.note,
+    /** The trip's shape (ADR 0024): price the whole of it, all stops, waiting, the way back or the hours included. */
+    kind: r.kind,
+    hours: r.hours,
+    outsideCity: r.outsideCity,
+    returnAt: r.returnAt?.toISOString() ?? null,
+    sameDriverBack: r.sameDriverBack,
+    stops: r.stops,
+    trip: tripName(r),
     offersCloseAt: r.offersCloseAt.toISOString(),
   };
 }
@@ -248,7 +258,7 @@ export async function myBookings(db: Db, p: Partner) {
     ride: requestForPartner(r),
     passenger: b.status === 'paid' || b.status === 'completed' ? { name: b.passengerName, phone: b.passengerPhone } : null,
     /** Who drives which car, and how far the ride is (never the traveller's code). */
-    driveBy: (({ step, carId, driverId }) => ({ step, carId, driverId }))(rides.get(b.id) ?? { step: null, carId: null, driverId: null }),
+    driveBy: (({ step, carId, driverId, leg }) => ({ step, carId, driverId, leg }))(rides.get(b.id) ?? { step: null, carId: null, driverId: null, leg: null }),
   }));
 }
 

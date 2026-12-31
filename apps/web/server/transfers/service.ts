@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import { capacityOf, CARS, CLASSES, findRoad, LEVELS, luggagePieces, overCapacity, price as fixedPrice, SPECIAL_ITEMS, type CapacityTable, type CarType, type Level, type SpecialItem } from '@/lib/transfers';
 import type { Db } from '../db';
+import { plainTrip, tripName } from '@/lib/trip';
 import { sendAutoOffers } from '../partner/auto';
 import { booking, hotelBooking, offer, payment, provider, transferRequest, ride } from '../db/schema';
 import { SAMPLE_TRANSFER_COMPANIES } from '../db/seed';
@@ -29,10 +30,31 @@ export const LuggageInput = z
 .strict();
 
 const place = z.string().trim().min(2).max(160);
+/** The hours a car and driver can be booked for, as on the approved page. */
+export const HOURLY = [2, 4, 8, 10] as const;
 export const RequestInput = z
   .object({
+    /** transfer (default): from A to B. hourly: a car and driver for some hours from the pickup place, no "to". */
+    kind: z.enum(['transfer', 'hourly']).default('transfer'),
     from: place,
-    to: place,
+    to: place.optional(),
+    /** By the hour: 2, 4, 8 or 10 hours, 20 km for each hour included. */
+    hours: z
+      .number()
+      .int()
+      .refine((h) => (HOURLY as readonly number[]).includes(h), 'Hours are 2, 4, 8 or 10.')
+      .optional(),
+    /** By the hour: the driver may also leave the city. */
+    outsideCity: z.boolean().default(false),
+    /** A return trip: pickup at the end of the road, Baku time, ISO 8601 with offset. */
+    returnAt: z.iso.datetime({ offset: true }).optional(),
+    /** A return trip: the same driver comes back. */
+    sameDriverBack: z.boolean().default(false),
+    /** Up to 2 stops on the way, each with how long the driver waits. */
+    stops: z
+      .array(z.object({ at: place, minutes: z.union([z.literal(15), z.literal(30), z.literal(60)]) }).strict())
+      .max(2, 'Up to 2 stops.')
+      .default([]),
     /** Pickup in Baku time, ISO 8601 with offset, e.g. 2027-02-06T09:30:00+04:00 */
     pickupAt: z.iso.datetime({ offset: true }),
     car: z.enum(['sedan', 'suv', 'van']).default('sedan'),
@@ -61,6 +83,20 @@ export const RequestInput = z
     if (seats > 3) ctx.addIssue({ code: 'custom', path: ['childSeats'], message: 'Up to 3 child seats.' });
     if (new Date(v.pickupAt).getTime() < Date.now() + 30 * 60_000)
       ctx.addIssue({ code: 'custom', path: ['pickupAt'], message: 'Pickup must be at least 30 minutes from now. For a car now, use Ride now.' });
+    if (v.kind === 'hourly') {
+      if (!v.hours) ctx.addIssue({ code: 'custom', path: ['hours'], message: 'Say how many hours: 2, 4, 8 or 10.' });
+      if (v.returnAt || v.stops.length)
+        ctx.addIssue({ code: 'custom', path: [v.returnAt ? 'returnAt' : 'stops'], message: 'By the hour you stop where you like and the driver stays with you: no stops or return trip to add.' });
+    } else {
+      if (!v.to) ctx.addIssue({ code: 'custom', path: ['to'], message: 'Say where to.' });
+      if (v.hours) ctx.addIssue({ code: 'custom', path: ['hours'], message: 'Hours are for a car by the hour (kind: "hourly").' });
+      if (v.outsideCity) ctx.addIssue({ code: 'custom', path: ['outsideCity'], message: 'outsideCity is for a car by the hour (kind: "hourly").' });
+      if (v.sameDriverBack && !v.returnAt) ctx.addIssue({ code: 'custom', path: ['sameDriverBack'], message: 'The same driver back needs a return time (returnAt).' });
+      if (v.returnAt && new Date(v.returnAt).getTime() < new Date(v.pickupAt).getTime() + 60 * 60_000)
+        ctx.addIssue({ code: 'custom', path: ['returnAt'], message: 'The return pickup must be at least 1 hour after the first pickup.' });
+      if (v.returnAt && new Date(v.returnAt).getTime() > new Date(v.pickupAt).getTime() + 30 * 24 * 3600_000)
+        ctx.addIssue({ code: 'custom', path: ['returnAt'], message: 'The return pickup must be within 30 days of the first one. For later, make a second request.' });
+    }
   });
 export type RequestInput = z.infer<typeof RequestInput>;
 
@@ -99,6 +135,23 @@ function baseMinor(road: ReturnType<typeof knownRoad>, car: CarType, level: Leve
   return Math.round(sample) * 100;
 }
 
+/**
+ * The sample companies' price for the trip's shape, worked out as the approved page does (sample numbers, not
+ * Ride2Room's): both ways 1.9 times one way, 10 AZN a stop up to 30 minutes and 15 above, and by the hour 18 AZN an
+ * hour for a sedan or SUV (28 for a van) at the level's factor, 20% more outside the city. Real companies price every
+ * shape themselves.
+ */
+function sampleOneWayAzn(road: ReturnType<typeof knownRoad>, input: RequestInput) {
+  if (input.kind !== 'hourly') return baseMinor(road, input.car, input.level) / 100;
+  const perHour = input.car === 'van' ? 28 : 18;
+  return Math.floor(perHour * (input.hours ?? 2) * (input.outsideCity ? 1.2 : 1) * (CLASSES[input.car][input.level] as number) + 0.5);
+}
+function sampleTotalMinor(baseAzn: number, k: number, input: RequestInput) {
+  const both = input.kind === 'transfer' && input.returnAt ? 1.9 : 1;
+  const stops = input.stops.reduce((a, s) => a + (s.minutes > 30 ? 15 : 10), 0);
+  return Math.round(baseAzn * k * both + stops) * 100;
+}
+
 /* ---------- Public view of rows (what the API returns) ---------- */
 
 export function requestView(r: typeof transferRequest.$inferSelect) {
@@ -117,6 +170,13 @@ export function requestView(r: typeof transferRequest.$inferSelect) {
     childSeats: r.childSeats,
     needs: r.needs,
     flight: r.flight,
+    kind: r.kind,
+    hours: r.hours,
+    outsideCity: r.outsideCity,
+    returnAt: r.returnAt?.toISOString() ?? null,
+    sameDriverBack: r.sameDriverBack,
+    stops: r.stops,
+    trip: tripName(r),
     offersCloseAt: r.offersCloseAt.toISOString(),
     links: { offers: `/api/v1/transfers/requests/${r.id}/offers`, page: `/baku/transfers#offers` },
   };
@@ -157,7 +217,12 @@ export function bookingView(b: typeof booking.$inferSelect) {
 
 export async function createRequest(db: Db, userId: string, input: RequestInput, now = new Date()) {
   const pickupAt = new Date(input.pickupAt);
-  const road = knownRoad(input.from, input.to);
+  const hourly = input.kind === 'hourly';
+  const to = hourly ? '' : input.to!;
+  const plain = plainTrip({ kind: input.kind, returnAt: input.returnAt, stops: input.stops });
+  const road = hourly ? undefined : knownRoad(input.from, to);
+  if (input.mode === 'fixed' && !plain)
+    throw new ApiError(422, 'no_fixed_price', 'The fixed price is for a one-way ride with no stops. Ask drivers for offers instead (mode: "offers").');
   if (input.mode === 'fixed' && !road)
     throw new ApiError(422, 'no_fixed_price', 'There is no fixed price for this road yet. Ask drivers for offers instead (mode: "offers").');
 
@@ -182,7 +247,13 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
         ref: newRef('FR'),
         customerId: userId,
         fromPlace: input.from,
-        toPlace: input.to,
+        toPlace: to,
+        kind: input.kind,
+        hours: hourly ? input.hours! : null,
+        outsideCity: hourly && input.outsideCity,
+        returnAt: input.returnAt ? new Date(input.returnAt) : null,
+        sameDriverBack: !!input.returnAt && input.sameDriverBack,
+        stops: input.stops,
         pickupAt,
         car: input.car,
         level: input.level,
@@ -197,15 +268,15 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
         status: 'open',
       })
       .returning();
-    await record(tx, 'request', id, 'request.created', actor(userId), { mode: input.mode });
+    await record(tx, 'request', id, 'request.created', actor(userId), { mode: input.mode, kind: input.kind });
 
-    const base = baseMinor(road, input.car, input.level);
+    const baseAzn = sampleOneWayAzn(road, input);
     const cancelUntil = new Date(pickupAt.getTime() - freeCancelHours * 3600_000);
     // Only companies that can meet every need (an English-speaking driver, a pet ...) answer.
     const able = SAMPLE_TRANSFER_COMPANIES.filter((c) => !input.needs.some((n) => (c.cannot as readonly string[]).includes(n)));
     const companies = input.mode === 'fixed' ? able.slice(0, 1) : sampleBidders ? able : [];
     for (const c of companies) {
-      const total = input.mode === 'fixed' ? base : Math.round((base * c.k[input.car]) / 100) * 100;
+      const total = sampleTotalMinor(baseAzn, input.mode === 'fixed' ? 1 : c.k[input.car], input);
       const oid = newId();
       await tx.insert(offer).values({
         id: oid,
@@ -350,8 +421,10 @@ export async function cancelBooking(db: Db, userId: string, bookingId: string, n
     // The airport car of a hotel stay is paid with the stay, so it is cancelled with the stay (ADR 0015).
     const [stay] = await tx.select({ id: hotelBooking.id }).from(hotelBooking).where(eq(hotelBooking.rideBookingId, b.id));
     if (stay) throw new ApiError(409, 'cancel_with_stay', 'This car comes with your hotel booking. Cancel the hotel booking, or ask Ride2Room support.');
-    const [rd] = await tx.select({ step: ride.step }).from(ride).where(eq(ride.bookingId, b.id));
+    const [rd] = await tx.select({ step: ride.step, leg: ride.leg }).from(ride).where(eq(ride.bookingId, b.id));
     if (rd && (rd.step === 'on_board' || rd.step === 'done')) throw new ApiError(409, 'ride_under_way', 'You are already in the car. For a problem, ask Ride2Room support.');
+    // The first road of a return trip is done: the way back is changed or called off through support (ADR 0024).
+    if (rd && rd.leg === 2) throw new ApiError(409, 'ride_under_way', 'The first ride is done. To change or call off the way back, ask Ride2Room support.');
     const [o] = await tx.select().from(offer).where(eq(offer.id, b.offerId));
     const free = now <= o!.freeCancelUntil;
     const refundMinor = b.status === 'paid' ? (free ? b.totalMinor : 0) : 0;

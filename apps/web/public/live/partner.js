@@ -98,11 +98,27 @@
     return { lx: l.xl, ll: l.large, lm: l.medium, lc: l.cabin, ip: n('stroller'), iw: n('wheelchair'), is: n('skis_golf'), ib: n('bike') };
   }
   const otherBig = (l) => (l ? l.special.filter((i) => i.kind === 'other').map((i) => `Big item: ${i.note || 'see the note'}`) : []);
+  // The trip's shape, so the company prices all of it (ADR 0024): stops and waits, the way back, the hours.
+  function shapeOf(r) {
+    const out = [];
+    if (r.kind === 'hourly') out.push(`${r.hours} hours, ${20 * r.hours} km included${r.outsideCity ? ', also outside the city' : ', in the city'}`);
+    (r.stops || []).forEach((x, i) => out.push(`Stop ${i + 1}: ${x.at}, ${x.minutes} min`));
+    if (r.returnAt) out.push(`Back on ${dayOff(r.returnAt)} at ${hhmm(r.returnAt)}${r.sameDriverBack ? ', same driver' : ''}`);
+    return out;
+  }
+  // The design writes these rows into HTML as they are; traveller text (places, stops, notes, names) is escaped here.
+  // Every string at any depth, so a nested field added later is covered too.
+  const safe = (v) => {
+    if (typeof v === 'string') return esc(v);
+    if (Array.isArray(v)) return v.map(safe);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, safe(x)]));
+    return v;
+  };
   function asRequest(r) {
     const left = minsLeft(r.offersCloseAt);
     return {
       id: r.id,
-      t: `${r.from} to ${r.to}`,
+      t: r.trip || `${r.from} to ${r.to}`,
       d: dayOff(r.pickupAt),
       h: hhmm(r.pickupAt),
       f: r.from,
@@ -115,7 +131,7 @@
       cls: `${cap(r.level)} ${CAR[r.car] || r.car}`,
       k: r.car,
       lv: LV[r.level] || 1,
-      need: needs(r).concat(otherBig(r.luggage)),
+      need: shapeOf(r).concat(needs(r), otherBig(r.luggage)),
       fl: r.flight ? `Flight ${r.flight}` : '',
       left,
       of: left > 1440 ? 'offerFar' : left > 90 ? 'offerLong' : left > 30 ? 'offerMid' : 'offerShort',
@@ -125,13 +141,16 @@
   }
   function asBooking(b) {
     const r = b.ride;
+    // The way back of a return trip (ADR 0024): pickup at the first road's end, at the return time.
+    const back = !!(b.driveBy && b.driveBy.leg === 2 && r.returnAt);
+    const at = back ? r.returnAt : r.pickupAt;
     return {
       id: b.id,
-      t: `${r.from} to ${r.to}`,
-      d: dayOff(r.pickupAt),
-      h: hhmm(r.pickupAt),
-      f: r.from,
-      to: r.to,
+      t: back ? `Way back: ${r.to} to ${r.from}` : r.trip || `${r.from} to ${r.to}`,
+      d: dayOff(at),
+      h: hhmm(at),
+      f: back ? r.to : r.from,
+      to: back ? r.from : r.to,
       who: b.passenger && b.passenger.name ? b.passenger.name : 'Traveller',
       tel: b.passenger && b.passenger.phone ? b.passenger.phone : '',
       pp: r.people,
@@ -145,10 +164,10 @@
       st: b.luggageToConfirm ? 0 : b.status === 'completed' ? 6 : b.driveBy && b.driveBy.step ? 2 + RIDE.indexOf(b.driveBy.step) : 1,
       drv: b.driveBy && b.driveBy.driverId ? shortId(b.driveBy.driverId, 'demo-driver-') : undefined,
       car: b.driveBy && b.driveBy.carId ? shortId(b.driveBy.carId, 'demo-car-') : undefined,
-      left: Math.max(1, Math.round((new Date(r.pickupAt).getTime() - Date.now()) / 6e4)),
-      fl: r.flight ? `Flight ${r.flight}` : '',
-      ad: r.from,
-      need: needs(r).concat(otherBig(r.luggage)),
+      left: Math.max(1, Math.round((new Date(at).getTime() - Date.now()) / 6e4)),
+      fl: r.flight && !back ? `Flight ${r.flight}` : '',
+      ad: back ? r.to : r.from,
+      need: shapeOf(r).concat(needs(r), otherBig(r.luggage)),
     };
   }
   const fill = (list, items) => list.splice(0, list.length, ...items);
@@ -164,13 +183,13 @@
         call('GET', '/api/v1/partner/offers'),
         call('GET', '/api/v1/partner/bookings'),
       ]);
-      fill(REQ.car, rq.requests.filter((r) => !r.myOffer || r.myOffer.status === 'active').map(asRequest));
+      fill(REQ.car, rq.requests.filter((r) => !r.myOffer || r.myOffer.status === 'active').map((r) => safe(asRequest(r))));
       S.sent = {};
       for (const o of of.offers)
         if (o.status === 'active') S.sent[o.requestId] = { az: o.total, car: (CARS.find((c) => o.carModel.startsWith(c.t.split(',')[0])) || {}).id, at: '' };
       await Promise.all([loadAuto(), loadFleet(), loadReviews(), loadMoney()]);
       photosForHash(); // a car's photos, when the panel opened on a car
-      const won = bk.bookings.filter((b) => b.status !== 'cancelled').map(asBooking);
+      const won = bk.bookings.filter((b) => b.status !== 'cancelled').map((b) => safe(asBooking(b)));
       fill(BK.car, won);
       fill(
         DAY.car,

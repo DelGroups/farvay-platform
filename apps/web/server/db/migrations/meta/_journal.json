@@ -190,6 +190,20 @@
       "when": 1798747462462,
       "tag": "0026_payment_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798751234599,
+      "tag": "0027_trip_shapes",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798751974204,
+      "tag": "0028_ride_legs",
+      "breakpoints": true
     }
   ]
 }

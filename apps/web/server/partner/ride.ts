@@ -87,7 +87,7 @@ export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.i
   if (p.company.service !== 'transfer') throw new ApiError(422, 'not_for_this_service', 'Rides are for transfer companies.');
   const codeOk = input.step === 'on_board' ? await checkCode(db, p, bookingId, input.pin) : false;
   const out = await db.transaction(async (tx) => {
-    const { b } = await ownBooking(tx as unknown as Db, p, bookingId);
+    const { b, r } = await ownBooking(tx as unknown as Db, p, bookingId);
     const [rd] = await tx.select().from(ride).where(eq(ride.bookingId, b.id)).for('update');
     if (!rd) throw new ApiError(409, 'no_driver_yet', 'Give the ride to a driver first.');
     const at = STEPS.indexOf(rd.step as Step);
@@ -98,14 +98,27 @@ export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.i
     // The code was checked while the driver was at the door; if not (the ride got there in the meantime), ask again.
     if (input.step === 'on_board' && !codeOk) throw new ApiError(409, 'wrong_step', 'Say "I am here" first, then type the code again.');
     const now = new Date();
+    // A return trip has two legs (ADR 0024): the first "done" starts the way back with a fresh code, and the booking
+    // stays active; only the way back's "done" completes it.
+    if (input.step === 'done' && r.returnAt && rd.leg === 1) {
+      const pin = String(randomInt(0, 10000)).padStart(4, '0');
+      const moved = await tx
+        .update(ride)
+        .set({ step: 'assigned', leg: 2, pin, pinTries: 0, updatedAt: now })
+        .where(and(eq(ride.bookingId, b.id), eq(ride.step, rd.step), eq(ride.leg, 1)))
+        .returning({ id: ride.bookingId });
+      if (!moved.length) return { bookingId: b.id, step: 'assigned' as Step, leg: 2 }; // two taps at once: the other one moved it
+      await record(tx, 'booking', b.id, 'booking.ride_leg_done', `user:${p.userId}`, { leg: 1, returnAt: r.returnAt.toISOString() });
+      return { bookingId: b.id, step: 'assigned' as Step, leg: 2, moved: true };
+    }
     await tx.update(ride).set({ step: input.step, updatedAt: now }).where(and(eq(ride.bookingId, b.id), eq(ride.step, rd.step)));
     if (input.step === 'done') await tx.update(booking).set({ status: 'completed' }).where(and(eq(booking.id, b.id), eq(booking.status, 'paid')));
-    await record(tx, 'booking', b.id, `booking.ride_${input.step}`, `user:${p.userId}`, {});
-    return { bookingId: b.id, step: input.step as Step, moved: true };
+    await record(tx, 'booking', b.id, `booking.ride_${input.step}`, `user:${p.userId}`, rd.leg === 2 ? { leg: 2 } : {});
+    return { bookingId: b.id, step: input.step as Step, leg: rd.leg, moved: true };
   });
-  if ('moved' in out && (out.step === 'on_board' || out.step === 'done')) await forgetPosition(db, [out.bookingId]);
+  if ('moved' in out && (out.step === 'on_board' || out.step === 'done' || (out.step === 'assigned' && out.leg === 2))) await forgetPosition(db, [out.bookingId]);
   if ('moved' in out && (out.step === 'on_way' || out.step === 'arrived')) await rideText(db, out.bookingId, out.step === 'on_way' ? 'ride_on_way' : 'ride_arrived');
-  return { bookingId: out.bookingId, step: out.step };
+  return { bookingId: out.bookingId, step: out.step, leg: 'leg' in out ? out.leg : undefined };
 }
 
 /**
@@ -131,14 +144,14 @@ async function checkCode(db: Db, p: Partner, bookingId: string, pin: string | un
 
 /** What the company sees of its rides (never the code). */
 export async function ridesOf(db: Db, providerId: string) {
-  const rows = await db.select({ bookingId: ride.bookingId, step: ride.step, carId: ride.carId, driverId: ride.driverId }).from(ride).where(eq(ride.providerId, providerId));
+  const rows = await db.select({ bookingId: ride.bookingId, step: ride.step, carId: ride.carId, driverId: ride.driverId, leg: ride.leg }).from(ride).where(eq(ride.providerId, providerId));
   return new Map(rows.map((r) => [r.bookingId, r]));
 }
 
 /** What the traveller sees: the driver's first name, the car and plate, and the code until they are on board. */
 export async function travellerRide(db: Db, bookingId: string) {
   const [row] = await db
-    .select({ rd: ride, c: partnerCar, d: partnerDriver, from: transferRequest.fromPlace, status: booking.status })
+    .select({ rd: ride, c: partnerCar, d: partnerDriver, from: transferRequest.fromPlace, to: transferRequest.toPlace, back: transferRequest.returnAt, status: booking.status })
     .from(ride)
     .innerJoin(partnerCar, eq(partnerCar.id, ride.carId))
     .innerJoin(partnerDriver, eq(partnerDriver.id, ride.driverId))
@@ -146,12 +159,16 @@ export async function travellerRide(db: Db, bookingId: string) {
     .innerJoin(transferRequest, eq(transferRequest.id, booking.requestId))
     .where(eq(ride.bookingId, bookingId));
   if (!row) return null;
-  const { rd, c, d, from, status } = row;
+  const { rd, c, d, from, to, back, status } = row;
   return {
     step: rd.step as Step,
+    /** 2 on the way back of a return trip: the pickup is at the end of the first road, at the return time. */
+    leg: rd.leg,
+    legs: back ? 2 : 1,
+    ...(rd.leg === 2 && back ? { pickupAt: back.toISOString(), pickupFrom: to } : {}),
     driver: d.name.split(/\s+/)[0]!,
     car: { model: c.model, plate: c.plate, type: c.car },
     pin: ['assigned', 'on_way', 'arrived'].includes(rd.step) ? rd.pin : null,
-    driverAt: await driverPosition(db, bookingId, rd.step, status, from),
+    driverAt: await driverPosition(db, bookingId, rd.step, status, rd.leg === 2 ? to : from),
   };
 }

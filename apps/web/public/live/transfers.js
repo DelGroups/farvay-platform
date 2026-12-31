@@ -8,8 +8,8 @@
  *   - "The payment goes through/fails" -> the test payment gateway settles it
  *   - "Cancel" in the booking          -> the booking is cancelled, money back if free
  *   - the live trip page (#live)       -> the real driver's first name, car, plate and 4-digit code, and the ride's step
- * Parts the API does not have yet (ride now, by the hour, a return trip, stops, codes, pay on site)
- * keep the design's sample behaviour, and the page says so.
+ * A return trip, stops and a car by the hour are real requests too (ADR 0024): companies price the whole trip.
+ * Parts the API does not have yet (ride now, codes, pay on site) keep the design's sample behaviour, and the page says so.
  *
  * It runs after the design's own script and uses its globals: S, ACT, go, toast, bad, cur, eff, CO, stage14.
  */
@@ -59,7 +59,7 @@
   /* ---------- what the API can book today ---------- */
   const COMPANIES = new Set(CO.map((c) => c.id));
   const NEEDS = { eng: 'english', big: 'big_item', pet: 'pet', chair: 'wheelchair' };
-  const tripIsLive = () => S.mode === 'later' && !S.both && !(S.stops && S.stops.length);
+  const tripIsLive = () => S.mode === 'later' || S.mode === 'hour';
   const payIsLive = () => tripIsLive() && COMPANIES.has(S.offer) && !S.code && S.how !== 'site';
 
   // Every piece by size, as the page's luggage step collects it (lc cabin, lm medium, ll large, lx extra large; ip pram, iw wheelchair, is ski or golf, ib bike).
@@ -71,11 +71,23 @@
     return { cabin: n(S.lc), medium: n(S.lm), large: n(S.ll), xl: n(S.lx), special: special.slice(0, 5) };
   }
 
+  // The trip's shape as the page collects it: by the hour (S.hours, S.out), both ways (S.back, S.same), stops (S.stops).
+  function shapeInput() {
+    if (S.mode === 'hour') return { kind: 'hourly', hours: +S.hours || 2, outsideCity: !!S.out };
+    const stops = (S.stops || []).filter((x) => x.at && String(x.at).trim().length > 1).map((x) => ({ at: String(x.at).trim().slice(0, 160), minutes: [15, 30, 60].includes(+x.min) ? +x.min : 30 }));
+    return {
+      kind: 'transfer',
+      to: S.to.trim(),
+      ...(stops.length ? { stops } : {}),
+      ...(S.both && S.back ? { returnAt: `${S.back}:00+04:00`, sameDriverBack: !!S.same } : {}),
+    };
+  }
+
   function requestInput() {
     const c = eff();
     return {
       from: S.from.trim(),
-      to: S.to.trim(),
+      ...shapeInput(),
       pickupAt: `${S.when}:00+04:00`, // the page shows Baku time
       car: c.car,
       level: c.lvl,
@@ -272,7 +284,15 @@
     if (!L.booking) return;
     try {
       const r = await call('GET', `/api/v1/bookings/${L.booking}`);
-      trip = r.ride ? { ...r.ride, to: r.request && r.request.to, at: r.request && r.request.pickupAt, status: r.booking.status } : null;
+      trip = r.ride
+        ? {
+            ...r.ride,
+            // On the way back of a return trip (ADR 0024) the ride goes from the first stop back to the start.
+            to: r.request && (r.ride.leg === 2 ? r.request.from : r.request.to),
+            at: r.ride.pickupAt || (r.request && r.request.pickupAt),
+            status: r.booking.status,
+          }
+        : null;
     } catch {
       trip = null;
     }
@@ -293,10 +313,10 @@
     const to = esc(t.to || 'your stop');
     const at = t.at ? new Date(t.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Baku' }) : '';
     const title = {
-      assigned: [`${d} will pick you up`, at ? `At ${at}, Baku time. Your price stays the same.` : 'Your price stays the same.'],
+      assigned: [t.leg === 2 ? `${d} will take you back` : `${d} will pick you up`, at ? `At ${at}, Baku time. Your price stays the same.` : 'Your price stays the same.'],
       on_way: [`${d} is on the way`, t.driverAt ? seenText(t.driverAt) : 'You will see here when the driver is at the door.'],
       arrived: [`${d} is here`, 'Tell the driver your code when you meet.'],
-      on_board: [`On the way to ${to}`, 'Have a good ride.'],
+      on_board: [t.leg === 2 ? `On the way back to ${to}` : `On the way to ${to}`, 'Have a good ride.'],
       done: ['You have arrived', `Thank you for riding with ${d}.`],
     }[t.step] || ['Your ride', ''];
     put($('[data-t=livetitle]'), title[0]);
@@ -379,7 +399,7 @@
     }
     const pic = $('.pic28');
     if (pic) pic.hidden = true;
-    rateText = [esc([r.ride && r.ride.driver, r.offer && r.offer.company.name].filter(Boolean).join(', ')), r.request ? esc(`${r.request.from} to ${r.request.to}`) : ''];
+    rateText = [esc([r.ride && r.ride.driver, r.offer && r.offer.company.name].filter(Boolean).join(', ')), r.request ? esc(r.request.trip || `${r.request.from} to ${r.request.to}`) : ''];
     showRateText();
     try {
       const mine = await call('GET', `/api/v1/bookings/${rateFor}/review`);

@@ -57,10 +57,10 @@ test('a paid ride gets a driver and car, and the driver moves it on with the tra
 
   // The traveller sees the first name, car, plate and code; another person gets 404; the company never gets the code.
   const seen = await getBooking(db, rider, held.id);
-  expect(seen.ride).toEqual({ step: 'assigned', driver: 'Elvin', car: { model: 'Toyota Camry, white', plate: '99-CD-518', type: 'sedan' }, pin, driverAt: null });
+  expect(seen.ride).toEqual({ step: 'assigned', driver: 'Elvin', car: { model: 'Toyota Camry, white', plate: '99-CD-518', type: 'sedan' }, leg: 1, legs: 1, pin, driverAt: null });
   await expect(getBooking(db, stranger, held.id)).rejects.toMatchObject({ status: 404 });
   const mine = (await myBookings(db, p)).find((b) => b.id === held.id)!;
-  expect(mine.driveBy).toEqual({ step: 'assigned', carId: camry.id, driverId: elvin.id });
+  expect(mine.driveBy).toEqual({ step: 'assigned', carId: camry.id, driverId: elvin.id, leg: 1 });
   expect(JSON.stringify(mine)).not.toContain(pin);
 
   // The driver's page: one step at a time; a driver login may do it; another company may not.

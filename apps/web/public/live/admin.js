@@ -197,7 +197,7 @@
       REQS,
       w.requests.map((r) => ({
         id: r.id,
-        t: esc(`${r.from} to ${r.to}`),
+        t: esc(r.trip || `${r.from} to ${r.to}`),
         s: SERVICE[r.service] || 'Rides',
         who: esc(r.traveller),
         wh: when(r.at),

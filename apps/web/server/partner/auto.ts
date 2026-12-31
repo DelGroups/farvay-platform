@@ -8,6 +8,7 @@ import { record } from '../events';
 import { getSetting } from '../settings';
 import { readyAutoCars } from './fleet';
 import { insertOffer, LEVEL_YEAR, type Partner } from './service';
+import { plainTrip } from '@/lib/trip';
 
 /*
  * A transfer company's automatic prices (the partner panel's "Automatic prices", ADR 0012).
@@ -111,12 +112,15 @@ export function inHours(hours: AutoInput['hours'], now = new Date()) {
 /** Why this request gets no automatic price from these rules, or the car and price it gets. */
 export function autoDecision(
   rules: AutoInput,
-  r: Pick<typeof transferRequest.$inferSelect, 'fromPlace' | 'toPlace' | 'car' | 'level' | 'people' | 'luggage' | 'needs' | 'childSeats'>,
+  r: Pick<typeof transferRequest.$inferSelect, 'fromPlace' | 'toPlace' | 'car' | 'level' | 'people' | 'luggage' | 'needs' | 'childSeats'> &
+    Partial<Pick<typeof transferRequest.$inferSelect, 'kind' | 'returnAt' | 'stops'>>,
   cap: CapacityTable,
   now = new Date(),
 ): { skip: string } | { car: AutoCar; total: number; km: number } {
   if (!rules.on) return { skip: 'off' };
   if (!inHours(rules.hours, now)) return { skip: 'outside_hours' };
+  // The rules price a one-way road by its kilometres; stops, a return trip and hours are priced by a person (ADR 0024).
+  if (!plainTrip({ kind: r.kind ?? 'transfer', returnAt: r.returnAt ?? null, stops: r.stops ?? [] })) return { skip: 'trip_needs_a_person' };
   const road = findRoad(r.fromPlace, r.toPlace);
   if (!road) return { skip: 'unknown_road' };
   // What the company has not said it can do is left to a person: special needs and child seats.

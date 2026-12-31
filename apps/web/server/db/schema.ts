@@ -102,6 +102,16 @@ export const transferRequest = pgTable(
     flight: text('flight'),
     note: text('note'),
     offersCloseAt: timestamp('offers_close_at', { withTimezone: true }).notNull(),
+    /** transfer: from A to B (with up to 2 stops, maybe back again). hourly: a car and driver for some hours (ADR 0024). */
+    kind: text('kind').notNull().default('transfer'),
+    /** By the hour: how many hours (2, 4, 8 or 10), and whether the driver may leave the city. */
+    hours: integer('hours'),
+    outsideCity: boolean('outside_city').notNull().default(false),
+    /** A return trip: when the driver picks the traveller up again at the end of the road, and whether the same driver comes. */
+    returnAt: timestamp('return_at', { withTimezone: true }),
+    sameDriverBack: boolean('same_driver_back').notNull().default(false),
+    /** Stops on the way, in order: where, and how many minutes the driver waits. */
+    stops: jsonb('stops').$type<{ at: string; minutes: number }[]>().notNull().default(sql`'[]'::jsonb`),
     status: text('status').notNull(), // open | booked | cancelled | expired (projection of events)
     createdAt: created(),
   },
@@ -580,6 +590,8 @@ export const ride = pgTable('ride', {
   /** Shown only to the traveller; the driver types it in to say the right person is on board. */
   pin: text('pin').notNull(),
   pinTries: integer('pin_tries').notNull().default(0),
+  /** 1, or 2 for the way back of a return trip (ADR 0024): leg 1's "done" starts leg 2; only leg 2's "done" completes the booking. */
+  leg: integer('leg').notNull().default(1),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

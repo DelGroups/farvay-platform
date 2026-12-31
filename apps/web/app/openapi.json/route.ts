@@ -37,10 +37,10 @@ const spec = {
             'application/json': {
               schema: {
                 type: 'object',
-                required: ['from', 'to', 'pickupAt'],
+                required: ['from', 'pickupAt'],
                 properties: {
                   from: { type: 'string', example: 'Heydar Aliyev Airport (GYD)' },
-                  to: { type: 'string', example: 'Fairmont Baku' },
+                  to: { type: 'string', example: 'Fairmont Baku', description: 'Required unless kind is hourly' },
                   pickupAt: { type: 'string', format: 'date-time', example: '2027-02-06T09:30:00+04:00' },
                   car: { type: 'string', enum: ['sedan', 'suv', 'van'], default: 'sedan' },
                   level: { type: 'string', enum: ['economy', 'comfort', 'premium'], default: 'economy' },
@@ -72,6 +72,17 @@ const spec = {
                   flight: { type: 'string' },
                   note: { type: 'string' },
                   mode: { type: 'string', enum: ['offers', 'fixed'], default: 'offers' },
+                  kind: { type: 'string', enum: ['transfer', 'hourly'], default: 'transfer', description: 'hourly: a car and driver for some hours from "from"; no "to"' },
+                  hours: { type: 'integer', enum: [2, 4, 8, 10], description: 'By the hour only; 20 km for each hour included' },
+                  outsideCity: { type: 'boolean', default: false, description: 'By the hour only: the driver may leave the city' },
+                  returnAt: { type: 'string', format: 'date-time', description: 'A return trip: pickup at the end of the road, 1 hour to 30 days after pickupAt' },
+                  sameDriverBack: { type: 'boolean', default: false, description: 'A return trip: the same driver comes back' },
+                  stops: {
+                    type: 'array',
+                    maxItems: 2,
+                    items: { type: 'object', required: ['at', 'minutes'], properties: { at: { type: 'string' }, minutes: { type: 'integer', enum: [15, 30, 60] } } },
+                    description: 'Stops on the way; the driver waits the given minutes',
+                  },
                 },
               },
             },
