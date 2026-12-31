@@ -107,12 +107,12 @@
     return out;
   }
   // The design writes these rows into HTML as they are; traveller text (places, stops, notes, names) is escaped here.
-  const safe = (o) => {
-    for (const k of Object.keys(o)) {
-      if (typeof o[k] === 'string') o[k] = esc(o[k]);
-      else if (Array.isArray(o[k])) o[k] = o[k].map((x) => (typeof x === 'string' ? esc(x) : x));
-    }
-    return o;
+  // Every string at any depth, so a nested field added later is covered too.
+  const safe = (v) => {
+    if (typeof v === 'string') return esc(v);
+    if (Array.isArray(v)) return v.map(safe);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, safe(x)]));
+    return v;
   };
   function asRequest(r) {
     const left = minsLeft(r.offersCloseAt);
