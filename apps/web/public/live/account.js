@@ -182,7 +182,7 @@
                 w: day(r.date),
                 st: `Waiting for offers. Request ${r.ref}`,
                 im: "th-sedan",
-                u: "/baku/transfers",
+                u: `/baku/transfers?request=${encodeURIComponent(r.id)}`,
               }),
             )
             .join("")

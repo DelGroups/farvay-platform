@@ -10,6 +10,8 @@ import { record } from '../events';
 import { ridesOf } from './ride';
 import { newId } from '../ids';
 import { getSetting } from '../settings';
+import { sendNotice } from '../email';
+import { quietly, travellerEmail } from '../tours';
 
 /**
  * The partner panel's server side: a company sees open requests it can serve, sends offers, and sees the bookings it won.
@@ -171,6 +173,16 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
     .where(and(eq(offer.requestId, r.id), eq(offer.providerId, p.company.id), inArray(offer.status, ['active', 'held', 'taken'])));
   if (already) throw new ApiError(409, 'already_offered', 'You already sent a price for this request. Withdraw it first to send a new one.');
   const o = await insertOffer(db, r, p.company.id, input, `user:${p.userId}`, now, r.luggage ? { luggageChecked: r.luggage } : {});
+  // The traveller hears of a company's own price at their checked sign-in address (ADR 0031); a failed email changes nothing.
+  await quietly(async () => {
+    const to = await travellerEmail(db, r.customerId);
+    if (to)
+      await sendNotice(
+        to,
+        `A new offer for your ride: ${tripName(r)}`,
+        `${p.company.name} offers ${input.total} AZN for the whole car. See the offers and choose at /baku/transfers?request=${r.id} (sign in with this email). Request ${r.ref}.`,
+      );
+  });
   return offerForPartner(o, now);
 }
 

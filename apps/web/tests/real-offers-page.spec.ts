@@ -31,6 +31,13 @@ test('a company’s real offer shows on the page and is booked', async ({ page, 
   // The company sees the request and prices it.
   const request = await page.evaluate(() => JSON.parse(sessionStorage.getItem('farvay-live') || '{}').request as string);
   expect(request).toBeTruthy();
+  // The same request opens again from its own address in a new tab (the trip planner and My trips link there, ADR 0031).
+  const again = await page.context().newPage();
+  await again.setExtraHTTPHeaders({ 'x-forwarded-for': info.project.name === 'laptop' ? '198.18.3.1' : '198.18.3.2' });
+  await again.goto(`/baku/transfers?request=${request}`);
+  await expect(again).toHaveURL(/#offers$/);
+  await again.getByRole('link', { name: 'Caspian Line' }).waitFor({ timeout: 8000 });
+  await again.close();
   const ip = info.project.name === 'laptop' ? '198.18.3.11' : '198.18.3.12';
   const company = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': ip, origin: baseURL! } });
   // The laptop and phone runs sign in as the same sample company at once: one code can be used up by the other run.
