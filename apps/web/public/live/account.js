@@ -583,7 +583,7 @@
         document.getElementById("b-text").value = "";
         go("problem-sent");
         const sub = document.querySelector("#problem-sent .sub");
-        if (sub) sub.textContent = `Case ${j.case.ref}. A person answers here and by email.`;
+        if (sub) sub.textContent = `Case ${j.case.ref}. A person answers here.`;
       } catch (err) {
         toast(err.message);
       }

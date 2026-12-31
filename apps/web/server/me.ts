@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { bakuToday, hotelById, nightsOf } from '@/lib/hotels';
 import type { Db } from './db';
 import { placeById, comboById } from '@/lib/tickets';
-import { account, booking, event, hotelBooking, priceRequest, review, session, ticketItem, ticketOrder, transferRequest, user } from './db/schema';
+import { account, booking, event, hotelBooking, priceRequest, review, session, supportCase, supportMessage, ticketItem, ticketOrder, transferRequest, user } from './db/schema';
+import { caseView } from './support/service';
 import { ApiError } from './errors';
 import { record } from './events';
 
@@ -180,6 +181,8 @@ export async function exportData(db: Db, userId: string) {
   const asks = await db.select().from(priceRequest).where(eq(priceRequest.customerId, userId));
   const orders = await db.select().from(ticketOrder).where(eq(ticketOrder.customerId, userId));
   const reviews = await db.select().from(review).where(eq(review.customerId, userId));
+  const cases = await db.select().from(supportCase).where(eq(supportCase.customerId, userId)).orderBy(supportCase.createdAt);
+  const caseMsgs = cases.length ? await db.select().from(supportMessage).where(inArray(supportMessage.caseId, cases.map((c) => c.id))).orderBy(supportMessage.createdAt) : [];
   const tickets = orders.length ? await db.select().from(ticketItem).where(inArray(ticketItem.orderId, orders.map((o) => o.id))) : [];
   const history = await db
     .select()
@@ -197,6 +200,7 @@ export async function exportData(db: Db, userId: string) {
     priceRequests: asks,
     ticketOrders: orders.map((o) => ({ ...o, tickets: tickets.filter((t) => t.orderId === o.id) })),
     reviews,
+    supportCases: cases.map((c) => caseView(c, caseMsgs.filter((m) => m.caseId === c.id))),
     history,
     assistantMemory: [],
   };
@@ -247,6 +251,9 @@ export async function purgeDeleted(db: Db, now = new Date()) {
   await db.delete(account).where(inArray(account.userId, ids));
   await db.update(booking).set({ passengerName: null, passengerPhone: null }).where(inArray(booking.customerId, ids));
   await db.update(review).set({ text: '' }).where(inArray(review.customerId, ids)); // the stars stay, the words go
+  // Support cases: the reason and wish codes stay for the record; every message's words go (the team's answers may quote them).
+  const theirCases = db.select({ id: supportCase.id }).from(supportCase).where(inArray(supportCase.customerId, ids));
+  await db.update(supportMessage).set({ text: '' }).where(inArray(supportMessage.caseId, theirCases));
   await db.update(hotelBooking).set({ guestName: 'Deleted', guestPhone: null, guestEmail: null }).where(inArray(hotelBooking.customerId, ids));
   await db.update(ticketOrder).set({ guestName: 'Deleted', guestPhone: null, guestEmail: null }).where(inArray(ticketOrder.customerId, ids));
   return { wiped: ids.length };

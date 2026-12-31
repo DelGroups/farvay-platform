@@ -129,6 +129,10 @@ test('a traveller reports a problem and the support team answers and closes it',
   expect((await (await sup.api.get('/api/v1/admin/support')).json()).cases.some((x: { id: string }) => x.id === kase.id)).toBe(false);
   expect((await guest.post(`/api/v1/support/cases/${kase.id}/messages`, { headers: { 'Idempotency-Key': key() }, data: { text: 'One more thing here' } })).status()).toBe(409);
   expect((await sup.api.post(`/api/v1/admin/support/${kase.id}/reply`, { text: 'A late answer, refused.' })).status()).toBe(409);
+  // The traveller's copy of their data holds the case and its words.
+  const copy = await (await guest.get('/api/v1/me/export')).json();
+  const inCopy = copy.supportCases.find((x: { id: string }) => x.id === kase.id);
+  expect(inCopy.messages.map((m: { text: string }) => m.text)).toContain('The desk says there is no room for us tonight.');
 });
 
 test('the account page sends "Something is wrong" as a real case', async ({ page }) => {
