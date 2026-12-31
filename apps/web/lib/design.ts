@@ -96,3 +96,12 @@ export function withHead(html: string, tags: string): string {
  */
 export const LIGHT_SCENE_ON_PHONES =
   '<style>@media (max-width:759px),(pointer:coarse){#scene>.pl{animation:none!important;will-change:auto!important;transform:none!important}#scene .lamp.show{animation:none!important}#plane{will-change:auto!important}}</style>';
+
+/** For the .md twins of Home and Baku: what the menu now links to, so agents see what people see (tours, the planner). */
+export function toursAndPlannerMarkdown(): string {
+  const tours = TOURS.map(
+    (t) =>
+      `- [${t.name}](/baku/tours#tour-${t.id}--private): ${t.days === 1 ? 'a day' : `${t.days} days`}${t.group ? `, from ${t.group.price} AZN a person in a small group` : ', private car with a guide only'}.`,
+  ).join('\n');
+  return `\n\n## Tours from Baku, with a guide\n\nSample prices. A seat in a small group is paid at once; a private car with a guide brings offers from tour companies. Details and the API: [/baku/tours.md](/baku/tours.md).\n\n${tours}\n\n## Trip planner\n\nPlan days across Azerbaijan and ask drivers and Baku hotels for the whole trip at once: [/plan](/plan), described in [/plan.md](/plan.md).\n`;
+}
