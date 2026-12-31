@@ -1,0 +1,210 @@
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import sharp from 'sharp';
+import { z } from 'zod';
+import type { Db } from '../db';
+import { carPhoto, partnerCar, provider } from '../db/schema';
+import { ApiError, notFound } from '../errors';
+import { record } from '../events';
+import { newId } from '../ids';
+import { fileStore } from '../storage';
+import type { Staff } from '../admin/access';
+import { office, syncAutoCars } from './fleet';
+import type { Partner } from './service';
+
+/*
+ * The ten photos of a car for its check (ADR 0019), as the partner panel asks for them: four outside, front and back
+ * seats, boot, charger and water, child seat (only if the company has one), and the car's papers.
+ * Every photo is made again on the server: turned upright, at most 1600 px, WebP, with nothing else kept (no place,
+ * no phone details). The team looks at them and marks the car ready, or asks for one again with a note.
+ */
+export const SHOTS = ['Front corner', 'Back corner', 'Whole side', 'Straight front', 'Front seats', 'Back seat', 'Boot', 'Charger and water', 'Child seat', 'Car papers'];
+export const PAPERS = 9;
+const OPTIONAL = new Set([8]);
+export const MAX_BYTES = 12 * 1024 * 1024;
+const FORMATS = new Set(['jpeg', 'png', 'webp', 'avif', 'heif']);
+
+/** Turns what the phone sent into the stored photo, or refuses it. */
+export async function cleanPhoto(input: Uint8Array) {
+  if (input.byteLength > MAX_BYTES) throw new ApiError(413, 'photo_too_big', 'The photo is bigger than 12 MB. Take it again with the phone camera.');
+  let meta: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
+  try {
+    meta = await sharp(input, { limitInputPixels: 60_000_000 }).metadata();
+  } catch {
+    throw new ApiError(415, 'not_a_photo', 'This file is not a photo. Use a JPEG, PNG, WebP or AVIF picture.');
+  }
+  if (!meta.format || !FORMATS.has(meta.format)) throw new ApiError(415, 'not_a_photo', 'Use a JPEG, PNG, WebP or AVIF picture.');
+  let out: { data: Buffer; info: { width: number; height: number } };
+  try {
+    out = await sharp(input, { limitInputPixels: 60_000_000 })
+      .rotate()
+      .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 80 })
+      .toBuffer({ resolveWithObject: true });
+  } catch {
+    // An iPhone HEIC picture the server cannot read, or a broken file.
+    throw new ApiError(415, 'not_a_photo', 'This photo could not be read. Take it with the camera in JPEG (on iPhone: Settings, Camera, Formats, Most compatible).');
+  }
+  const { data, info } = out;
+  if (info.width < 480 || info.height < 360) throw new ApiError(422, 'photo_too_small', 'The photo is too small to check. Take it with the phone camera, not a screenshot.');
+  return { bytes: new Uint8Array(data), type: 'image/webp', width: info.width, height: info.height };
+}
+
+async function ownCar(db: Db, p: Partner, carId: string) {
+  const [c] = await db.select().from(partnerCar).where(and(eq(partnerCar.id, carId), eq(partnerCar.providerId, p.company.id)));
+  if (!c || c.status === 'removed') throw notFound('car');
+  return c;
+}
+
+/** The newest photo of each shot. */
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+async function newest(db: Db | Tx, carIds: string[]) {
+  if (!carIds.length) return [];
+  const rows = await db.select().from(carPhoto).where(inArray(carPhoto.carId, carIds)).orderBy(desc(carPhoto.createdAt));
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    const k = `${r.carId}:${r.shot}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+const photoView = (r: typeof carPhoto.$inferSelect, base: string) => ({
+  id: r.id,
+  shot: r.shot,
+  name: SHOTS[r.shot],
+  url: `${base}/${r.id}`,
+  width: r.width,
+  height: r.height,
+  takenAt: r.createdAt.toISOString(),
+  state: r.verdict === 'ok' ? 'checked' : r.verdict === 'redo' ? 'take_again' : 'waiting',
+  note: r.verdict === 'redo' ? r.note : null,
+});
+
+/** What the company sees for one car: each shot and its state. Anyone on the company may look; papers only owner and office. */
+export async function carPhotos(db: Db, p: Partner, carId: string) {
+  const c = await ownCar(db, p, carId);
+  const base = `/api/v1/partner/cars/${c.id}/photos`;
+  const rows = (await newest(db, [c.id])).filter((r) => r.shot !== PAPERS || p.role !== 'driver');
+  return {
+    car: c.id,
+    status: c.status,
+    shots: SHOTS.map((name, shot) => ({ shot, name, optional: OPTIONAL.has(shot), photo: rows.find((r) => r.shot === shot) ? photoView(rows.find((r) => r.shot === shot)!, base) : null })),
+  };
+}
+
+export async function addPhoto(db: Db, p: Partner, carId: string, shot: number, input: Uint8Array) {
+  office(p);
+  if (!Number.isInteger(shot) || shot < 0 || shot >= SHOTS.length) throw new ApiError(422, 'bad_shot', `Shot is a number from 0 to ${SHOTS.length - 1}.`);
+  const c = await ownCar(db, p, carId);
+  const count = (await db.select({ id: carPhoto.id }).from(carPhoto).where(eq(carPhoto.carId, c.id))).length;
+  if (count >= 200) throw new ApiError(409, 'too_many_photos', 'This car has 200 photos already. Write to Ride2Room support.');
+  const photo = await cleanPhoto(input);
+  const id = newId();
+  const fileKey = `cars/${c.id}/${id}.webp`;
+  await fileStore(db).put(fileKey, photo);
+  const actor = `partner:${p.userId}`;
+  const [row] = await db
+    .insert(carPhoto)
+    .values({ id, carId: c.id, providerId: p.company.id, shot, fileKey, width: photo.width, height: photo.height, by: actor })
+    .returning();
+  await record(db, 'partner_car', c.id, 'partner_car.photo_added', actor, { photo: id, shot });
+  return photoView(row!, `/api/v1/partner/cars/${c.id}/photos`);
+}
+
+/** One photo's bytes, for the company (papers: owner and office only). */
+export async function partnerPhotoFile(db: Db, p: Partner, carId: string, photoId: string) {
+  const c = await ownCar(db, p, carId);
+  const [r] = await db.select().from(carPhoto).where(and(eq(carPhoto.id, photoId), eq(carPhoto.carId, c.id)));
+  if (!r || (r.shot === PAPERS && p.role === 'driver')) throw notFound('photo');
+  return file(db, r.fileKey);
+}
+
+async function file(db: Db, key: string) {
+  const f = await fileStore(db).get(key);
+  if (!f) throw notFound('photo');
+  return f;
+}
+
+/* ---------- The team's check ---------- */
+
+/** Cars waiting for their check, with how many of the needed photos are in. */
+export async function carsToCheck(db: Db) {
+  const cars = await db
+    .select({ c: partnerCar, company: provider.name })
+    .from(partnerCar)
+    .innerJoin(provider, eq(provider.id, partnerCar.providerId))
+    .where(eq(partnerCar.status, 'checking'))
+    .orderBy(partnerCar.createdAt)
+    .limit(200);
+  const rows = await newest(db, cars.map((x) => x.c.id));
+  return cars.map(({ c, company }) => {
+    const mine = rows.filter((r) => r.carId === c.id);
+    const needed = SHOTS.map((_, i) => i).filter((i) => !OPTIONAL.has(i));
+    return {
+      id: c.id,
+      company,
+      model: c.model,
+      plate: c.plate,
+      year: c.year,
+      car: c.car,
+      level: c.level,
+      photos: mine.length,
+      missing: needed.filter((i) => !mine.some((r) => r.shot === i)).map((i) => SHOTS[i]),
+      takeAgain: mine.filter((r) => r.verdict === 'redo').length,
+    };
+  });
+}
+
+export async function carForTeam(db: Db, carId: string) {
+  const [c] = await db.select().from(partnerCar).where(eq(partnerCar.id, carId));
+  if (!c || c.status === 'removed') throw notFound('car');
+  const base = `/api/v1/admin/cars/${c.id}/photos`;
+  const rows = await newest(db, [c.id]);
+  return {
+    car: { id: c.id, model: c.model, plate: c.plate, year: c.year, car: c.car, level: c.level, status: c.status },
+    shots: SHOTS.map((name, shot) => ({ shot, name, optional: OPTIONAL.has(shot), photo: rows.find((r) => r.shot === shot) ? photoView(rows.find((r) => r.shot === shot)!, base) : null })),
+  };
+}
+
+export async function teamPhotoFile(db: Db, carId: string, photoId: string) {
+  const [r] = await db.select().from(carPhoto).where(and(eq(carPhoto.id, photoId), eq(carPhoto.carId, carId)));
+  if (!r) throw notFound('photo');
+  return file(db, r.fileKey);
+}
+
+export const RedoInput = z.object({ note: z.string().trim().min(3).max(200) }).strict();
+
+/** Ask for one photo again, with a note the company sees. */
+export async function askAgain(db: Db, st: Staff, carId: string, photoId: string, input: z.infer<typeof RedoInput>) {
+  return db.transaction(async (tx) => {
+    const [r] = await tx.select().from(carPhoto).where(and(eq(carPhoto.id, photoId), eq(carPhoto.carId, carId))).for('update');
+    if (!r) throw notFound('photo');
+    if (r.verdict) throw new ApiError(409, 'already_checked', 'Somebody on the team already looked at this photo.');
+    const by = `staff:${st.member.id}`;
+    await tx.update(carPhoto).set({ verdict: 'redo', note: input.note, verdictBy: by, verdictAt: new Date() }).where(eq(carPhoto.id, r.id));
+    await record(tx, 'partner_car', carId, 'partner_car.photo_take_again', by, { photo: r.id, shot: r.shot, note: input.note });
+    return { ok: true };
+  });
+}
+
+/** The car is checked: every needed photo is in and none waits to be taken again. It gets requests from now on. */
+export async function markReady(db: Db, st: Staff, carId: string) {
+  const out = await db.transaction(async (tx) => {
+    const [c] = await tx.select().from(partnerCar).where(eq(partnerCar.id, carId)).for('update');
+    if (!c || c.status === 'removed') throw notFound('car');
+    if (c.status === 'ready') throw new ApiError(409, 'already_ready', 'This car is ready already.');
+    const rows = await newest(tx, [c.id]);
+    const missing = SHOTS.map((_, i) => i).filter((i) => !OPTIONAL.has(i) && !rows.some((r) => r.shot === i));
+    if (missing.length) throw new ApiError(409, 'photos_missing', `Photos still missing: ${missing.map((i) => SHOTS[i]).join(', ')}.`);
+    if (rows.some((r) => r.verdict === 'redo')) throw new ApiError(409, 'photos_to_take_again', 'Some photos wait to be taken again.');
+    const by = `staff:${st.member.id}`;
+    const waiting = rows.filter((r) => !r.verdict).map((r) => r.id);
+    if (waiting.length) await tx.update(carPhoto).set({ verdict: 'ok', verdictBy: by, verdictAt: new Date() }).where(inArray(carPhoto.id, waiting));
+    await tx.update(partnerCar).set({ status: 'ready' }).where(eq(partnerCar.id, c.id));
+    await record(tx, 'partner_car', c.id, 'partner_car.checked_ready', by, { photos: rows.map((r) => r.id) });
+    return c.providerId;
+  });
+  await syncAutoCars(db, out);
+  return { ok: true };
+}

@@ -155,6 +155,13 @@
       "when": 1798744028980,
       "tag": "0021_content_and_review_check",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798744907434,
+      "tag": "0022_car_photos",
+      "breakpoints": true
     }
   ]
 }
