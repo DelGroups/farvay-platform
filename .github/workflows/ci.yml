@@ -67,3 +67,5 @@ jobs:
           curl -fsS http://localhost:3000/baku/transfers | grep -q 'href="https://docker-check.example/baku/transfers"'
           curl -fsS -H 'Accept: text/markdown' http://localhost:3000/baku/hotels | grep -q '^# '
           curl -fsS http://localhost:3000/api/v1/transfers/prices | grep -q '"currency":"AZN"'
+          # photos are made again with sharp: its musl build must be in the image
+          docker exec web node -e "require('sharp')().metadata().catch(()=>{}); console.log('sharp ok')"

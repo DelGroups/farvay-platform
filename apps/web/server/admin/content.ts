@@ -36,8 +36,11 @@ export async function changeNote(db: Db, st: Staff, slug: string, input: z.infer
     const id = newId();
     try {
       await tx.insert(knowledgeNote).values({ id, slug, version: last.version + 1, city: last.city, title: last.title, body: input.body, by: actor(st) });
-    } catch {
-      throw new ApiError(409, 'note_changed', 'Someone saved this note a moment ago. Reload it and try again.');
+    } catch (e) {
+      // Only a second save of the same version is a 409; any other database fault stays a fault.
+      const code = (e as { code?: string; cause?: { code?: string } }).code ?? (e as { cause?: { code?: string } }).cause?.code;
+      if (code === '23505') throw new ApiError(409, 'note_changed', 'Someone saved this note a moment ago. Reload it and try again.');
+      throw e;
     }
     await record(tx, 'knowledge_note', slug, 'knowledge_note.changed', actor(st), { version: last.version + 1 });
     return { slug, version: last.version + 1 };

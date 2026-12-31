@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, customType, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { Luggage } from '@/lib/transfers';
 
 const id = () => text('id').primaryKey();
@@ -677,4 +677,50 @@ export const knowledgeNote = pgTable(
     createdAt: created(),
   },
   (t) => [uniqueIndex('knowledge_note_version').on(t.slug, t.version)],
+);
+
+/* ---------- Files (ADR 0019): photos and papers ---------- */
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType: () => 'bytea',
+  fromDriver: (v) => new Uint8Array(v),
+});
+
+/** The stand-in file store: the bytes themselves, until the storage account exists. Keys never repeat. */
+export const storedFile = pgTable('stored_file', {
+  key: text('key').primaryKey(),
+  type: text('type').notNull(),
+  size: integer('size').notNull(),
+  bytes: bytea('bytes').notNull(),
+  createdAt: created(),
+});
+
+/**
+ * One photo of a car for its check: which of the ten shots, where the file is, who took it, and the team's verdict.
+ * A new photo of the same shot is a new row; the newest one counts. Shot 9 is the car's papers: only the company and
+ * the team see it.
+ */
+export const carPhoto = pgTable(
+  'car_photo',
+  {
+    id: id(),
+    carId: text('car_id')
+      .notNull()
+      .references(() => partnerCar.id),
+    providerId: text('provider_id')
+      .notNull()
+      .references(() => provider.id),
+    shot: integer('shot').notNull(),
+    fileKey: text('file_key').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    by: text('by').notNull(),
+    /** null: waiting for the team; ok; redo (with a note the company sees). */
+    verdict: text('verdict'),
+    note: text('note'),
+    verdictBy: text('verdict_by'),
+    verdictAt: timestamp('verdict_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index('car_photo_car').on(t.carId, t.shot)],
 );

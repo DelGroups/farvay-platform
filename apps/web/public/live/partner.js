@@ -169,6 +169,7 @@
       for (const o of of.offers)
         if (o.status === 'active') S.sent[o.requestId] = { az: o.total, car: (CARS.find((c) => o.carModel.startsWith(c.t.split(',')[0])) || {}).id, at: '' };
       await Promise.all([loadAuto(), loadFleet(), loadReviews(), loadMoney()]);
+      photosForHash(); // a car's photos, when the panel opened on a car
       const won = bk.bookings.filter((b) => b.status !== 'cancelled').map(asBooking);
       fill(BK.car, won);
       fill(
@@ -372,6 +373,108 @@
       return c ? h1(c.t, `${c.l}, ${c.y}. ${c.pl}`) + '<p class="sub">Ready: this car gets requests.</p>' : V.lost();
     }
   };
+  /* ---------- the car's ten photos for its check (ADR 0019) ---------- */
+  const PH = {};
+  const realCar = (id) => CARS.find((x) => x.id === id && x.realId);
+  async function loadPhotos(id, redraw = true) {
+    const c = realCar(id);
+    if (!c) return;
+    try {
+      const r = await call('GET', `/api/v1/partner/cars/${encodeURIComponent(c.realId)}/photos`);
+      PH[id] = r;
+      // The camera starts at the first shot with no photo, or one the team asked to take again.
+      const first = r.shots.findIndex((x) => !x.photo || x.photo.state === 'take_again');
+      if (!c.ok) S.cars[id] = first < 0 ? 10 : first;
+      if (redraw) draw();
+    } catch {
+      /* the design's view stays */
+    }
+  }
+  const STATE = { checked: 'Checked', waiting: 'Sent. We check it soon', take_again: 'Take it again' };
+  const ownPhotos = (c) => PH[c.id] && (!c.ok || PH[c.id].shots.some((x) => x.photo));
+  const carWithPhotos = V.car;
+  V.car = function (...a) {
+    const c = realCar(arg);
+    if (!c || !ownPhotos(c)) return carWithPhotos.apply(this, a);
+    const shots = PH[c.id].shots,
+      have = shots.filter((x) => x.photo && x.photo.state !== 'take_again').length,
+      again = shots.filter((x) => x.photo && x.photo.state === 'take_again').length;
+    return (
+      bkl('Cars', 'stock') +
+      `<div class="hd"><div>${h1(c.t, `${c.l}, ${c.y}. ${c.pl}`)}</div>${c.ok ? '<span class="fv-badge fv-badge--success">Ready</span>' : ''}</div>` +
+      `<p class="sub">${c.ok ? 'Ready: this car gets requests. New photos go to our check too.' : again ? `We asked for ${again === 1 ? 'one photo' : again + ' photos'} again. The note is under it.` : `${have} of 10 photos are there. The car gets no requests until we have checked them. The child seat photo is only if you have one.`}</p>` +
+      `<div class="act">${lk(c.ok ? 'Take new photos' : 'Go on with the photos', 'camera-' + c.id, c.ok ? 'outline' : 'primary')}</div>` +
+      `<ul class="shots">${shots
+        .map((x) => {
+          const ph = x.photo;
+          const pic = ph ? `<img src="${esc(ph.url)}" width="400" height="300" alt="" loading="lazy" style="object-fit:cover">` : `<div class="em">${I('plus')}</div>`;
+          const small = ph ? (ph.state === 'take_again' ? `Take it again: ${esc(ph.note || '')}` : x.shot === 9 ? `${STATE[ph.state]}. Only we see it` : STATE[ph.state]) : x.optional ? 'Only if you have one' : 'Missing';
+          return `<li>${pic}<p>${esc(x.name)}<small>${small}</small></p></li>`;
+        })
+        .join('')}</ul>`
+    );
+  };
+  // Phone photos are 3 to 8 MB: made smaller on the phone first (at most 2000 px, JPEG), which also turns HEIC into JPEG.
+  async function smaller(f) {
+    try {
+      const bm = await createImageBitmap(f, { imageOrientation: 'from-image' });
+      const k = Math.min(1, 2000 / Math.max(bm.width, bm.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(bm.width * k);
+      cv.height = Math.round(bm.height * k);
+      cv.getContext('2d').drawImage(bm, 0, 0, cv.width, cv.height);
+      bm.close();
+      const out = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85));
+      return out || f;
+    } catch {
+      return f; // not a picture this browser can read: the server says why
+    }
+  }
+  if (typeof A !== 'undefined') {
+    const designShoot = A.shoot;
+    A.shoot = function (...a) {
+      const c = realCar(arg);
+      if (!c || !PH[c.id]) return designShoot.apply(this, a);
+      const i = Math.min(F.sh ?? (S.cars[c.id] || 0), 9);
+      const old = document.getElementById('photo-in');
+      if (old) old.remove();
+      const inp = document.createElement('input');
+      Object.assign(inp, { type: 'file', accept: 'image/*', id: 'photo-in', className: 'vh', tabIndex: -1 });
+      inp.setAttribute('capture', 'environment');
+      inp.setAttribute('aria-hidden', 'true');
+      document.body.append(inp);
+      inp.addEventListener('change', async () => {
+        const f = inp.files && inp.files[0];
+        inp.remove();
+        if (!f) return;
+        const fd = new FormData();
+        fd.append('shot', String(i));
+        fd.append('photo', await smaller(f), 'photo.jpg');
+        toast('Sending the photo');
+        try {
+          const r = await fetch(`/api/v1/partner/cars/${encodeURIComponent(c.realId)}/photos`, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } });
+          const j = await r.json().catch(() => null);
+          if (!r.ok) throw new Error((j && j.error && j.error.message) || 'The photo did not send. Try again.');
+          F.bad = '';
+          await loadPhotos(c.id, false);
+          const next = PH[c.id].shots.findIndex((x) => x.shot > i && (!x.photo || x.photo.state === 'take_again'));
+          F.sh = next < 0 ? 10 : next;
+          draw();
+          toast('Sent. We check it soon');
+        } catch (err) {
+          F.bad = err.message;
+          draw();
+        }
+      });
+      inp.click();
+    };
+  }
+  function photosForHash() {
+    const m = location.hash.match(/^#(car|camera)-([\w-]+)$/);
+    if (me && m && realCar(m[2])) void loadPhotos(m[2]);
+  }
+  addEventListener('hashchange', photosForHash);
+
   // "Add a car": the design's form, with the car's type and level, which the server needs.
   if (typeof A !== 'undefined')
     A.addcar = () =>

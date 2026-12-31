@@ -7,6 +7,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId } from '../ids';
 import { getSetting } from '../settings';
+import { dropPapers } from './photos';
 import { LEVEL_YEAR, type Partner } from './service';
 
 /*
@@ -69,7 +70,7 @@ export async function readyAutoCars(db: Db, providerId: string): Promise<{ any: 
 }
 
 /** After the fleet changes, automatic prices send only the cars that are ready now. */
-async function syncAutoCars(db: Db, providerId: string) {
+export async function syncAutoCars(db: Db, providerId: string) {
   const { cars } = await readyAutoCars(db, providerId);
   const done = await db.update(autoPrice).set({ cars }).where(eq(autoPrice.providerId, providerId)).returning({ id: autoPrice.providerId });
   if (done.length) await record(db, 'auto_price', providerId, 'auto_price.cars_synced', 'system', { cars });
@@ -101,6 +102,7 @@ export async function removeCar(db: Db, p: Partner, id: string) {
   if (!row) throw notFound('car');
   await record(db, 'partner_car', id, 'car.removed', `user:${p.userId}`, {});
   await syncAutoCars(db, p.company.id);
+  await dropPapers(db, id);
   return { removed: true };
 }
 
