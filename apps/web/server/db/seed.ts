@@ -15,6 +15,10 @@ export const SAMPLE_TRANSFER_COMPANIES = [
 
 /** Product settings that are not business secrets. Commission and penalties are added in the database by Del, not here. */
 export const DEFAULT_SETTINGS: Record<string, unknown> = {
+  // Chista's spending caps (ADR 0022): reads a day per caller, paid-model calls a day per caller and for everyone together.
+  'assistant.reads_per_day': 300,
+  'assistant.paid_per_day': 30,
+  'assistant.paid_per_day_all': 500,
   'transfer.hold_minutes': 15,
   'transfer.free_cancel_hours': 24,
   'transfer.free_wait_minutes.airport': 60,

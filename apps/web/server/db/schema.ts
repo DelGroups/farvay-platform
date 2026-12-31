@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, customType, doublePrecision, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, customType, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { Luggage } from '@/lib/transfers';
 
 const id = () => text('id').primaryKey();
@@ -762,3 +762,15 @@ export const ridePosition = pgTable('ride_position', {
   accuracy: integer('accuracy').notNull(),
   at: timestamp('at', { withTimezone: true }).notNull(),
 });
+
+/** Chista's daily use, for spending caps (ADR 0022): one row per day per caller (a user id or a hashed address), plus '*' for all. */
+export const assistantUse = pgTable(
+  'assistant_use',
+  {
+    day: text('day').notNull(), // YYYY-MM-DD, Baku time
+    who: text('who').notNull(),
+    reads: integer('reads').notNull().default(0),
+    paid: integer('paid').notNull().default(0), // calls that went to the paid model
+  },
+  (t) => [primaryKey({ columns: [t.day, t.who] })],
+);

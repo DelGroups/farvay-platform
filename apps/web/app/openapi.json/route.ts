@@ -251,6 +251,24 @@ const spec = {
     '/api/v1/me/export': {
       get: { operationId: 'exportMyData', summary: 'A copy of everything Ride2Room keeps about you, as a JSON file', security: [{ session: [] }], responses: { '200': ok, '401': err } },
     },
+    '/api/v1/assistant/read': {
+      post: {
+        operationId: 'readRequest',
+        summary: 'Chista reads one sentence (e.g. "Airport to Fairmont Baku tomorrow, 9 pm, 3 people") into a request draft. Books nothing.',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', required: ['text'], properties: { text: { type: 'string', maxLength: 300 } } } } },
+        },
+        responses: {
+          '200': {
+            description: 'reading: svc (transfer|hotel|ticket), people, date and end (YYYY-MM-DD), time (HH:MM), nights, from, to, what, other (a city not served yet), baku; by: standin or claude',
+            content: { 'application/json': { schema: { type: 'object', required: ['reading', 'sentence', 'by'], properties: { reading: { type: 'object' }, sentence: { type: 'string' }, by: { type: 'string', enum: ['standin', 'claude'] } } } } },
+          },
+          '422': err,
+          '429': err,
+        },
+      },
+    },
     '/api/v1/transfers/prices': {
       get: {
         operationId: 'getTransferPrices',
