@@ -120,5 +120,8 @@ test('on a phone the Baku scene layers stay flat, so Safari does not run out of 
   const phone = (page.viewportSize()?.width ?? 1000) < 760;
   for (const l of layers) {
     if (phone) expect(l).toBe('none none auto');
+    else expect(l).not.toBe('none none auto');
   }
+  const lamps = await page.locator('#scene .lamp.show').evaluateAll((els) => els.map((e) => getComputedStyle(e).opacity));
+  if (phone) for (const o of lamps) expect(o).toBe('0');
 });
