@@ -10,7 +10,7 @@
  * Every check is made again on the server; this script only follows what the server answers. Requests, bookings and
  * partners show real data (owners and support); Payments shows real card payments and refunds (owners and money).
  * Support shows the travellers' real cases ("Something is wrong"); answering and closing are real.
- * Reports show the last 30 days from real bookings and payments.
+ * Reports show the last 30 days from real bookings and payments. "What Chista knows" and Reported are real.
  * The other pages (payouts, shares, content) still show the design's samples, keep nothing on the server,
  * and carry a "Sample data" note so nobody acts on them.
  *
@@ -113,6 +113,8 @@
     }
     if (me.role === 'owner' || me.role === 'support') await loadWork();
     if (me.role === 'owner' || me.role === 'support') await loadSupport();
+    if (me.role === 'owner' || me.role === 'support') await loadReported();
+    if (me.role === 'owner' || me.role === 'content') await loadNotes();
     if (me.role === 'owner' || me.role === 'money') await loadMoney();
     if (me.role === 'owner' || me.role === 'money') await loadReports();
     const want = (window.__farvayWant || '').replace(/^#/, '');
@@ -353,6 +355,98 @@
     if (!realSupport || !isReal(arg)) return designGive();
     toast('There is no agent on cases yet. Answer it, or close it when it is done');
   };
+
+  /* ---------- content: what Chista knows, and reported reviews (ADR 0018) ---------- */
+  let realNotes = false,
+    realReported = false,
+    noteSlugs = [];
+  const dayOf = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', day: 'numeric', month: 'long' }).format(new Date(iso));
+  async function loadNotes() {
+    let r;
+    try {
+      r = await call('GET', '/api/v1/admin/content/notes');
+    } catch {
+      return;
+    }
+    if (typeof KNOWS === 'undefined') return;
+    noteSlugs = r.notes.map((n) => n.slug);
+    fill(
+      KNOWS,
+      r.notes.map((n) => [esc(n.title), n.body || 'Not written yet. Chista says nothing about this until it is.', n.changedAt ? dayOf(n.changedAt) : 'never']),
+    );
+    S.know = {};
+    realNotes = true;
+  }
+  async function loadReported() {
+    let r;
+    try {
+      r = await call('GET', '/api/v1/admin/reported');
+    } catch {
+      return;
+    }
+    if (typeof MOD === 'undefined') return;
+    fill(
+      MOD,
+      r.reported.map((x) => ({ id: x.id, real: 1, k: 'Review', on: esc(x.on), by: `A traveller, ${x.stars} ${x.stars === 1 ? 'star' : 'stars'}`, x: esc(x.text || '(no words)'), why: esc(x.why), from: esc(x.from) })),
+    );
+    for (const k of Object.keys(S.mod || {})) if (!['c1', 'c2'].includes(k)) delete S.mod[k];
+    realReported = true;
+  }
+  document.addEventListener(
+    'click',
+    async (e) => {
+      const b = e.target.closest && e.target.closest('[data-know],[data-mod]');
+      if (!b) return;
+      if (b.dataset.know !== undefined && realNotes) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const i = +b.dataset.know,
+          slug = noteSlugs[i];
+        if (!slug) return;
+        ask(
+          KNOWS[i][0],
+          `<div style="margin-top:14px"><div class="fv-control"><label class="fv-label" for="n-k">What Chista may say</label><textarea class="fv-input" id="n-k" rows="5"></textarea></div><p class="fv-error" id="e-nk" role="alert" hidden></p></div>`,
+          'Save',
+          async () => {
+            const body = ($('#n-k').value || '').trim();
+            try {
+              await call('POST', `/api/v1/admin/content/notes/${encodeURIComponent(slug)}`, { body });
+              await loadNotes();
+              draw();
+              toast('Saved. Chista uses the newest version');
+            } catch (err) {
+              if (err.code === 'session_ended') return away();
+              failed(err);
+            }
+          },
+        );
+        const t = $('#n-k');
+        if (t) t.value = KNOWS[i][2] === 'never' ? '' : KNOWS[i][1];
+        return;
+      }
+      if (b.dataset.mod !== undefined && realReported) {
+        const [id, w] = b.dataset.mod.split('|');
+        if (!MOD.some((m) => m.id === id && m.real)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const decision = w === 'Kept' ? 'keep' : 'down';
+        try {
+          await call('POST', `/api/v1/admin/reported/${encodeURIComponent(id)}`, { decision });
+          await loadReported();
+          draw();
+          toast(decision === 'keep' ? 'It stays' : 'It is taken down and no longer counts', async () => {
+            await call('POST', `/api/v1/admin/reported/${encodeURIComponent(id)}/undo`).catch(failed);
+            await loadReported();
+            draw();
+          });
+        } catch (err) {
+          if (err.code === 'session_ended') return away();
+          failed(err);
+        }
+      }
+    },
+    true,
+  );
 
   /* ---------- reports: the last 30 days from real bookings and payments (ADR 0017) ---------- */
   let rep = null;
@@ -727,7 +821,11 @@
         n.textContent =
           realWork && WORK.includes(viewOf('#' + h))
             ? 'Real requests, bookings and companies. Remind, more time, letting a company in and saying no are real and recorded with your name. Other buttons, money, papers and shares are still samples.'
-            : rep && viewOf('#' + h) === 'reports'
+            : realReported && viewOf('#' + h) === 'reported'
+              ? 'Real reviews to look at: ones with contact details, and one-star reviews. Keep it or take it down; both are recorded with your name.'
+              : realNotes && h === 'content--chista'
+                ? 'Real notes. Chista will use the newest version of each once it is switched on. Cities and places are still samples.'
+                : rep && viewOf('#' + h) === 'reports'
               ? 'Real numbers from bookings and payments of the last 30 days. Payments are test payments until the payment provider is chosen.'
               : realSupport && ['support', 'ticket'].includes(viewOf('#' + h))
               ? 'Real cases from travellers. Your answers and closing are real: the traveller sees them in their account, signed "Ride2Room support".'

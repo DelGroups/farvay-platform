@@ -79,7 +79,7 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   // Every page a support person can open draws without a script error, with real companies and bookings in it.
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  for (const h of ['requests', 'requests--none', 'bookings', 'bookings--today', 'partners', 'partners--new', 'live', 'support', 'dashboard']) {
+  for (const h of ['requests', 'requests--none', 'bookings', 'bookings--today', 'partners', 'partners--new', 'live', 'support', 'reported', 'dashboard']) {
     await page.evaluate((x) => (location.hash = x), h);
     await expect(page).toHaveURL(new RegExp(`#${h}$`));
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

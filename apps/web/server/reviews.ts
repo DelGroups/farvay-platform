@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from './db';
 import { booking, offer, review, transferRequest } from './db/schema';
@@ -82,7 +82,7 @@ export async function companyReviews(db: Db, p: Partner) {
   const [agg] = await db
     .select({ n: sql<number>`count(*)::int`, avg: sql<number | null>`round(avg(${review.stars})::numeric, 1)::float` })
     .from(review)
-    .where(eq(review.providerId, pid));
+    .where(and(eq(review.providerId, pid), isNull(review.hiddenAt))); // a review the team took down does not count
   const [done] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(booking)
@@ -101,7 +101,7 @@ export async function companyReviews(db: Db, p: Partner) {
   return {
     rating: agg?.avg ?? null,
     count: agg?.n ?? 0,
-    reviews: rows.map(({ r, name }) => ({ id: r.bookingId, by: shortName(name), ...view(r) })),
+    reviews: rows.map(({ r, name }) => ({ id: r.bookingId, by: shortName(name), ...view(r), ...(r.hiddenAt ? { text: '', takenDown: true } : {}) })),
     stats: { completed: done?.n ?? 0, offersSent: sent?.n ?? 0, offersBooked: won?.n ?? 0, answerMinutes: sent?.minutes ?? null },
   };
 }

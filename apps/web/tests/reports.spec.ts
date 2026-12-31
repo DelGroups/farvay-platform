@@ -60,10 +60,12 @@ test('reports count real bookings and are for owners and money only', async ({ b
   expect((await guest.post('/api/auth/sign-in/email-otp', { data: { email, otp: '123456' } })).status()).toBe(200);
   const day = (n: number) => new Date(Date.now() + 4 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
 
-  const c1 = await browser.newContext();
-  const owner = await person(c1, 'reports@demo-admin.example');
-  await owner.signIn();
-  expect(await owner.run('addDevice')).toBe('ok');
+  // Test team members with their roles (ADMIN_DEMO_EMAIL): owners are not used here, another test removes them.
+  const c2 = await browser.newContext();
+  const money = await person(c2, 'report-money@demo-admin.example');
+  await money.signIn();
+  expect(await money.run('addDevice')).toBe('ok');
+  const owner = money;
   const before = await (await owner.api.get('/api/v1/admin/reports')).json();
 
   // A hotel stay at Fountain (confirmed at once), paid online.
@@ -85,13 +87,6 @@ test('reports count real bookings and are for owners and money only', async ({ b
   expect(after.partners.length).toBeGreaterThan(0);
   expect(JSON.stringify(after)).not.toMatch(/Rami|Saleh|@example\.com|\+994/);
 
-  for (const [m, role] of [['report-money@demo-admin.example', 'money'], ['report-support@demo-admin.example', 'support']])
-    expect([201, 409]).toContain((await owner.api.post('/api/v1/admin/staff', { email: m, role })).status());
-  const c2 = await browser.newContext();
-  const money = await person(c2, 'report-money@demo-admin.example');
-  await money.signIn();
-  expect(await money.run('addDevice')).toBe('ok');
-  expect((await money.api.get('/api/v1/admin/reports')).status()).toBe(200);
   const c3 = await browser.newContext();
   const sup = await person(c3, 'report-support@demo-admin.example');
   await sup.signIn();
