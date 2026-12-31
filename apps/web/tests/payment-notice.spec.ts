@@ -53,6 +53,21 @@ test('a signed notice settles the payment once; wrong amounts, old or forged not
   const late = signed({ ...ok, id: `n2-${tag}`, outcome: 'failed' });
   await takeNotice(db, 'sandbox', sandboxNotices.read(late.headers, late.text));
   expect((await db.select().from(payment).where(eq(payment.id, pay.id)))[0]!.status).toBe('succeeded');
+  const types = (await db.select().from(event).where(eq(event.entityId, pay.id))).map((e) => e.type);
+  expect(types.filter((t) => t === 'payment.notice')).toHaveLength(2);
+  expect(types).toContain('payment.notice_late');
+
+  // Failed first, then a success: nothing is booked from it, and the team sees it to refund.
+  const b2 = await holdOffer(db, rider, (await sendOffer(db, p, (await createRequest(db, rider, RequestInput.parse({ from: 'Baku airport', to: 'City centre', pickupAt: new Date(Date.now() + 3 * 864e5).toISOString(), car: 'sedan', level: 'comfort', people: 2 }))).id, { total: 41, carModel: 'Toyota Camry', carYear: 2022, payOnSite: false })).id, { passengerName: 'Rider' });
+  const pay2 = await startPayment(db, rider, b2.id, `k2-${tag}`);
+  const base = { payment: pay2.id, amountMinor: pay2.amountMinor, currency: pay2.currency };
+  const f = signed({ ...base, id: `m1-${tag}`, outcome: 'failed' });
+  await takeNotice(db, 'sandbox', sandboxNotices.read(f.headers, f.text));
+  const s2 = signed({ ...base, id: `m2-${tag}`, outcome: 'succeeded' });
+  await takeNotice(db, 'sandbox', sandboxNotices.read(s2.headers, s2.text));
+  expect((await db.select().from(payment).where(eq(payment.id, pay2.id)))[0]!.status).toBe('failed');
+  expect((await db.select().from(booking).where(eq(booking.id, b2.id)))[0]!.status).not.toBe('paid');
+  expect((await db.select().from(event).where(eq(event.entityId, pay2.id))).map((e) => e.type)).toContain('payment.notice_late');
 });
 
 test('the notice address: unknown gateways 404, unsigned notices 401', async ({ request }) => {

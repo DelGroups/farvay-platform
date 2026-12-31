@@ -9,6 +9,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gat
     const { gateway } = await params;
     const reader = noticeReader(gateway);
     if (!reader) return json({ error: { code: 'not_found', message: 'Not found.' } }, 404);
+    if (Number(request.headers.get('content-length') ?? 0) > 16_384) return json({ error: { code: 'too_large', message: 'The notice is too large.' } }, 413);
     const body = await request.text();
     if (body.length > 16_384) return json({ error: { code: 'too_large', message: 'The notice is too large.' } }, 413);
     const notice = reader.read(request.headers, body);

@@ -34,7 +34,9 @@ function sandboxSecret() {
   const own = process.env.PAYMENTS_SANDBOX_SECRET;
   if (own) return own;
   // Derived from the site's own secret so tests and previews work without another setting; never a real gateway's.
-  return createHmac('sha256', process.env.BETTER_AUTH_SECRET ?? 'dev-only').update('sandbox-payment-notice').digest('hex');
+  const base = process.env.BETTER_AUTH_SECRET;
+  if (!base && process.env.NODE_ENV === 'production') throw new ApiError(503, 'not_set_up', 'Test payments are not set up.');
+  return createHmac('sha256', base ?? 'dev-only').update('sandbox-payment-notice').digest('hex');
 }
 const mac = (secret: string, t: string, body: string) => createHmac('sha256', secret).update(`${t}.${body}`).digest('hex');
 
@@ -72,14 +74,17 @@ export function noticeReader(name: string): NoticeReader | null {
 
 /** Which of our three payment kinds this is, with what we asked for. */
 async function findPayment(db: Db, id: string) {
-  const [t] = await db.select({ amountMinor: payment.amountMinor, currency: payment.currency, gateway: payment.gateway }).from(payment).where(eq(payment.id, id));
+  const [t] = await db.select({ amountMinor: payment.amountMinor, currency: payment.currency, gateway: payment.gateway, status: payment.status }).from(payment).where(eq(payment.id, id));
   if (t) return { kind: 'transfer' as const, ...t };
-  const [h] = await db.select({ amountMinor: hotelPayment.amountMinor, currency: hotelPayment.currency, gateway: hotelPayment.gateway }).from(hotelPayment).where(eq(hotelPayment.id, id));
+  const [h] = await db.select({ amountMinor: hotelPayment.amountMinor, currency: hotelPayment.currency, gateway: hotelPayment.gateway, status: hotelPayment.status }).from(hotelPayment).where(eq(hotelPayment.id, id));
   if (h) return { kind: 'hotel' as const, ...h };
-  const [k] = await db.select({ amountMinor: ticketPayment.amountMinor, currency: ticketPayment.currency, gateway: ticketPayment.gateway }).from(ticketPayment).where(eq(ticketPayment.id, id));
+  const [k] = await db.select({ amountMinor: ticketPayment.amountMinor, currency: ticketPayment.currency, gateway: ticketPayment.gateway, status: ticketPayment.status }).from(ticketPayment).where(eq(ticketPayment.id, id));
   if (k) return { kind: 'ticket' as const, ...k };
   return null;
 }
+
+/** Payment states that mean the gateway took (or held, or checked) the card. A voided payment paid late is refunded by settle. */
+const TAKEN = ['succeeded', 'captured', 'authorized', 'verified', 'refunded'];
 
 /** Takes a verified notice: unknown payment, other gateway or wrong amount are refused; a repeat changes nothing. */
 export async function takeNotice(db: Db, gatewayName: string, n: Notice) {
@@ -97,8 +102,21 @@ export async function takeNotice(db: Db, gatewayName: string, n: Notice) {
     .onConflictDoNothing()
     .returning();
   if (!fresh) return { repeat: true };
-  if (p.kind === 'transfer') await settlePayment(db, n.paymentId, n.outcome);
-  else if (p.kind === 'hotel') await settleHotelPayment(db, n.paymentId, n.outcome);
-  else await settleTicketPayment(db, n.paymentId, n.outcome);
+  try {
+    await record(db, 'payment', n.paymentId, 'payment.notice', `gateway:${gatewayName}`, { notice: n.id, outcome: n.outcome, was: p.status });
+    const late = (n.outcome === 'succeeded' && p.status === 'failed') || (n.outcome === 'failed' && TAKEN.includes(p.status));
+    if (late) {
+      // The payment already ended another way, e.g. "succeeded" after "failed": money may be taken with nothing booked.
+      // Written down for the team to check and refund; the payment itself is not changed by a late notice.
+      await record(db, 'payment', n.paymentId, 'payment.notice_late', `gateway:${gatewayName}`, { notice: n.id, outcome: n.outcome, was: p.status });
+    }
+    if (p.kind === 'transfer') await settlePayment(db, n.paymentId, n.outcome);
+    else if (p.kind === 'hotel') await settleHotelPayment(db, n.paymentId, n.outcome);
+    else await settleTicketPayment(db, n.paymentId, n.outcome);
+  } catch (e) {
+    // Not settled: forget the notice so the gateway's next try is taken again instead of answered as a repeat.
+    await db.delete(paymentNotice).where(eq(paymentNotice.id, fresh.id));
+    throw e;
+  }
   return { repeat: false };
 }
