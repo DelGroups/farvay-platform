@@ -1,0 +1,219 @@
+/*
+ * Connects the agreed trip planner (W35) to Ride2Room's API (ADR 0026).
+ *
+ * The design keeps its look and its own screens. This script adds the real step at the moment the design has it:
+ * "Get offers for all" (#ask, then #sent) signs the traveller in with an email code and sends the whole plan to
+ * POST /api/v1/trips: every car ride and day out to drivers, every night in Baku to Baku's hotels. Hotels in other
+ * towns are not on Ride2Room yet, and the page says so instead of "waiting for the first offer".
+ *
+ * It runs after the design's own script and uses its globals: S, L, T, go, toast, all, asks, legs, CITY, plural, esc.
+ */
+(() => {
+  'use strict';
+  if (typeof S === 'undefined' || typeof L === 'undefined' || typeof legs !== 'function') return;
+  document.documentElement.dataset.live = 'on';
+  const $ = (s) => document.querySelector(s);
+  const key = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
+  const HOTELS_ON_SITE = new Set(['baku']);
+
+  async function call(method, path, body, idem) {
+    const headers = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (idem) headers['Idempotency-Key'] = idem;
+    const r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
+    let j = null;
+    try {
+      j = await r.json();
+    } catch {
+      j = null;
+    }
+    if (!r.ok) {
+      const e = new Error((j && (j.error?.message || j.message)) || 'Something went wrong. Try again in a minute.');
+      e.code = (j && (j.error?.code || j.code)) || String(r.status);
+      e.status = r.status;
+      throw e;
+    }
+    return j;
+  }
+
+  /* ---------- the plan as the API takes it ---------- */
+  const isoPlus = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+  function tripInput() {
+    const arrive = []; // the day of arriving at each stop
+    let n = 0;
+    S.stops.forEach((s) => {
+      arrive.push(isoPlus(S.day, n));
+      n += s.n;
+    });
+    const rides = legs(S)
+      .filter((x) => x.l.m === 'car')
+      .map((x) => ({ from: x.a, to: x.b, day: x.i < S.stops.length ? arrive[x.i] : isoPlus(S.day, n) }));
+    const dayTrips = [];
+    S.stops.forEach((s, i) =>
+      (s.do || []).forEach((k) => {
+        const d = (CITY[s.c].d || [])[k];
+        if (d && d[2] === 'car') dayTrips.push({ town: s.c, day: isoPlus(arrive[i], s.n ? 1 : 0), what: String(d[0]).slice(0, 80) });
+      }),
+    );
+    const stays = S.stops
+      .map((s, i) => ({ s, i }))
+      .filter(({ s }) => s.n && s.h !== 'own')
+      .map(({ s, i }) => ({ town: s.c, checkIn: arrive[i], checkOut: isoPlus(arrive[i], s.n), level: s.h || 'mid', rooms: Math.min(4, Math.max(1, S.rooms || Math.ceil(S.adults / 2))) }));
+    const [car, level] = (S.cls || 'sedan.economy').split('.');
+    const b = S.nobag ? {} : S.bags;
+    const special = [
+      ...Array.from({ length: b.stroller || 0 }, () => ({ kind: 'stroller' })),
+      ...Array.from({ length: b.sport || 0 }, () => ({ kind: 'skis_golf' })),
+    ];
+    return {
+      adults: S.adults,
+      children: S.kids,
+      car,
+      level,
+      luggage: { cabin: b.cabin || 0, medium: b.medium || 0, large: b.large || 0, xl: b.xl || 0, special },
+      rides,
+      dayTrips,
+      stays,
+    };
+  }
+
+  /* ---------- signing in with an email code ---------- */
+  function askCode(email) {
+    return new Promise((resolve) => {
+      let d = $('#code35');
+      if (!d) {
+        d = document.createElement('dialog');
+        d.id = 'code35';
+        d.setAttribute('aria-labelledby', 'h-code35');
+        d.style.cssText = 'max-width:420px;width:calc(100% - 32px);border:0;border-radius:20px;padding:28px;box-shadow:0 20px 60px rgba(14,29,54,.25)';
+        d.innerHTML =
+          '<form method="dialog"><h2 class="h2" id="h-code35">Check your email</h2><p class="fv-help" data-c="to"></p>' +
+          '<div class="fv-control" style="margin-top:16px"><label class="fv-label" for="code35-in">The 6-digit code</label>' +
+          '<input class="fv-input" id="code35-in" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></div>' +
+          '<p class="msg" data-c="err" hidden role="alert"></p>' +
+          '<div style="display:flex;gap:12px;margin-top:20px;flex-wrap:wrap"><button class="fv-btn fv-btn--primary" value="ok">Send the requests</button>' +
+          '<button class="fv-btn fv-btn--outline" value="cancel" formnovalidate>Not now</button></div></form>';
+        document.body.append(d);
+      }
+      d.querySelector('[data-c=to]').textContent = `We sent a code to ${email}. It signs you in, so the offers wait in your trips.`;
+      const input = d.querySelector('#code35-in');
+      input.value = '';
+      d.querySelector('[data-c=err]').hidden = true;
+      d.onclose = () => resolve(d.returnValue === 'ok' ? input.value.trim() : null);
+      d.showModal();
+      input.focus();
+    });
+  }
+  async function signIn(email) {
+    const s = await call('GET', '/api/auth/get-session').catch(() => null);
+    if (s && s.user && !s.user.isAnonymous) return true;
+    await call('POST', '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' });
+    for (let i = 0; i < 3; i++) {
+      const code = await askCode(email);
+      if (!code) return false;
+      try {
+        await call('POST', '/api/auth/sign-in/email-otp', { email, otp: code });
+        return true;
+      } catch (e) {
+        toast(e.code === 'INVALID_OTP' ? 'That code is not right. Look at the email again.' : e.message);
+      }
+    }
+    return false;
+  }
+
+  /* ---------- the sent page tells what really happened ---------- */
+  let sent = null; // the trip as the server answered, or { sending: true }
+  const designWaits = L.waits;
+  L.waits = function () {
+    if (!sent) return designWaits.call(this);
+    if (sent.sending) return '<li><i></i><div><b>Sending your requests</b><span>One moment.</span></div></li>';
+    const t = sent;
+    const rides = t.rides.filter((r) => r.kind === 'transfer');
+    const days = t.rides.filter((r) => r.kind === 'hourly');
+    const offers = (l) => l.reduce((a, r) => a + r.offers, 0);
+    const line = (b, s) => `<li><i></i><div><b>${esc(b)}</b><span>${esc(s)}</span></div></li>`;
+    return [
+      rides.length && line(`Drivers, ${plural(rides.length, 'ride')}`, offers(rides) ? `${plural(offers(rides), 'offer')} so far` : 'Waiting for the first offer'),
+      ...t.stays.map((s) =>
+        s.status === 'asked'
+          ? line(`Hotels in ${s.town}`, s.answers ? `${plural(s.answers, 'answer')} so far` : 'Waiting for the first offer')
+          : line(`Hotels in ${s.town}`, 'No hotels there are on Ride2Room yet. Your nights are kept with the trip.'),
+      ),
+      days.length && line(`Drivers for ${plural(days.length, 'day trip')}`, offers(days) ? `${plural(offers(days), 'offer')} so far` : 'Waiting for the first offer'),
+    ]
+      .filter(Boolean)
+      .join('');
+  };
+  // Before sending: towns without hotels on Ride2Room say so on the check page too.
+  const designSends = L.sends;
+  L.sends = function () {
+    let html = designSends.call(this);
+    for (const s of asks().bed)
+      if (!HOTELS_ON_SITE.has(s.c)) {
+        const name = CITY[s.c].t;
+        html = html.replace(new RegExp(`(<b>Hotels in ${name}</b><span>)[^<]*`), `$1No hotels there on Ride2Room yet: we keep your nights with the trip`);
+      }
+    return html.replace('One request, so one driver can take the whole way', 'Every ride goes to drivers, with the whole trip in the note');
+  };
+  const designT = T;
+  // eslint-disable-next-line no-global-assign
+  T = function (...a) {
+    const t = designT.apply(this, a);
+    if (sent && !sent.sending) {
+      const n = sent.rides.length + sent.stays.filter((s) => s.status === 'asked').length;
+      t.senthead = `${plural(n, 'request')} sent${S.name ? ', ' + esc(S.name.trim().split(/\s+/)[0]) : ''}`;
+      t.sentsub = `Offers come into <a class="fv-link" href="/account#trips">your trips</a>, ride by ride. You pay nothing until you choose. Trip ${esc(sent.ref)}.`;
+    } else if (sent && sent.sending) {
+      t.senthead = 'Sending your requests';
+      t.sentsub = 'One moment.';
+    }
+    return t;
+  };
+
+  let timer = 0;
+  async function follow() {
+    clearTimeout(timer);
+    if (!sent || sent.sending || !location.hash.startsWith('#sent')) return;
+    try {
+      sent = (await call('GET', `/api/v1/trips/${sent.id}`)).trip;
+      all();
+    } catch {
+      /* try again on the next tick */
+    }
+    timer = setTimeout(follow, 20000);
+  }
+
+  // "Get offers for all": the design checks the form and moves to #sent; then the real requests go out.
+  const form = $('#fask');
+  if (form)
+    form.addEventListener('submit', async () => {
+      if (S.st !== 'sent' || (sent && sent.sending)) return;
+      sent = { sending: true };
+      all();
+      try {
+        if (!(await signIn(S.email))) {
+          sent = null;
+          S.st = '';
+          all();
+          go('ask');
+          return toast('Nothing was sent. Sign in with the code to send the requests.');
+        }
+        const r = await call('POST', '/api/v1/trips', tripInput(), key());
+        sent = r.trip;
+        all();
+        follow();
+      } catch (e) {
+        sent = null;
+        S.st = '';
+        all();
+        go('ask');
+        toast(e.message);
+      }
+    });
+  addEventListener('hashchange', follow);
+
+  // The design's "show it booked" is a preview of a later step: not on the real site.
+  const hideBook = () => document.querySelectorAll('[data-act=book]').forEach((b) => (b.hidden = true));
+  hideBook();
+  new MutationObserver(hideBook).observe(document.body, { childList: true, subtree: true });
+})();

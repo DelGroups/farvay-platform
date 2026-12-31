@@ -9,6 +9,7 @@ export async function record(
   db: Db | Tx,
   entity:
     | 'request'
+    | 'trip'
     | 'offer'
     | 'booking'
     | 'payment'

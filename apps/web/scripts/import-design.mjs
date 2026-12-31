@@ -8,7 +8,7 @@
 //   - relative picture and font paths become absolute paths under /assets
 //   - preview-only tags are removed
 //
-// Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin> <path to the design's dist folder>
+// Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner> <path to the design's dist folder>
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +24,7 @@ const PREVIEW_TO_ROUTE = {
   YEcmfcJcohtUQLRPcKRHPx: '/baku/tickets', // Tickets (W11), approved
   SemzPV3VRtx8bQ7iGLLveN: '/account',
   J7qfXFSoFAouunctbKZf66: '/partner', // Partner panel, approved (numbers and rules come from the server)
+  QSwFXiRWeq8AxnL5aQtjCX: '/plan', // Trip planner (W35/W36), agreed by Del 2026-12-31 with three fixes, done
   '3VapWWLU7tkQzjFya91Qud': '/admin', // Admin panel, approved (numbers and rules come from the server) // Sign in, account, help, partners, legal (W30), approved
 };
 
@@ -40,6 +41,7 @@ const PAGES = {
   account: { route: '/account', markdown: 'help.md' },
   partner: { route: '/partner', markdown: null },
   admin: { route: '/admin', markdown: null },
+  planner: { route: '/plan', markdown: 'planner.md' },
 };
 
 const FONTS = ['onest.woff2', 'onest-ext.woff2'];
@@ -51,7 +53,7 @@ function fail(msg) {
 
 const [name, distArg] = process.argv.slice(2);
 const page = PAGES[name];
-if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin> <dist folder>');
+if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner> <dist folder>');
 const dist = path.resolve(distArg);
 if (!fs.existsSync(path.join(dist, 'index.html'))) fail(`No index.html in ${dist}`);
 

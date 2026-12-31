@@ -78,6 +78,26 @@ export const provider = pgTable('provider', {
   createdAt: created(),
 });
 
+/* ---------- Trips from the planner (ADR 0026) ---------- */
+
+/**
+ * One "Get offers for all" from the trip planner: the plan as the traveller sent it, and what it asked. Written once;
+ * the rides and stays it asked for are ordinary transfer requests and hotel price requests that point back here.
+ */
+export const trip = pgTable('trip', {
+  id: id(),
+  ref: text('ref').notNull().unique(),
+  customerId: text('customer_id')
+    .notNull()
+    .references(() => user.id),
+  firstDay: text('first_day').notNull(),
+  adults: integer('adults').notNull(),
+  children: integer('children').notNull(),
+  /** The plan as sent: rides, day trips and stays, and for each stay whether hotels there were asked. */
+  plan: jsonb('plan').notNull(),
+  createdAt: created(),
+});
+
 /* ---------- Transfers ---------- */
 
 export const transferRequest = pgTable(
@@ -85,6 +105,8 @@ export const transferRequest = pgTable(
   {
     id: id(),
     ref: text('ref').notNull().unique(), // short code the customer sees, e.g. FV-7K2Q9
+    /** Sent from the trip planner as part of this trip (ADR 0026). */
+    tripId: text('trip_id').references(() => trip.id),
     customerId: text('customer_id')
       .notNull()
       .references(() => user.id),
@@ -253,6 +275,8 @@ export const hotelPayment = pgTable('hotel_payment', {
 /** "Ask for a better price": one search sent to some hotels. */
 export const priceRequest = pgTable('price_request', {
   id: id(),
+  /** Sent from the trip planner as part of this trip (ADR 0026). */
+  tripId: text('trip_id').references(() => trip.id),
   customerId: text('customer_id')
     .notNull()
     .references(() => user.id),
