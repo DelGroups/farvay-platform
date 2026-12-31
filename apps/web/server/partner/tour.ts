@@ -10,7 +10,7 @@ import { record } from '../events';
 import { newId } from '../ids';
 import { CONTACT } from '../reviews';
 import { getSetting } from '../settings';
-import { travellerEmail } from '../tours';
+import { quietly, travellerEmail } from '../tours';
 import type { Partner } from './service';
 
 /**
@@ -140,13 +140,15 @@ export async function sendTourOffer(db: Db, p: Partner, bookingId: string, input
     return { o, b };
   });
   // The traveller hears of the offer at the address they signed in with (checked by a code), never the typed one.
-  const to = await travellerEmail(db, out.b.customerId);
-  if (to)
-    await sendNotice(
-      to,
-      `A new offer for your ${tourName(out.b.tourId)} tour`,
-      `${p.company.name} offers ${input.price} AZN for the whole tour on ${out.b.day}. See and choose the offers in your account under My trips. Your booking: ${out.b.ref}.`,
-    );
+  await quietly(async () => {
+    const to = await travellerEmail(db, out.b.customerId);
+    if (to)
+      await sendNotice(
+        to,
+        `A new offer for your ${tourName(out.b.tourId)} tour`,
+        `${p.company.name} offers ${input.price} AZN for the whole tour on ${out.b.day}. See and choose the offers in your account under My trips. Your booking: ${out.b.ref}.`,
+      );
+  });
   return { offer: offerView(out.o, now) };
 }
 

@@ -307,12 +307,21 @@ export async function createTourBooking(db: Db, userId: string, input: BookingIn
     return { booking: null, id, payment: null };
   }).then(async (r) => {
     if (r.booking) return r;
-    await tellTourCompanies(db, c.t.name, input.day, c.people);
+    await quietly(() => tellTourCompanies(db, c.t.name, input.day, c.people));
     return { ...(await getTourBooking(db, userId, r.id!, now)), payment: null };
   });
 }
 
 /* ---------- emails (ADR 0030) ---------- */
+
+/** An email is sent after the change is saved: a failure is logged and never fails or undoes the change. */
+export async function quietly(send: () => Promise<unknown>) {
+  try {
+    await send();
+  } catch (e) {
+    console.error(`[email] tour notice not sent: ${e instanceof Error ? e.message : 'unknown error'}`);
+  }
+}
 
 /** The owners and office staff of a company, or of every real tour company. Never a sample company's. */
 async function teamEmails(db: Db, providerId?: string) {
@@ -505,7 +514,7 @@ export async function settleTourPayment(db: Db, paymentId: string, outcome: 'suc
     return np!;
   });
   // Emails go after the change is saved; a failed email never undoes the payment.
-  if (paid) await tellPaid(db, paid);
+  if (paid) await quietly(() => tellPaid(db, paid!));
   return out;
 }
 

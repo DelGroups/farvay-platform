@@ -34,4 +34,8 @@ company's panel and API, and the emails for new offers and booked tours. Real to
 - The tour screens inside the partner panel: the approved panel design has transfer, hotel and ticket screens only, so
   tour companies use these calls (or an agent) until a tour screen is designed and approved.
 - Small groups stay with Ride2Room (no company is named on a group seat); the check that a group has 4 people.
-- Sending requests only to companies that run that tour, in that language.
+- Sending requests only to companies that run that tour, in that language; a daily digest or a per-company email
+  switch instead of one email per request, and a daily cap per traveller on these notices, before many companies join.
+- If companies can ever rename themselves, their name goes through the same contact strip before it goes into an email.
+- Every team member, a driver or guide included, can read the request list and paid tours (minimum data); the partner
+  terms must say so.
