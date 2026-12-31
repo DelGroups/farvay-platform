@@ -57,7 +57,7 @@ export function plain(raw: string): string {
   return raw
     .replace(/(https?:\/\/|www\.)\S*/gi, ' ')
     .replace(/\S+@\S+/g, ' ')
-    .replace(/\S*\.(com|net|org|az|ru|io|me|link|ly|xyz|top|site|online|app)\b\S*/gi, ' ')
+    .replace(/\S*\p{L}\.\p{L}\S*/gu, ' ') // any bare domain (a dot between letters); "Elvin M." stays
     .replace(/\+?\d[\d\s().-]{6,}\d/g, ' ')
     .replace(/[^\p{L}\p{N} .,'-]/gu, ' ')
     .replace(/\s+/g, ' ')
