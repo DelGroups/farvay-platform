@@ -9,11 +9,16 @@ export const BRAND = 'Ride2Room';
 
 let logo: string | null = null;
 /** The logo as inline SVG markup, without its comment, ready for a class, role and label. */
+// Only plain drawing elements: the file is placed inline in every page.
+const LOGO_TAGS = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'title', 'defs', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask']);
+
 export function logoSvg(): string {
   if (logo === null) {
     const raw = fs.readFileSync(path.join(process.cwd(), 'brand', 'logo.svg'), 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim();
-    if (!/^<svg\b[^>]*\bviewBox=/.test(raw) || /<script|<foreignObject|<image|\son[a-z]+=|javascript:|(xlink:)?href="(?!#)/i.test(raw))
-      throw new Error('brand/logo.svg must be one <svg> with a viewBox, no scripts, no embedded content and no outside links');
+    const tags = [...raw.matchAll(/<\/?\s*([a-zA-Z][\w:-]*)/g)].map((m) => m[1] ?? '');
+    const bad = tags.find((t) => !LOGO_TAGS.has(t));
+    if (!/^<svg\b[^>]*\bviewBox=/.test(raw) || bad || /\son[a-z]+\s*=|javascript:|url\(|(xlink:)?href\s*=\s*["'](?!#)/i.test(raw))
+      throw new Error(`brand/logo.svg must be one <svg> with a viewBox, simple shapes and text only, no scripts, styles or outside links${bad ? ` (found <${bad}>)` : ''}`);
     logo = raw.replace(/\s(width|height|class|role|aria-label)="[^"]*"/g, '');
   }
   return logo;
