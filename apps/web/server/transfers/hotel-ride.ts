@@ -117,7 +117,7 @@ export async function bookHotelRide(tx: Tx, b: typeof hotelBooking.$inferSelect,
 
 /** Refuses to cancel a stay whose car is already carrying the guest (as a transfer booking refuses it). */
 export async function rideUnderWay(tx: Tx, rideBookingId: string) {
-  const [rd] = await tx.select({ step: ride.step }).from(ride).where(eq(ride.bookingId, rideBookingId));
+  const [rd] = await tx.select({ step: ride.step }).from(ride).where(eq(ride.bookingId, rideBookingId)).for('update');
   if (rd && (rd.step === 'on_board' || rd.step === 'done'))
     throw new ApiError(409, 'ride_under_way', 'You are already in the car from the airport. For a problem, ask Ride2Room support.');
 }
