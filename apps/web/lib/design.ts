@@ -54,6 +54,15 @@ export function withLiveMenu(html: string): string {
       out.slice(end);
     out = withHead(out, '<style>.three:has(>li:nth-child(4)){grid-template-columns:repeat(4,1fr)}</style>');
   }
+  // Baku: the city map (ADR 0029), as a second line under the services
+  const hint = out.indexOf('<p class="hint">');
+  if (hint !== -1 && out.includes('<a href="#plan">Plan my trip</a>')) {
+    const end = out.indexOf('</p>', hint) + 4;
+    out =
+      out.slice(0, end) +
+      '<p class="hint"><svg class="fv-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 C12 21 19 15 19 10 A7 7 0 0 0 5 10 C5 15 12 21 12 21 Z"/><path class="b" d="M12 7.5 A2.5 2.5 0 1 0 12 12.5 A2.5 2.5 0 1 0 12 7.5"/></svg><span>Walking around the Old City? See sights, food and metro on one map, with the way to each place. <a href="/baku/map">Open the Baku map</a></span></p>' +
+      out.slice(end);
+  }
   // Home: a fourth way to start, beside transfers, hotels and tickets
   const ticket = out.indexOf('<button class="lnk" type="button" data-svc="ticket">');
   if (ticket !== -1) {
@@ -103,5 +112,5 @@ export function toursAndPlannerMarkdown(): string {
     (t) =>
       `- [${t.name}](/baku/tours#tour-${t.id}--private): ${t.days === 1 ? 'a day' : `${t.days} days`}${t.group ? `, from ${t.group.price} AZN a person in a small group` : ', private car with a guide only'}.`,
   ).join('\n');
-  return `\n\n## Tours from Baku, with a guide\n\nSample prices. A seat in a small group is paid at once; a private car with a guide brings offers from tour companies. Details and the API: [/baku/tours.md](/baku/tours.md).\n\n${tours}\n\n## Trip planner\n\nPlan days across Azerbaijan and ask drivers and Baku hotels for the whole trip at once: [/plan](/plan), described in [/plan.md](/plan.md).\n`;
+  return `\n\n## Tours from Baku, with a guide\n\nSample prices. A seat in a small group is paid at once; a private car with a guide brings offers from tour companies. Details and the API: [/baku/tours.md](/baku/tours.md).\n\n${tours}\n\n## Trip planner\n\nPlan days across Azerbaijan and ask drivers and Baku hotels for the whole trip at once: [/plan](/plan), described in [/plan.md](/plan.md).\n\n## Baku on one map\n\nSights, food, metro and essentials in central Baku, with hours, prices and the walking way to each place: [/baku/map](/baku/map), as text in [/baku/map.md](/baku/map.md).\n`;
 }

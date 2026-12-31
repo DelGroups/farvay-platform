@@ -1,0 +1,38 @@
+# ADR 0029: The Baku map on the website is a guide, not live navigation
+
+Status: accepted (2026-12-31)
+
+## Context
+
+Del approved the city companion map design (web frames W1 to W4) and said the website needs no route finding of its
+own: it shows the places and draws the way, and does not navigate live. Maps and routes come from Google Maps Platform
+(chosen 2026-12-25), but the key and billing are not set up yet. Google's terms forbid showing its routes on another
+map.
+
+## Decision
+
+- `/baku/map` is a server-rendered page (`app/baku/map/route.ts`) from `content/baku-map.json`: 28 places in five
+  groups (sights, eat, metro and bus, essentials, shopping), each with its own address `/baku/map#place-<id>`, its
+  facts, its main action and its walk as written steps. `/baku/map.md` holds the same as text, and the page carries
+  JSON-LD (`ItemList` of `TouristAttraction`, `Restaurant`, `Store` with coordinates and ticket offers).
+- The page never asks where the visitor is. A walk starts at Fountains Square, or for sights also at Icherisheher
+  metro. There is no live navigation and no "open in the app" button, since there is no app yet; the page says spoken
+  turn-by-turn comes with the app.
+- `/live/map.js` adds the map: pins, layers, pan and zoom, choosing a place by its address, the walk drawn as a line.
+- Without a key the map is the stand-in drawn from OpenStreetMap data with walks by OSRM, credited on the map and in
+  the footer. With `GOOGLE_MAPS_BROWSER_KEY` set at build time, the map is Google's (its logo and terms stay as Google
+  draws them), places sit at their real coordinates and the line is Google's own walking route. A Google route is never
+  drawn on the stand-in. The written steps stay the OSRM ones in both cases.
+- "Get tickets" opens the ticket page for Maiden Tower, the Palace of the Shirvanshahs and the Carpet Museum (the only
+  places with checked hours and prices); every other place offers "Get a car there", which opens the transfer page.
+  Hours and prices of the other places are marked as samples.
+- The page is linked from the Baku page (a second line under the services) and listed in `llms.txt`, the sitemap
+  and the Home and Baku text twins, not in the top menu (Del wants a lean menu).
+- Photos reuse the ticket page's photos with the same credit line.
+
+## Consequences
+
+- The browser key is public by nature: restrict it to the site's addresses and the Maps JavaScript API in Google
+  Cloud before setting it.
+- The stand-in map is a picture of central Baku only; places outside it need a new picture or the Google map.
+- Real hours and prices for the sample places, more places and other cities come later.
