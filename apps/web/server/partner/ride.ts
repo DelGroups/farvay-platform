@@ -102,7 +102,12 @@ export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.i
     // stays active; only the way back's "done" completes it.
     if (input.step === 'done' && r.returnAt && rd.leg === 1) {
       const pin = String(randomInt(0, 10000)).padStart(4, '0');
-      await tx.update(ride).set({ step: 'assigned', leg: 2, pin, pinTries: 0, updatedAt: now }).where(and(eq(ride.bookingId, b.id), eq(ride.step, rd.step), eq(ride.leg, 1)));
+      const moved = await tx
+        .update(ride)
+        .set({ step: 'assigned', leg: 2, pin, pinTries: 0, updatedAt: now })
+        .where(and(eq(ride.bookingId, b.id), eq(ride.step, rd.step), eq(ride.leg, 1)))
+        .returning({ id: ride.bookingId });
+      if (!moved.length) return { bookingId: b.id, step: 'assigned' as Step, leg: 2 }; // two taps at once: the other one moved it
       await record(tx, 'booking', b.id, 'booking.ride_leg_done', `user:${p.userId}`, { leg: 1, returnAt: r.returnAt.toISOString() });
       return { bookingId: b.id, step: 'assigned' as Step, leg: 2, moved: true };
     }
