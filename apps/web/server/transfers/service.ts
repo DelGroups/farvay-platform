@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { capacityOf, CARS, CLASSES, findRoad, LEVELS, luggagePieces, overCapacity, price as fixedPrice, SPECIAL_ITEMS, type CapacityTable, type CarType, type Level, type SpecialItem } from '@/lib/transfers';
 import type { Db } from '../db';
 import { plainTrip, tripName } from '@/lib/trip';
+import { townRoadByName } from '@/lib/towns';
 import { sendAutoOffers } from '../partner/auto';
 import { booking, hotelBooking, offer, payment, provider, transferRequest, ride } from '../db/schema';
 import { SAMPLE_TRANSFER_COMPANIES } from '../db/seed';
@@ -128,8 +129,10 @@ function offersWindowMs(pickupAt: Date, now: Date) {
   return 24 * 3600_000;
 }
 
-function baseMinor(road: ReturnType<typeof knownRoad>, car: CarType, level: Level) {
+function baseMinor(road: ReturnType<typeof knownRoad>, car: CarType, level: Level, town: { km: number } | null = null) {
   if (road) return (fixedPrice(road, car, level) as number) * 100;
+  // A road between the planner's towns: the planner's own sample formula, so its estimate and the sample offers agree.
+  if (town) return Math.round(Math.max(28, Math.round(town.km * 0.18) * 5) * (car === 'van' ? 1.42 : 1) * (CLASSES[car][level] as number)) * 100;
   // Unknown road: a sample estimate until real drivers price it.
   const sample = { sedan: 30, suv: 30, van: 48 }[car] * (CLASSES[car][level] as number);
   return Math.round(sample) * 100;
@@ -142,7 +145,7 @@ function baseMinor(road: ReturnType<typeof knownRoad>, car: CarType, level: Leve
  * shape themselves.
  */
 function sampleOneWayAzn(road: ReturnType<typeof knownRoad>, input: RequestInput) {
-  if (input.kind !== 'hourly') return baseMinor(road, input.car, input.level) / 100;
+  if (input.kind !== 'hourly') return baseMinor(road, input.car, input.level, road ? null : townRoadByName(input.from, input.to ?? '')) / 100;
   const perHour = input.car === 'van' ? 28 : 18;
   return Math.floor(perHour * (input.hours ?? 2) * (input.outsideCity ? 1.2 : 1) * (CLASSES[input.car][input.level] as number) + 0.5);
 }

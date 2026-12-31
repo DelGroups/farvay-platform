@@ -61,6 +61,12 @@ export const PAGES = [
     summary: 'Tickets for sights, museums and events in Baku at a fixed price.',
   },
   {
+    path: '/plan',
+    markdown: '/plan.md',
+    title: 'Trip planner for Azerbaijan',
+    summary: 'Plan a trip across Azerbaijan with real roads, nights and costs, then ask drivers and hotels for offers for all of it.',
+  },
+  {
     path: '/account',
     markdown: '/account.md',
     title: 'Help, sign in and your trips',

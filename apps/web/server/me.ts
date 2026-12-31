@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { bakuToday, hotelById, nightsOf } from '@/lib/hotels';
 import type { Db } from './db';
 import { placeById, comboById } from '@/lib/tickets';
-import { account, booking, event, hotelBooking, priceRequest, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, transferRequest, user } from './db/schema';
+import { account, booking, event, hotelBooking, priceRequest, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, transferRequest, trip, user } from './db/schema';
 import { textsFor } from './sms';
 import { caseView } from './support/service';
 import { ApiError } from './errors';
@@ -182,6 +182,7 @@ export async function exportData(db: Db, userId: string) {
   const rides = await db.select().from(booking).where(eq(booking.customerId, userId));
   const stays = await db.select().from(hotelBooking).where(eq(hotelBooking.customerId, userId));
   const asks = await db.select().from(priceRequest).where(eq(priceRequest.customerId, userId));
+  const trips = await db.select().from(trip).where(eq(trip.customerId, userId));
   const orders = await db.select().from(ticketOrder).where(eq(ticketOrder.customerId, userId));
   const reviews = await db.select().from(review).where(eq(review.customerId, userId));
   const cases = await db.select().from(supportCase).where(eq(supportCase.customerId, userId)).orderBy(supportCase.createdAt);
@@ -201,6 +202,7 @@ export async function exportData(db: Db, userId: string) {
     transferBookings: rides,
     hotelBookings: stays,
     priceRequests: asks,
+    trips,
     ticketOrders: orders.map((o) => ({ ...o, tickets: tickets.filter((t) => t.orderId === o.id) })),
     reviews,
     supportCases: cases.map((c) => caseView(c, caseMsgs.filter((m) => m.caseId === c.id))),

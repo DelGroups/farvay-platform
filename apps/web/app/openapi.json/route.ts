@@ -197,6 +197,18 @@ const spec = {
         responses: { '200': ok, '404': err },
       },
     },
+    '/api/v1/trips': {
+      post: {
+        operationId: 'askForTrip',
+        summary:
+          'Get offers for a whole trip across Azerbaijan, as the trip planner does: every car ride (places: gyd, baku, shamakhi, lahij, gabala, sheki, ganja, quba, lankaran) and day out by car goes to drivers, every night in Baku to Baku hotels. Bags by number and size are required when there is a ride. Needs a signed-in account (email code). Nothing is booked or paid. Hotels in other towns are not on Ride2Room yet: those stays come back as no_hotels_yet.',
+        security: [{ session: [] }],
+        parameters: [idem],
+        responses: { '201': ok, '401': err, '422': err, '429': err },
+      },
+      get: { operationId: 'listTrips', summary: 'Your trips from the planner, with offers so far.', security: [{ session: [] }], responses: { '200': ok } },
+    },
+    '/api/v1/trips/{id}': { get: { operationId: 'getTrip', security: [{ session: [] }], parameters: [pid], responses: { '200': ok, '404': err } } },
     '/api/v1/companies/{id}/reviews': {
       get: {
         operationId: 'companyReviews',
