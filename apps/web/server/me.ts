@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { bakuToday, hotelById, nightsOf } from '@/lib/hotels';
 import type { Db } from './db';
 import { placeById, comboById } from '@/lib/tickets';
-import { account, booking, event, hotelBooking, priceRequest, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, transferRequest, trip, user } from './db/schema';
+import { account, booking, event, hotelBooking, priceRequest, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, tourBooking, tourOffer, transferRequest, trip, user } from './db/schema';
+import { tourById } from '@/lib/tours';
 import { textsFor } from './sms';
 import { caseView } from './support/service';
 import { ApiError } from './errors';
@@ -53,7 +54,7 @@ export async function updateProfile(db: Db, userId: string, input: z.infer<typeo
 
 type Trip = {
   id: string;
-  kind: 'transfer' | 'hotel' | 'ticket';
+  kind: 'transfer' | 'hotel' | 'ticket' | 'tour';
   ref: string;
   title: string;
   date: string;
@@ -68,6 +69,7 @@ type Trip = {
 const GONE_TRANSFER = ['cancelled', 'expired'];
 const GONE_HOTEL = ['cancelled', 'declined', 'expired'];
 const GONE_TICKET = ['cancelled', 'expired'];
+const GONE_TOUR = ['cancelled', 'withdrawn', 'expired'];
 
 function bakuDate(d: Date) {
   return new Date(d.getTime() + 4 * 3600e3).toISOString().slice(0, 10);
@@ -85,6 +87,7 @@ export async function trips(db: Db, userId: string, now = new Date()) {
   const stays = await db.select().from(hotelBooking).where(eq(hotelBooking.customerId, userId)).orderBy(desc(hotelBooking.checkIn));
   const orders = await db.select().from(ticketOrder).where(eq(ticketOrder.customerId, userId)).orderBy(desc(ticketOrder.createdAt)).limit(100);
   const items = orders.length ? await db.select().from(ticketItem).where(inArray(ticketItem.orderId, orders.map((o) => o.id))) : [];
+  const tours = await db.select().from(tourBooking).where(eq(tourBooking.customerId, userId)).orderBy(desc(tourBooking.createdAt)).limit(100);
   const open = await db
     .select()
     .from(transferRequest)
@@ -151,6 +154,25 @@ export async function trips(db: Db, userId: string, now = new Date()) {
         },
       ];
     }),
+    ...tours.map((b): Trip => {
+      const t = tourById(b.tourId);
+      const people = b.adults + b.children;
+      const status = b.status === 'awaiting_payment' && b.dueAt && b.dueAt <= now ? (b.mode === 'private' ? 'asking' : 'expired') : b.status;
+      const last = t && t.days === 2 ? new Date(Date.parse(`${b.day}T00:00:00Z`) + 864e5).toISOString().slice(0, 10) : b.day;
+      return {
+        id: b.id,
+        kind: 'tour',
+        ref: b.ref,
+        title: t?.name ?? b.tourId,
+        date: b.day,
+        when: `${b.day}, ${b.startAt}, ${people} ${people === 1 ? 'person' : 'people'}${b.mode === 'group' ? ', small group' : ''}`,
+        status,
+        total: (b.totalMinor ?? 0) / 100,
+        currency: b.currency,
+        tab: GONE_TOUR.includes(status) ? 'cancelled' : last < today ? 'past' : 'upcoming',
+        links: { self: `/api/v1/tours/bookings/${b.id}`, cancel: `/api/v1/tours/bookings/${b.id}/cancel`, page: `/baku/tours#tour-${b.tourId}` },
+      };
+    }),
   ];
   const byDate = (a: Trip, b: Trip) => a.date.localeCompare(b.date);
   return {
@@ -184,6 +206,8 @@ export async function exportData(db: Db, userId: string) {
   const asks = await db.select().from(priceRequest).where(eq(priceRequest.customerId, userId));
   const trips = await db.select().from(trip).where(eq(trip.customerId, userId));
   const orders = await db.select().from(ticketOrder).where(eq(ticketOrder.customerId, userId));
+  const tours = await db.select().from(tourBooking).where(eq(tourBooking.customerId, userId));
+  const tourOffers = tours.length ? await db.select().from(tourOffer).where(inArray(tourOffer.bookingId, tours.map((t) => t.id))) : [];
   const reviews = await db.select().from(review).where(eq(review.customerId, userId));
   const cases = await db.select().from(supportCase).where(eq(supportCase.customerId, userId)).orderBy(supportCase.createdAt);
   const caseMsgs = cases.length ? await db.select().from(supportMessage).where(inArray(supportMessage.caseId, cases.map((c) => c.id))).orderBy(supportMessage.createdAt) : [];
@@ -204,6 +228,7 @@ export async function exportData(db: Db, userId: string) {
     priceRequests: asks,
     trips,
     ticketOrders: orders.map((o) => ({ ...o, tickets: tickets.filter((t) => t.orderId === o.id) })),
+    tourBookings: tours.map((t) => ({ ...t, offers: tourOffers.filter((o) => o.bookingId === t.id) })),
     reviews,
     supportCases: cases.map((c) => caseView(c, caseMsgs.filter((m) => m.caseId === c.id))),
     serviceTexts: await textsFor(db, rides.map((r) => r.id)),
@@ -272,6 +297,7 @@ export async function purgeDeleted(db: Db, now = new Date()) {
   await db.update(supportMessage).set({ text: '' }).where(inArray(supportMessage.caseId, theirCases));
   await db.update(hotelBooking).set({ guestName: 'Deleted', guestPhone: null, guestEmail: null }).where(inArray(hotelBooking.customerId, ids));
   await db.update(ticketOrder).set({ guestName: 'Deleted', guestPhone: null, guestEmail: null }).where(inArray(ticketOrder.customerId, ids));
+  await db.update(tourBooking).set({ guestName: 'Deleted', guestEmail: null, place: null, note: null }).where(inArray(tourBooking.customerId, ids));
   // Request notes are the traveller's own words (a planner day out names what they want to see): they go too.
   await db.update(transferRequest).set({ note: null }).where(inArray(transferRequest.customerId, ids));
   for (const t of await db.select({ id: trip.id, plan: trip.plan }).from(trip).where(inArray(trip.customerId, ids))) {

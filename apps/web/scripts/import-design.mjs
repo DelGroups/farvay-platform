@@ -8,7 +8,7 @@
 //   - relative picture and font paths become absolute paths under /assets
 //   - preview-only tags are removed
 //
-// Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner> <path to the design's dist folder>
+// Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours> <path to the design's dist folder>
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +24,8 @@ const PREVIEW_TO_ROUTE = {
   YEcmfcJcohtUQLRPcKRHPx: '/baku/tickets', // Tickets (W11), approved
   SemzPV3VRtx8bQ7iGLLveN: '/account',
   J7qfXFSoFAouunctbKZf66: '/partner', // Partner panel, approved (numbers and rules come from the server)
-  QSwFXiRWeq8AxnL5aQtjCX: '/plan', // Trip planner (W35/W36), agreed by Del 2026-12-31 with three fixes, done
+  QSwFXiRWeq8AxnL5aQtjCX: '/plan',
+  '2H5JJBAqb7s1BKRtmabKnC': '/baku/tours', // Tours from Baku (W13), approved by Del 2027-01-01 Baku time // Trip planner (W35/W36), agreed by Del 2026-12-31 with three fixes, done
   '3VapWWLU7tkQzjFya91Qud': '/admin', // Admin panel, approved (numbers and rules come from the server) // Sign in, account, help, partners, legal (W30), approved
 };
 
@@ -42,6 +43,7 @@ const PAGES = {
   partner: { route: '/partner', markdown: null },
   admin: { route: '/admin', markdown: null },
   planner: { route: '/plan', markdown: 'planner.md' },
+  tours: { route: '/baku/tours', markdown: 'tours.md' },
 };
 
 const FONTS = ['onest.woff2', 'onest-ext.woff2'];
@@ -53,7 +55,7 @@ function fail(msg) {
 
 const [name, distArg] = process.argv.slice(2);
 const page = PAGES[name];
-if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner> <dist folder>');
+if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours> <dist folder>');
 const dist = path.resolve(distArg);
 if (!fs.existsSync(path.join(dist, 'index.html'))) fail(`No index.html in ${dist}`);
 

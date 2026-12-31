@@ -1,5 +1,6 @@
 import { sandboxCodes } from '../auth';
 import { CAPACITY_SAMPLE } from '@/lib/transfers';
+import { SAMPLE_TOUR_COMPANIES } from '@/lib/tours';
 import { and, eq, isNull, like } from 'drizzle-orm';
 import { record } from '../events';
 import type { Db } from './index';
@@ -33,6 +34,11 @@ export const DEFAULT_SETTINGS: Record<string, unknown> = {
   'hotel.better_price_hold_hours': 24,
   'hotel.sample_answers': true,
   'ticket.pay_minutes': 15,
+  /** Tours (ADR 0027): minutes to pay, hours companies have to answer a private tour, hours an offer stays open. */
+  'tour.pay_minutes': 15,
+  'tour.answer_hours': 6,
+  'tour.offer_hours': 24,
+  'tour.sample_answers': true,
   /**
    * Automatic prices for transfer companies (ADR 0012): off | sample_only | on. On for every company that turns its own
    * rules on (Del, 2026-12-29); off stops them all at once.
@@ -72,6 +78,11 @@ export async function seedSamples(db: Db, opts: { companies?: boolean } = {}): P
       })),
     )
     .onConflictDoNothing();
+  if (opts.companies !== false)
+    await db
+      .insert(provider)
+      .values(SAMPLE_TOUR_COMPANIES.map((c) => ({ id: c.id, name: c.name, service: 'tour', rating: c.rating, reviews: c.reviews, sample: true })))
+      .onConflictDoNothing();
   await seedPanelTesters(db);
   await db
     .insert(setting)
