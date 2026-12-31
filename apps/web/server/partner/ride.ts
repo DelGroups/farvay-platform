@@ -45,7 +45,7 @@ export async function assignRide(db: Db, p: Partner, bookingId: string, input: z
     if (o.auto && r.luggage && !b.luggageConfirmedAt)
       throw new ApiError(409, 'luggage_not_confirmed', 'Say first that the stated bags fit the car.');
     const [current] = await tx.select().from(ride).where(eq(ride.bookingId, b.id));
-    if (current && current.step !== 'assigned') throw new ApiError(409, 'ride_started', 'The driver is already on the way. Call Farvay support to change it.');
+    if (current && current.step !== 'assigned') throw new ApiError(409, 'ride_started', 'The driver is already on the way. Call Ride2Room support to change it.');
 
     const [car] = await tx.select().from(partnerCar).where(and(eq(partnerCar.id, input.carId), eq(partnerCar.providerId, p.company.id)));
     if (!car || car.status === 'removed') throw notFound('car');
@@ -113,12 +113,12 @@ async function checkCode(db: Db, p: Partner, bookingId: string, pin: string | un
     .returning({ pin: ride.pin, tries: ride.pinTries });
   if (!tried) {
     const [rd] = await db.select().from(ride).where(and(eq(ride.bookingId, bookingId), eq(ride.providerId, p.company.id)));
-    if (rd && rd.step === 'arrived') throw new ApiError(429, 'too_many_tries', 'Too many wrong codes. Call Farvay support.');
+    if (rd && rd.step === 'arrived') throw new ApiError(429, 'too_many_tries', 'Too many wrong codes. Call Ride2Room support.');
     return false; // not this company's, no driver yet, or another step: the step itself says why
   }
   if (tried.pin === pin) return true;
   await record(db, 'booking', bookingId, 'booking.ride_wrong_code', `user:${p.userId}`, { tries: tried.tries });
-  throw new ApiError(422, 'wrong_code', tried.tries >= MAX_PIN_TRIES ? 'Too many wrong codes. Call Farvay support.' : 'That is not the code. Ask again.');
+  throw new ApiError(422, 'wrong_code', tried.tries >= MAX_PIN_TRIES ? 'Too many wrong codes. Call Ride2Room support.' : 'That is not the code. Ask again.');
 }
 
 /** What the company sees of its rides (never the code). */

@@ -4,7 +4,7 @@ import { booking, event, hotelBooking, hotelPayment, payment, ticketOrder, ticke
 
 /**
  * Money in and out, read only, for owners and the money team (ADR 0010): every card payment of the last 30 days
- * (rides, hotels, tickets) and every refund. Payouts to partners and Farvay's share are not here: they need the payment
+ * (rides, hotels, tickets) and every refund. Payouts to partners and Ride2Room's share are not here: they need the payment
  * provider and the business rules, which Del decides.
  */
 

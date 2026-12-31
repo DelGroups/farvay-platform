@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { watch } from './helpers';
 
 // A transfer company signs in to the partner panel, sees a real request, sends a price, and sees the booking it won.
-// Signed out, the panel shows only the sign-in and joining pages, and never a Farvay number.
+// Signed out, the panel shows only the sign-in and joining pages, and never a Ride2Room number.
 const view = (page: Page) => page.evaluate(() => document.body.dataset.v);
 const key = () => `pa-${Math.random().toString(36).slice(2)}-${Date.now()}`;
 

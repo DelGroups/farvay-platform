@@ -1,5 +1,5 @@
 /*
- * Connects the approved hotel page to Farvay's booking API (ADR 0006, ADR 0007).
+ * Connects the approved hotel page to Ride2Room's booking API (ADR 0006, ADR 0007).
  *
  * The page keeps its look and screens. This script adds the real step where the design has it:
  *   - "Ask for a better price" (#fask)       -> the same stay is sent to those hotels

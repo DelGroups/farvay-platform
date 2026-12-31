@@ -3,9 +3,9 @@ import { PAGES, SITE_URL } from '@/lib/site';
 export const dynamic = 'force-static';
 
 export function GET() {
-  const body = `# Farvay
+  const body = `# Ride2Room
 
-> Farvay books private transfers, hotels and tickets in Baku, Azerbaijan, with local companies. Prices are in AZN, shown without an account. All prices and companies are samples until launch.
+> Ride2Room books private transfers, hotels and tickets in Baku, Azerbaijan, with local companies. Prices are in AZN, shown without an account. All prices and companies are samples until launch.
 
 Every page also exists as plain text: add .md to its address, or send \`Accept: text/markdown\`.
 

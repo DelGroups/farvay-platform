@@ -1,0 +1,4 @@
+<!-- PLACEHOLDER until the final Ride2Room lettering is chosen: replace this whole file with the approved logo.
+     Rules for the file: one <svg> with a viewBox, ink in fill="currentColor", the gold accent in fill="var(--lg,#D9B25A)",
+     no width/height, no scripts. The site sets class, role and aria-label itself. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 4 432 100"><text x="0" y="78" font-family="Onest, system-ui, sans-serif" font-size="84" font-weight="600" textLength="428" lengthAdjust="spacingAndGlyphs" fill="currentColor">Ride<tspan fill="var(--lg,#D9B25A)">2</tspan>Room</text></svg>

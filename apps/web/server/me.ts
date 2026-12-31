@@ -164,7 +164,7 @@ export async function trips(db: Db, userId: string, now = new Date()) {
   };
 }
 
-/** A copy of everything Farvay keeps about the traveller, as one JSON file. Sign-in secrets are left out. */
+/** A copy of everything Ride2Room keeps about the traveller, as one JSON file. Sign-in secrets are left out. */
 export async function exportData(db: Db, userId: string) {
   const ways = await db
     .select({ providerId: account.providerId, createdAt: account.createdAt })

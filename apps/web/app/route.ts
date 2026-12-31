@@ -7,11 +7,11 @@ export const dynamic = 'force-static';
 const ld = {
   '@context': 'https://schema.org',
   '@graph': [
-    { '@type': 'Organization', '@id': `${SITE_URL}/#org`, name: 'Farvay', url: SITE_URL, slogan: 'Go far. Arrive well.' },
+    { '@type': 'Organization', '@id': `${SITE_URL}/#org`, name: 'Ride2Room', url: SITE_URL, slogan: 'Go far. Arrive well.' },
     {
       '@type': 'WebSite',
       '@id': `${SITE_URL}/#site`,
-      name: 'Farvay',
+      name: 'Ride2Room',
       url: SITE_URL,
       inLanguage: 'en',
       publisher: { '@id': `${SITE_URL}/#org` },

@@ -48,7 +48,7 @@ function hotelPage(r: NonNullable<Awaited<ReturnType<typeof getHotelPaymentForCh
     const hold = p.kind === 'hold';
     return page(
       'Pay',
-      `${tag}<h1>${hold ? 'Hold' : 'Pay'} for ${name}</h1><p>This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Farvay.${hold ? ' The amount is only held on your card, and taken when the hotel says yes, within 30 minutes.' : ''}</p><p class="sum">${total}</p>${form('succeeded', 'The payment goes through', true)}${form('failed', 'The payment fails')}`,
+      `${tag}<h1>${hold ? 'Hold' : 'Pay'} for ${name}</h1><p>This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Ride2Room.${hold ? ' The amount is only held on your card, and taken when the hotel says yes, within 30 minutes.' : ''}</p><p class="sum">${total}</p>${form('succeeded', 'The payment goes through', true)}${form('failed', 'The payment fails')}`,
     );
   }
   if (b.status === 'waiting_hotel')
@@ -65,7 +65,7 @@ function ticketPage(r: NonNullable<Awaited<ReturnType<typeof getTicketPaymentFor
   if (p.status === 'pending')
     return page(
       'Pay',
-      `${tag}<h1>Pay for tickets ${esc(o.ref)}</h1><p>This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Farvay.</p><p class="sum">${total}</p>${form('succeeded', 'The payment goes through', true)}${form('failed', 'The payment fails')}`,
+      `${tag}<h1>Pay for tickets ${esc(o.ref)}</h1><p>This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Ride2Room.</p><p class="sum">${total}</p>${form('succeeded', 'The payment goes through', true)}${form('failed', 'The payment fails')}`,
     );
   const word = { captured: 'Paid', refunded: 'Paid back', failed: 'Not paid', voided: 'Not paid in time' }[p.status] ?? 'Not paid';
   return page('Payment', `${tag}<h1>${esc(word)}</h1><p>Tickets ${esc(o.ref)}: ${total}.</p><p><a href="/api/v1/tickets/orders/${esc(o.id)}">See the tickets</a></p>`);
@@ -83,7 +83,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return page('Payment', `<span class="tag">Test payment</span><h1>${p.status === 'succeeded' ? 'Paid' : p.status === 'refunded' ? 'Paid back' : 'Not paid'}</h1><p>Booking ${esc(b.ref)}: ${amount}.</p><p><a href="/api/v1/bookings/${esc(b.id)}">See the booking</a></p>`);
   return page(
     'Pay',
-    `<span class="tag">Test payment, no real money</span><h1>Pay for booking ${esc(b.ref)}</h1><p>This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Farvay.</p><p class="sum">${amount}</p>
+    `<span class="tag">Test payment, no real money</span><h1>Pay for booking ${esc(b.ref)}</h1><p>This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Ride2Room.</p><p class="sum">${amount}</p>
 <form method="post"><input type="hidden" name="outcome" value="succeeded"><button class="main" type="submit">The payment goes through</button></form>
 <form method="post"><input type="hidden" name="outcome" value="failed"><button type="submit">The payment fails</button></form>`,
   );

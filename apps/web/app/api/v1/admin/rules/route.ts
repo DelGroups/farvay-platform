@@ -5,7 +5,7 @@ import { rulesFor } from '@/server/partner/service';
 
 export const dynamic = 'force-dynamic';
 
-// Farvay's rules (only in the database). Every team member reads them; owners change them after a fresh device check.
+// Ride2Room's rules (only in the database). Every team member reads them; owners change them after a fresh device check.
 export function GET(request: Request) {
   return adminApi(request, {}, async ({ db }) => json({ rules: await rulesFor(db) }));
 }

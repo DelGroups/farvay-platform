@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: 'Not here yet | Farvay', robots: { index: false } };
+export const metadata: Metadata = { title: 'Not here yet | Ride2Room', robots: { index: false } };
 
 const css = `
 @font-face{font-family:Onest;src:url(/assets/fonts/onest.woff2) format("woff2");font-weight:100 900;font-display:swap}
@@ -18,11 +18,11 @@ export default function NotFound() {
     <main>
       <style>{css}</style>
       <h1>This page is not here yet</h1>
-      <p>We are still building this part of Farvay. You can book a transfer or a hotel in Baku now.</p>
+      <p>We are still building this part of Ride2Room. You can book a transfer or a hotel in Baku now.</p>
       <ul>
         <li>
           <a className="main" href="/">
-            Farvay home
+            Ride2Room home
           </a>
         </li>
         <li>

@@ -1,6 +1,6 @@
 /**
- * Public address of the site, set in one place. Set SITE_URL (and MAIL_DOMAIN) on Vercel or the server once Farvay
- * owns a domain. Until then: the Vercel production address, or localhost. Never an address Farvay does not own:
+ * Public address of the site, set in one place. Set SITE_URL (and MAIL_DOMAIN) on Vercel or the server once Ride2Room
+ * owns a domain. Until then: the Vercel production address, or localhost. Never an address Ride2Room does not own:
  * farvay.com belongs to someone else, so links and mail to it would reach a stranger.
  */
 export const SITE_URL = (
@@ -9,14 +9,14 @@ export const SITE_URL = (
   (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3000')
 ).replace(/\/$/, '');
 
-/** Farvay's own email domain (for example farvay.app), once bought and verified with the email service. Empty until then. */
+/** Ride2Room's own email domain (for example farvay.app), once bought and verified with the email service. Empty until then. */
 export const MAIL_DOMAIN = (process.env.MAIL_DOMAIN ?? '').trim().toLowerCase();
 
-/** Help page that stands in for a contact email while Farvay has no email domain of its own. */
+/** Help page that stands in for a contact email while Ride2Room has no email domain of its own. */
 export const HELP_URL = `${SITE_URL}/account#help`;
 
 /**
- * Approved designs name the planned address farvay.com. Serve them with Farvay's real address instead:
+ * Approved designs name the planned address farvay.com. Serve them with Ride2Room's real address instead:
  * page links point to SITE_URL; contact emails use MAIL_DOMAIN, or point to the help page while there is none.
  */
 export function withOwnAddress(text: string): string {
@@ -33,7 +33,7 @@ export const PAGES = [
   {
     path: '/',
     markdown: '/index.md',
-    title: 'Farvay: transfers, hotels and tickets in Baku',
+    title: 'Ride2Room: transfers, hotels and tickets in Baku',
     summary: 'Start here: say what you need or pick a service in Baku.',
   },
   {

@@ -7,7 +7,7 @@ import { newId } from '../ids';
 
 /**
  * Payments behind one interface (ADR 0002). Only the sandbox gateway exists until Del names the real one.
- * The customer always pays on the gateway's own page (`continueUrl`); card data never reaches Farvay.
+ * The customer always pays on the gateway's own page (`continueUrl`); card data never reaches Ride2Room.
  */
 export interface Gateway {
   name: string;

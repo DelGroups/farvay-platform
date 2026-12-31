@@ -89,7 +89,7 @@ export async function invite(db: Db, st: Staff, input: z.infer<typeof InviteInpu
   await record(db, 'staff_member', id, 'invited', st.userId, { role: input.role });
   await sendNotice(
     input.email,
-    'You are invited to the Farvay team',
+    'You are invited to the Ride2Room team',
     'Sign in at /admin with this email. You will get a code by email, then add your device (face, fingerprint or screen lock).',
   );
   return { id, email: input.email, role: input.role };
@@ -154,7 +154,7 @@ export async function resetDevice(db: Db, st: Staff, id: string) {
   if (m.userId) await lockOut(db, m.userId);
   await db.update(staffMember).set({ mayEnrol: true }).where(eq(staffMember.id, id));
   await record(db, 'staff_member', id, 'device.reset', st.userId);
-  await sendNotice(m.email, 'Your Farvay device was reset', 'Sign in at /admin with an email code and add your device again. Then make new backup codes.');
+  await sendNotice(m.email, 'Your Ride2Room device was reset', 'Sign in at /admin with an email code and add your device again. Then make new backup codes.');
   return { id, reset: true };
 }
 
@@ -228,7 +228,7 @@ export async function recover(db: Db, s: SignedIn, code: string) {
     .where(and(eq(staffMember.role, 'owner'), isNull(staffMember.removedAt), ne(staffMember.id, member.id)));
   await Promise.all(
     owners.map((o) =>
-      sendNotice(o.email, 'A Farvay backup code was used', `${member.email} used a backup code and is adding a new device. If this was not them, remove them from the team.`),
+      sendNotice(o.email, 'A Ride2Room backup code was used', `${member.email} used a backup code and is adding a new device. If this was not them, remove them from the team.`),
     ),
   );
   return { step: 'add-device' as const };

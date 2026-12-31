@@ -101,7 +101,7 @@ export async function approveApplication(db: Db, st: Staff, id: string) {
     await record(tx, 'partner_member', providerId, 'partner_member.added', actor(st), { role: 'owner', from: 'application' });
     return { a, providerId };
   });
-  await sendNotice(out.a.email, 'You can start with Farvay', 'Your company was checked. Sign in at /partner with this email to see requests and send prices.');
+  await sendNotice(out.a.email, 'You can start with Ride2Room', 'Your company was checked. Sign in at /partner with this email to see requests and send prices.');
   return { providerId: out.providerId, status: 'approved' };
 }
 
@@ -121,6 +121,6 @@ export async function declineApplication(db: Db, st: Staff, id: string, input: z
   }
   await record(db, 'partner_application', a.id, 'partner_application.declined', actor(st), { reason: input.reason });
   // Staff-written words only go to an address the applicant proved is theirs.
-  if (a.emailCheck) await sendNotice(a.email, 'About your application to Farvay', `Thank you for applying. We cannot start now: ${input.reason}`);
+  if (a.emailCheck) await sendNotice(a.email, 'About your application to Ride2Room', `Thank you for applying. We cannot start now: ${input.reason}`);
   return { status: 'declined' };
 }

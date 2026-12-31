@@ -10,11 +10,11 @@ export function GET() {
   const body = closed
     ? 'User-agent: *\nDisallow: /\n'
     : [
-        '# Farvay: AI search and AI agents are welcome. See /llms.txt',
+        '# Ride2Room: AI search and AI agents are welcome. See /llms.txt',
         'User-agent: *',
         'Content-Signal: search=yes, ai-input=yes, ai-train=no',
         'Allow: /',
-        // Work panels for partners and Farvay's team are not for search.
+        // Work panels for partners and Ride2Room's team are not for search.
         'Disallow: /partner',
         'Disallow: /admin',
         '',

@@ -1,5 +1,5 @@
 /*
- * Connects the approved ticket page to Farvay's ticket API (ADR 0011).
+ * Connects the approved ticket page to Ride2Room's ticket API (ADR 0011).
  *
  * The page keeps its look and screens. This script adds the real step where the design has it:
  *   - opening the payment step (#pay)          -> the tickets are booked at the shown price

@@ -3,7 +3,7 @@ import { htmlResponse, readDesign, withHead } from '@/lib/design';
 export const dynamic = 'force-static';
 
 // The approved partner panel as it is (ADR 0004), plus two scripts that connect it to the server (ADR 0009).
-// Farvay's numbers and rules are not in this page: the server sends them after a partner signs in.
+// Ride2Room's numbers and rules are not in this page: the server sends them after a partner signs in.
 // A work panel: not for search engines, not in the sitemap or llms.txt.
 export function GET() {
   const res = htmlResponse(

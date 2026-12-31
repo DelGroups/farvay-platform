@@ -1,5 +1,5 @@
 /*
- * Connects the approved transfer page to Farvay's booking API (ADR 0006).
+ * Connects the approved transfer page to Ride2Room's booking API (ADR 0006).
  *
  * The approved design keeps its look and its own screens. This script only adds the real steps
  * at the moments the design already has them:
@@ -303,7 +303,7 @@
     if (t.pin) put($('#pin26 [data-t=pin]'), esc(t.pin));
     $('#late26').hidden = true;
     $('#in26').hidden = true;
-    // No driver phone is kept; messages and calls go through Farvay support for now.
+    // No driver phone is kept; messages and calls go through Ride2Room support for now.
     $('#duo26').hidden = true;
     $('#done26').hidden = t.step !== 'done';
     put($('#live [data-t="d.here"]'), t.step === 'arrived' ? `${d} is here` : 'Meet here');

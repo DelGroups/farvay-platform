@@ -2,7 +2,7 @@ import { ApiError } from '@/server/errors';
 import { api, json, origin } from '@/server/http';
 import { gateway, startPayment } from '@/server/payments';
 
-// Gives the address of the payment page. The customer (or an agent's owner) pays there; Farvay never sees the card.
+// Gives the address of the payment page. The customer (or an agent's owner) pays there; Ride2Room never sees the card.
 export function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return api(request, async (ctx) => {
     const key = request.headers.get('idempotency-key');

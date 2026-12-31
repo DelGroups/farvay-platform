@@ -17,10 +17,10 @@ const err = { description: 'Error: { error: { code, message, details? } }' };
 const spec = {
   openapi: '3.1.0',
   info: {
-    title: 'Farvay public API',
+    title: 'Ride2Room public API',
     version: '0.4.0',
     description:
-      'The same API the Farvay site and apps use. Prices and companies are samples until launch. Sign in with an email code (POST /api/auth/email-otp/send-verification-otp, then /api/auth/sign-in/email-otp); the answer carries a session cookie and a `set-auth-token` header to send as `Authorization: Bearer <token>`. Every write needs an `Idempotency-Key` header. Errors are `{ error: { code, message, details? } }` with stable codes.',
+      'The same API the Ride2Room site and apps use. Prices and companies are samples until launch. Sign in with an email code (POST /api/auth/email-otp/send-verification-otp, then /api/auth/sign-in/email-otp); the answer carries a session cookie and a `set-auth-token` header to send as `Authorization: Bearer <token>`. Every write needs an `Idempotency-Key` header. Errors are `{ error: { code, message, details? } }` with stable codes.',
   },
   servers: [{ url: SITE_URL }],
   components: { securitySchemes: { session: { type: 'http', scheme: 'bearer', description: 'Session token from sign-in (set-auth-token header), or the session cookie' } } },
@@ -49,7 +49,7 @@ const spec = {
                   luggage: {
                     type: 'object',
                     description:
-                      'Every piece of luggage by size, stated in full; drivers price with it. Each class (type + level) has a published maximum of people and luggage points (cabin 1, medium 2, large 3, extra large 4, stroller 2, wheelchair 3, skis or golf 3, bike 4; see /api/v1/transfers/prices). Skis, golf bags and bikes go only in an SUV or a van. Above the maximum the request is refused with 422 over_capacity. Farvay does not pick the car for you.',
+                      'Every piece of luggage by size, stated in full; drivers price with it. Each class (type + level) has a published maximum of people and luggage points (cabin 1, medium 2, large 3, extra large 4, stroller 2, wheelchair 3, skis or golf 3, bike 4; see /api/v1/transfers/prices). Skis, golf bags and bikes go only in an SUV or a van. Above the maximum the request is refused with 422 over_capacity. Ride2Room does not pick the car for you.',
                     required: ['cabin', 'medium', 'large', 'xl'],
                     properties: {
                       cabin: { type: 'integer', minimum: 0, description: 'Cabin bags, up to 55 x 40 x 23 cm' },
@@ -105,7 +105,7 @@ const spec = {
     '/api/v1/bookings/{id}/payment': {
       post: {
         operationId: 'startPayment',
-        summary: 'Get continueUrl, the secure payment page. The customer pays there; Farvay never sees the card.',
+        summary: 'Get continueUrl, the secure payment page. The customer pays there; Ride2Room never sees the card.',
         security: [{ session: [] }],
         parameters: [pid, idem],
         responses: { '201': ok, '404': err, '409': err },
@@ -249,7 +249,7 @@ const spec = {
       get: { operationId: 'getMyTrips', summary: 'Your trips: open requests, upcoming, past and cancelled transfers and hotel stays', security: [{ session: [] }], responses: { '200': ok, '401': err } },
     },
     '/api/v1/me/export': {
-      get: { operationId: 'exportMyData', summary: 'A copy of everything Farvay keeps about you, as a JSON file', security: [{ session: [] }], responses: { '200': ok, '401': err } },
+      get: { operationId: 'exportMyData', summary: 'A copy of everything Ride2Room keeps about you, as a JSON file', security: [{ session: [] }], responses: { '200': ok, '401': err } },
     },
     '/api/v1/transfers/prices': {
       get: {

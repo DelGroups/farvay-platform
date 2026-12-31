@@ -9,7 +9,7 @@ import { deviceStep, memberFor, requireStaff, sessionLimits } from './access';
 
 /**
  * The device check of the admin panel (ADR 0010), on the Better Auth passkey plugin (no hand-made cryptography).
- * Passkeys here are only for the Farvay team: a passkey never signs anyone in on its own; it turns a recent
+ * Passkeys here are only for the Ride2Room team: a passkey never signs anyone in on its own; it turns a recent
  * email-code session into an admin session, or renews the check of one.
  */
 
@@ -46,7 +46,7 @@ async function asStaff<T>(fn: () => Promise<T>): Promise<T> {
 
 export function devicePlugin(db: Db) {
   return passkey({
-    rpName: 'Farvay',
+    rpName: 'Ride2Room',
     // The device must check the person (face, fingerprint or screen lock), not only be present.
     authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
     registration: {
