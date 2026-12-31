@@ -26,6 +26,7 @@ export async function record(
     | 'partner_car'
     | 'partner_driver'
     | 'review'
+    | 'support_case'
     | 'price_offer',
   entityId: string,
   type: string,

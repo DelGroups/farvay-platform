@@ -7,7 +7,8 @@
  *   - the account                                 -> the real name, email, country and sign-in ways
  *   - My trips                                    -> the traveller's real transfers and hotel stays
  *   - Sign out, Delete account, Get a copy        -> done on the server (a copy downloads as a file)
- * The rest of the account (travellers, notifications, Chista's memory, reporting a problem, reviews) is still the
+ *   - Something is wrong                         -> a real support case about one of the traveller's own bookings
+ * The rest of the account (travellers, notifications, Chista's memory, reviews) is still the
  * design's sample and keeps nothing on the server yet.
  *
  * It runs after the design's script and uses its globals: S, L, ACT, all, go, route, panel, signed, back15, bad, ok,
@@ -83,6 +84,7 @@
   async function loadTrips() {
     try {
       data = await call("GET", "/api/v1/me/trips");
+      dispatchEvent(new Event("farvay:live-trips"));
     } catch {
       data = { requests: [], upcoming: [], past: [], cancelled: [] };
     }
@@ -502,4 +504,90 @@
     if (S.in && /^#(trips|account|help|offline)/.test(location.hash))
       loadTrips();
   });
+
+  /* ---------- "Something is wrong": a real case about one of the traveller's own bookings (ADR 0016) ---------- */
+  const WHY_KEY = { transfer: "ride", hotel: "hotel", ticket: "tower" };
+  const caseTrips = () =>
+    data
+      ? [...data.upcoming, ...data.past].filter((t) => t.id && t.kind)
+      : [];
+  const realAbout = () => {
+    const l = caseTrips();
+    if (!l.length) return null;
+    if (!l.some((t) => `${t.kind}:${t.id}` === S.about))
+      S.about = `${l[0].kind}:${l[0].id}`;
+    return l.find((t) => `${t.kind}:${t.id}` === S.about);
+  };
+  const sampleWhich = L.which28,
+    sampleWhat = L.what28,
+    sampleNow = L.now28;
+  // Signed out again: the design's own sample trips come back, so a real booking left in S.about goes.
+  const sampleAbout = () => {
+    if (String(S.about || "").includes(":")) S.about = "ride";
+  };
+  L.which28 = () => {
+    if (!S.in || !data) return sampleAbout(), sampleWhich();
+    const l = caseTrips();
+    if (!l.length)
+      return '<p>You have no bookings yet. For anything else, <a href="#chat">ask Chista</a>.</p>';
+    realAbout();
+    return l
+      .map((t) => {
+        const v = `${t.kind}:${t.id}`;
+        const w = view(t);
+        return `<label class="lr"><input type="radio" name="about" value="${v}"${S.about === v ? " checked" : ""}><b>${String(w.t).replace(/[<>&"]/g, "")}</b><span>${w.w}</span></label>`;
+      })
+      .join("");
+  };
+  L.what28 = () => {
+    if (!S.in || !data) return sampleAbout(), sampleWhat();
+    const t = realAbout();
+    if (!t) return "";
+    return (typeof WHAT !== "undefined" ? WHAT[WHY_KEY[t.kind]] || [] : [])
+      .map(
+        ([k, x]) =>
+          `<label class="ch"><input type="radio" name="why" value="${k}"${S.why === k ? " checked" : ""}><span>${x}</span></label>`,
+      )
+      .join("");
+  };
+  // The sample "we are ringing the driver now" help is not real yet: on the live site every reason opens the form.
+  L.now28 = () => (S.in && data ? "" : sampleNow());
+  if (typeof NOWX !== "undefined")
+    addEventListener("farvay:live-trips", () => {
+      for (const k of Object.keys(NOWX)) delete NOWX[k];
+    });
+  addEventListener(
+    "submit",
+    async (e) => {
+      if (e.target.id !== "f28" || !S.in || !data) return;
+      const t = realAbout();
+      const txt = (document.getElementById("b-text").value || "").trim();
+      if (!t || !S.why || txt.length < 5) return; // the page explains what is missing
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const wishes = [...e.target.querySelectorAll('input[name="wish"]')];
+      const wish = ["fix", "refund", "know"][Math.max(0, wishes.findIndex((w) => w.checked))];
+      try {
+        const r = await fetch("/api/v1/support/cases", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "Idempotency-Key": `case-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          },
+          body: JSON.stringify({ about: { kind: t.kind, id: t.id }, why: S.why, wish, text: txt }),
+        });
+        const j = await r.json().catch(() => null);
+        if (!r.ok) throw new Error((j && j.error && j.error.message) || "Something went wrong. Try again in a minute.");
+        document.getElementById("b-text").value = "";
+        go("problem-sent");
+        const sub = document.querySelector("#problem-sent .sub");
+        if (sub) sub.textContent = `Case ${j.case.ref}. A person answers here and by email.`;
+      } catch (err) {
+        toast(err.message);
+      }
+    },
+    true,
+  );
 })();
