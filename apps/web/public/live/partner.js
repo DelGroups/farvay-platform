@@ -168,7 +168,7 @@
       S.sent = {};
       for (const o of of.offers)
         if (o.status === 'active') S.sent[o.requestId] = { az: o.total, car: (CARS.find((c) => o.carModel.startsWith(c.t.split(',')[0])) || {}).id, at: '' };
-      await Promise.all([loadAuto(), loadFleet(), loadReviews()]);
+      await Promise.all([loadAuto(), loadFleet(), loadReviews(), loadMoney()]);
       const won = bk.bookings.filter((b) => b.status !== 'cancelled').map(asBooking);
       fill(BK.car, won);
       fill(
@@ -375,6 +375,43 @@
     },
     true,
   );
+
+  /* ---------- money ---------- */
+  // The company's real money: rides booked and not driven yet, rides done and waiting for payday, and payouts (none until
+  // real card payments are on). Owners only; the server refuses everyone else.
+  let MONEY = null;
+  async function loadMoney() {
+    MONEY = me.role === 'owner' ? await call('GET', '/api/v1/partner/money') : null;
+  }
+  const az = (x) => Number(x || 0).toLocaleString('en-GB', { maximumFractionDigits: 2 });
+  const designMoney = V.money;
+  V.money = function (...a) {
+    if (S.kind !== 'car') return designMoney.apply(this, a);
+    if (me.role !== 'owner') return h1('Money') + '<p class="sub">Only an owner of the company sees the money page.</p>';
+    if (!MONEY) return designMoney.apply(this, a);
+    const m = MONEY;
+    const own = m.sharePercent != null;
+    const v = (x) => (own ? x.yours : x.total);
+    const wk = m.weeks.map((w) => v(w) || 0);
+    const mx = Math.max(1, ...wk);
+    const day = (t, o) => new Date(t).toLocaleDateString('en-GB', { ...o, timeZone: 'Asia/Baku' });
+    return (
+      h1('Money', own ? 'Every job goes this way. Your part is an estimate: the payout statement is final.' : 'Full prices of your rides. Your part shows here once Ride2Room’s share is set.') +
+      `<ol class="mw">${[
+        [az(v(m.booked)), `Booked, not done yet (${m.booked.rides})`],
+        [az(v(m.waiting)), `${K('payWait')} (${m.waiting.rides})`],
+        [az(m.paid.yours), 'Paid to your bank'],
+      ]
+        .map(([x, b], i) => `<li style="--n:${i}"><b>${x} AZN</b><span>${b}</span></li>`)
+        .join('')}</ol><div class="duo"><section><h2 class="t2">The last eight weeks</h2><ol class="bars" aria-label="Rides done each week, AZN">${wk
+        .map((x, i) => `<li class="${i === 7 ? 'l' : x === mx && x > 0 ? 'm' : ''}"><b>${az(x)}</b><i style="--h:${(x / mx).toFixed(3)}"></i><span class="vh">AZN, rides done in the week to ${day(m.weeks[i].until, { day: 'numeric', month: 'long' })}</span></li>`)
+        .join('')}</ol><div class="bx" aria-hidden="true">${m.weeks.map((w) => `<span>${day(w.until, { day: 'numeric', month: 'short' })}</span>`).join('')}</div><h2 class="t2">Paid</h2>${
+        m.payouts.length
+          ? `<ul class="ls">${m.payouts.map((x) => `<li><div><h3 class="t3">${day(x.at, { day: 'numeric', month: 'long' })}</h3><p>${x.rides} bookings</p></div><div class="e"><b class="nu">${az(x.yours)} AZN</b></div></li>`).join('')}</ul>`
+          : '<p class="sub">No payouts yet. They start once Ride2Room takes real card payments.</p>'
+      }</section></div>`
+    );
+  };
 
   /* ---------- reviews and level ---------- */
   // Real reviews of the company's finished rides (first name and initial only) and the numbers behind its level.
