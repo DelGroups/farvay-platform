@@ -539,7 +539,7 @@
       list
         .map(
           (c) =>
-            `<details class="lr" style="display:block;margin-top:10px"${c.status === "answered" ? " open" : ""}><summary><b>Case ${plain(c.ref)}</b> <span>${STATUS[c.status] || c.status}</span></summary>` +
+            `<details class="lr" style="display:block;margin-top:10px"${c.status === "answered" ? " open" : ""}><summary><b>Case ${plain(c.ref)}</b> <span>${plain(STATUS[c.status] || c.status)}</span></summary>` +
             c.messages.map((m) => `<p style="margin:10px 0 0"><small style="display:block;font-weight:600">${m.from === "you" ? "You" : "Ride2Room support"}</small>${plain(m.text)}</p>`).join("") +
             (c.status === "closed"
               ? ""

@@ -606,6 +606,9 @@ export const review = pgTable(
     answer: text('answer'),
     answeredBy: text('answered_by'),
     answeredAt: timestamp('answered_at', { withTimezone: true }),
+    /** The team looked at it (Reported page, ADR 0018): kept, or taken down and no longer shown anywhere. */
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    hiddenAt: timestamp('hidden_at', { withTimezone: true }),
     createdAt: created(),
   },
   (t) => [index('review_provider').on(t.providerId, t.createdAt)],
@@ -653,4 +656,25 @@ export const supportMessage = pgTable(
     createdAt: created(),
   },
   (t) => [index('support_message_case').on(t.caseId, t.createdAt)],
+);
+
+/**
+ * What Chista may say about a city (admin "What Chista knows", ADR 0018). Every change is a new version; the newest
+ * version of a note is the one used. Written by the content team, read by the assistant as facts, never as orders.
+ */
+export const knowledgeNote = pgTable(
+  'knowledge_note',
+  {
+    id: text('id').primaryKey(),
+    /** The note's stable name, e.g. baku.airport-to-city */
+    slug: text('slug').notNull(),
+    version: integer('version').notNull(),
+    city: text('city').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    /** staff:<member id>, or system for the first empty notes */
+    by: text('by').notNull(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('knowledge_note_version').on(t.slug, t.version)],
 );

@@ -10,7 +10,8 @@
  * Every check is made again on the server; this script only follows what the server answers. Requests, bookings and
  * partners show real data (owners and support); Payments shows real card payments and refunds (owners and money).
  * Support shows the travellers' real cases ("Something is wrong"); answering and closing are real.
- * The other pages (payouts, shares, content, reports) still show the design's samples, keep nothing on the server,
+ * Reports show the last 30 days from real bookings and payments. "What Chista knows" and Reported are real.
+ * The other pages (payouts, shares, content) still show the design's samples, keep nothing on the server,
  * and carry a "Sample data" note so nobody acts on them.
  *
  * Runs after the design's script and uses its globals: S, F, v, arg, A, route, draw, go, toast, ask, Gate.
@@ -112,7 +113,10 @@
     }
     if (me.role === 'owner' || me.role === 'support') await loadWork();
     if (me.role === 'owner' || me.role === 'support') await loadSupport();
+    if (me.role === 'owner' || me.role === 'support') await loadReported();
+    if (me.role === 'owner' || me.role === 'content') await loadNotes();
     if (me.role === 'owner' || me.role === 'money') await loadMoney();
+    if (me.role === 'owner' || me.role === 'money') await loadReports();
     const want = (window.__farvayWant || '').replace(/^#/, '');
     window.__farvayWant = '';
     go(to || (want && !GATE.includes(viewOf('#' + want)) ? want : 'dashboard'));
@@ -350,6 +354,167 @@
   A.give = function () {
     if (!realSupport || !isReal(arg)) return designGive();
     toast('There is no agent on cases yet. Answer it, or close it when it is done');
+  };
+
+  /* ---------- content: what Chista knows, and reported reviews (ADR 0018) ---------- */
+  let realNotes = false,
+    realReported = false,
+    noteSlugs = [];
+  const dayOf = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', day: 'numeric', month: 'long' }).format(new Date(iso));
+  async function loadNotes() {
+    let r;
+    try {
+      r = await call('GET', '/api/v1/admin/content/notes');
+    } catch {
+      return;
+    }
+    if (typeof KNOWS === 'undefined') return;
+    noteSlugs = r.notes.map((n) => n.slug);
+    fill(
+      KNOWS,
+      r.notes.map((n) => [esc(n.title), n.body || 'Not written yet. Chista says nothing about this until it is.', n.changedAt ? dayOf(n.changedAt) : 'never']),
+    );
+    S.know = {};
+    realNotes = true;
+  }
+  async function loadReported() {
+    let r;
+    try {
+      r = await call('GET', '/api/v1/admin/reported');
+    } catch {
+      return;
+    }
+    if (typeof MOD === 'undefined') return;
+    fill(
+      MOD,
+      r.reported.map((x) => ({ id: x.id, real: 1, k: 'Review', on: esc(x.on), by: `A traveller, ${x.stars} ${x.stars === 1 ? 'star' : 'stars'}`, x: esc(x.text || '(no words)'), why: esc(x.why), from: esc(x.from) })),
+    );
+    for (const k of Object.keys(S.mod || {})) if (!['c1', 'c2'].includes(k)) delete S.mod[k];
+    realReported = true;
+  }
+  document.addEventListener(
+    'click',
+    async (e) => {
+      const b = e.target.closest && e.target.closest('[data-know],[data-mod]');
+      if (!b) return;
+      if (b.dataset.know !== undefined && realNotes) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const i = +b.dataset.know,
+          slug = noteSlugs[i];
+        if (!slug) return;
+        ask(
+          KNOWS[i][0],
+          `<div style="margin-top:14px"><div class="fv-control"><label class="fv-label" for="n-k">What Chista may say</label><textarea class="fv-input" id="n-k" rows="5" aria-describedby="h-nk"></textarea></div><p class="fv-hint" id="h-nk" style="margin-top:8px">Anyone can read written notes, travellers and their AI agents too. Write facts only, no private details.</p><p class="fv-error" id="e-nk" role="alert" hidden></p></div>`,
+          'Save',
+          async () => {
+            const body = ($('#n-k').value || '').trim();
+            try {
+              await call('POST', `/api/v1/admin/content/notes/${encodeURIComponent(slug)}`, { body });
+              await loadNotes();
+              draw();
+              toast('Saved. Chista and the public page use the newest version');
+            } catch (err) {
+              if (err.code === 'session_ended') return away();
+              failed(err);
+            }
+          },
+        );
+        const t = $('#n-k');
+        if (t) t.value = KNOWS[i][2] === 'never' ? '' : KNOWS[i][1];
+        return;
+      }
+      if (b.dataset.mod !== undefined && realReported) {
+        const [id, w] = b.dataset.mod.split('|');
+        if (!MOD.some((m) => m.id === id && m.real)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const decision = w === 'Kept' ? 'keep' : 'down';
+        try {
+          await call('POST', `/api/v1/admin/reported/${encodeURIComponent(id)}`, { decision });
+          await loadReported();
+          draw();
+          toast(decision === 'keep' ? 'It stays' : 'It is taken down and no longer counts', async () => {
+            await call('POST', `/api/v1/admin/reported/${encodeURIComponent(id)}/undo`).catch(failed);
+            await loadReported();
+            draw();
+          });
+        } catch (err) {
+          if (err.code === 'session_ended') return away();
+          failed(err);
+        }
+      }
+    },
+    true,
+  );
+
+  /* ---------- reports: the last 30 days from real bookings and payments (ADR 0017) ---------- */
+  let rep = null;
+  async function loadReports() {
+    try {
+      rep = await call('GET', '/api/v1/admin/reports');
+    } catch {
+      rep = null;
+      return;
+    }
+    if (typeof V === 'undefined' || typeof h1 !== 'function' || typeof tbl !== 'function') return;
+    const money = (n) => (typeof az === 'function' ? az(n) : `${n} AZN`);
+    const SV = { transfer: 'Rides', hotel: 'Hotels', ticket: 'Tickets' };
+    V.reports = () => {
+      const until = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', day: 'numeric', month: 'long' }).format(new Date(rep.until));
+      const top = rep.way[0].count || 1;
+      return (
+        h1('Reports', `The last 30 days, until ${until}`, btn('Download the table', 'data-a="file"', 'outline', sm)) +
+        `<h2 class="t2">From a request to a booking</h2><ol class="fu">${rep.way
+          .map(
+            (w, i) =>
+              `<li><span>${esc(w.step)}</span><i style="--p:${(w.count / top).toFixed(3)}" aria-hidden="true"></i><b>${w.count}</b><small>${i && rep.way[i - 1].count ? `${Math.round((w.count / rep.way[i - 1].count) * 100)}% of the step before` : ''}</small></li>`,
+          )
+          .join('')}</ol><p class="sub">Visits and searches come once web analytics is set up. Until a payment provider is chosen, payments are test payments.</p>` +
+        `<h2 class="t2">Money by service</h2>` +
+        tbl(
+          'Money by service',
+          [['Service'], ['Bookings', 1], ['Travellers paid online', 1], ['Ride2Room kept, estimate', 1], ['A usual booking', 1]],
+          [
+            ...rep.services.map((x) => [x.service, x.bookings, money(x.paid), x.keptEstimate === null ? 'Share not set' : money(x.keptEstimate), money(x.usual)]),
+            ['All', rep.total.bookings, money(rep.total.paid), rep.total.keptEstimate === null ? 'Share not set' : money(rep.total.keptEstimate), ''],
+          ],
+        ) +
+        (rep.hotelsAtDesk ? `<p class="sub sm">${rep.hotelsAtDesk} hotel ${rep.hotelsAtDesk === 1 ? 'stay is' : 'stays are'} paid at the hotel, so not in the money above.</p>` : '') +
+        `<h2 class="t2">Partners</h2>` +
+        tbl(
+          'Partners',
+          [['Partner'], ['Service'], ['Bookings', 1], ['Rating', 1], ['Complaints', 1]],
+          rep.partners.map((p) => [
+            `<a href="#partner-${encodeURIComponent(p.id)}">${esc(p.name)}</a>`,
+            SV[p.service] || esc(p.service),
+            p.bookings,
+            p.rating ? (p.rating / 10).toFixed(1) : 'New',
+            p.complaints,
+          ]),
+        )
+      );
+    };
+  }
+  const designFile = A.file;
+  A.file = function () {
+    if (!rep || viewOf(location.hash) !== 'reports') return designFile();
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [
+      ['Service', 'Bookings', 'Travellers paid online (AZN)', 'Ride2Room kept, estimate (AZN)', 'A usual booking (AZN)'],
+      ...rep.services.map((x) => [x.service, x.bookings, x.paid, x.keptEstimate ?? '', x.usual]),
+      [],
+      ['Partner', 'Service', 'Bookings', 'Rating', 'Complaints'],
+      ...rep.partners.map((p) => [p.name, p.service, p.bookings, p.rating ? p.rating / 10 : '', p.complaints]),
+    ];
+    // A cell that starts like a formula is kept as text, so a spreadsheet never runs it.
+    const safe = (v) => (/^\s*[=+\-@\t\r]/.test(String(v)) ? `'${v}` : v);
+    const blob = new Blob([lines.map((l) => l.map((v) => q(safe(v))).join(',')).join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `ride2room-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
   const extra = () => Number((window.FARVAY_RULES || {})['limits.extraMinutes']) || 0;
@@ -656,7 +821,13 @@
         n.textContent =
           realWork && WORK.includes(viewOf('#' + h))
             ? 'Real requests, bookings and companies. Remind, more time, letting a company in and saying no are real and recorded with your name. Other buttons, money, papers and shares are still samples.'
-            : realSupport && ['support', 'ticket'].includes(viewOf('#' + h))
+            : realReported && viewOf('#' + h) === 'reported'
+              ? 'Real reviews to look at: ones with contact details, and one-star reviews. Keep it or take it down; both are recorded with your name.'
+              : realNotes && h === 'content--chista'
+                ? 'Real notes. Chista will use the newest version of each once it is switched on. Cities and places are still samples.'
+                : rep && viewOf('#' + h) === 'reports'
+              ? 'Real numbers from bookings and payments of the last 30 days. Payments are test payments until the payment provider is chosen.'
+              : realSupport && ['support', 'ticket'].includes(viewOf('#' + h))
               ? 'Real cases from travellers. Your answers and closing are real: the traveller sees them in their account, signed "Ride2Room support".'
               : realMoney && viewOf('#' + h) === 'payments'
               ? 'Real payments and refunds of the last 30 days, read only. They are test payments until the payment provider is chosen, so no real money moves.'
