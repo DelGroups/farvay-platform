@@ -92,13 +92,7 @@ test('a traveller reports a problem and the support team answers and closes it',
   await signIn(partner, 'owner@demo-partner.example');
   expect((await partner.get('/api/v1/admin/support')).status()).toBe(403);
 
-  // The owner adds a support person and a money person; money does not see support.
-  const c1 = await browser.newContext();
-  const owner = await person(c1, 'cases@demo-admin.example');
-  await owner.signIn();
-  expect(await owner.run('addDevice')).toBe('ok');
-  for (const [m, role] of [['case-support@demo-admin.example', 'support'], ['case-money@demo-admin.example', 'money']])
-    expect([201, 409]).toContain((await owner.api.post('/api/v1/admin/staff', { email: m, role })).status());
+  // Test team members (set up with their roles, ADMIN_DEMO_EMAIL); money does not see support.
   const c2 = await browser.newContext();
   const money = await person(c2, 'case-money@demo-admin.example');
   await money.signIn();
