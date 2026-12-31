@@ -127,9 +127,11 @@ async function seedPanelTesters(db: Db) {
       : [];
   const hotelDemos = list(process.env.PARTNER_DEMO_HOTEL_EMAIL);
   const ticketDemos = list(process.env.PARTNER_DEMO_TICKET_EMAIL);
+  const tourDemos = list(process.env.PARTNER_DEMO_TOUR_EMAIL);
   const sellers = [
     ['demo-hotel', 'North Wind Hotel (sample)', 'hotel', 'north-wind', hotelDemos],
     ['demo-tickets', 'Bay Cruises Baku (sample)', 'ticket', 'bay-cruise', ticketDemos],
+    ['demo-tours', 'Caspian Trails (sample)', 'tour', null, tourDemos],
   ] as const;
   for (const [id, name, service, listing, emails] of sellers) {
     if (!emails.length) continue;
@@ -138,7 +140,7 @@ async function seedPanelTesters(db: Db) {
       await db.insert(partnerMember).values({ id: `${id}-${email}`, providerId: id, email, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
   }
   // A demo login taken out of its setting stops working at the next start (its old row is taken off the team).
-  for (const [company, list] of [['demo-partner', demos], ['demo-hotel', hotelDemos], ['demo-tickets', ticketDemos]] as const) {
+  for (const [company, list] of [['demo-partner', demos], ['demo-hotel', hotelDemos], ['demo-tickets', ticketDemos], ['demo-tours', tourDemos]] as const) {
     const stale = await db
       .select({ id: partnerMember.id, email: partnerMember.email })
       .from(partnerMember)

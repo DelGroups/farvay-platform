@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   GROUP_MIN,
@@ -22,7 +22,8 @@ import {
 } from '@/lib/tours';
 import { bakuToday } from '@/lib/hotels';
 import type { Db } from './db';
-import { provider, tourBooking, tourOffer, tourPayment } from './db/schema';
+import { partnerMember, provider, tourBooking, tourOffer, tourPayment, user } from './db/schema';
+import { sendNotice } from './email';
 import { ApiError, notFound } from './errors';
 import { record } from './events';
 import { newId, newRef } from './ids';
@@ -304,7 +305,71 @@ export async function createTourBooking(db: Db, userId: string, input: BookingIn
     await record(tx, 'tour_booking', id, 'tour.asked', actor(userId), { tour: c.t.id, day: input.day, people: c.people, car: c.car, bagPoints: c.points });
     await sampleOffers(tx, b!, c.t, now);
     return { booking: null, id, payment: null };
-  }).then(async (r) => (r.booking ? r : { ...(await getTourBooking(db, userId, r.id!, now)), payment: null }));
+  }).then(async (r) => {
+    if (r.booking) return r;
+    await quietly(() => tellTourCompanies(db, c.t.name, input.day, c.people));
+    return { ...(await getTourBooking(db, userId, r.id!, now)), payment: null };
+  });
+}
+
+/* ---------- emails (ADR 0030) ---------- */
+
+/** An email is sent after the change is saved: a failure is logged and never fails or undoes the change. */
+export async function quietly(send: () => Promise<unknown>) {
+  try {
+    await send();
+  } catch (e) {
+    console.error(`[email] tour notice not sent: ${e instanceof Error ? e.message : 'unknown error'}`);
+  }
+}
+
+/** The owners and office staff of a company, or of every real tour company. Never a sample company's. */
+async function teamEmails(db: Db, providerId?: string) {
+  const rows = await db
+    .select({ email: partnerMember.email })
+    .from(partnerMember)
+    .innerJoin(provider, eq(provider.id, partnerMember.providerId))
+    .where(
+      and(
+        isNull(partnerMember.removedAt),
+        inArray(partnerMember.role, ['owner', 'staff']),
+        eq(provider.service, 'tour'),
+        eq(provider.sample, false),
+        providerId ? eq(provider.id, providerId) : undefined,
+      ),
+    );
+  return [...new Set(rows.map((r) => r.email))];
+}
+
+/** A new private request: real tour companies hear of it (no name, no contact: the panel shows the rest). */
+async function tellTourCompanies(db: Db, tour: string, day: string, people: number) {
+  for (const email of await teamEmails(db))
+    await sendNotice(email, `A new tour request: ${tour}`, `A traveller asks for a private ${tour} tour on ${day} for ${people} ${people === 1 ? 'person' : 'people'}. Send your price in the partner panel at /partner.`);
+}
+
+/** The traveller's own signed-in address, checked by a code. A typed guest email is never written to (ADR 0027). */
+export async function travellerEmail(db: Db, userId: string) {
+  const [u] = await db.select({ email: user.email, verified: user.emailVerified, anon: user.isAnonymous }).from(user).where(and(eq(user.id, userId), isNull(user.deletedAt)));
+  return u?.verified && !u.anon && u.email ? u.email : null;
+}
+
+/** Once paid: the traveller gets the booking, the company gets the day. */
+async function tellPaid(db: Db, b: typeof tourBooking.$inferSelect) {
+  const t = tourById(b.tourId);
+  const name = t?.name ?? b.tourId;
+  const people = b.adults + b.children;
+  const to = await travellerEmail(db, b.customerId);
+  if (to)
+    await sendNotice(
+      to,
+      `Your ${name} tour is booked: ${b.ref}`,
+      `${name} on ${b.day}, start ${b.startAt}, ${people} ${people === 1 ? 'person' : 'people'}. ${
+        b.mode === 'group' ? `Meet at ${GROUP_START_PLACE}.` : 'The car comes to the place you gave.'
+      } Free to cancel until ${b.freeCancelUntil.toISOString().slice(0, 16).replace('T', ' ')} UTC. See it in your account under My trips.`,
+    );
+  if (b.providerId)
+    for (const email of await teamEmails(db, b.providerId))
+      await sendNotice(email, `Tour booked: ${b.ref}`, `${name} on ${b.day} at ${b.startAt}, ${people} ${people === 1 ? 'person' : 'people'}, is paid. The name and pick-up place are in the partner panel at /partner.`);
 }
 
 async function names(db: Db, ids: string[]) {
@@ -409,7 +474,8 @@ export async function getTourPaymentForCheckout(db: Db, paymentId: string) {
 }
 
 export async function settleTourPayment(db: Db, paymentId: string, outcome: 'succeeded' | 'failed', now = new Date()) {
-  return db.transaction(async (tx) => {
+  let paid: typeof tourBooking.$inferSelect | null = null;
+  const out = await db.transaction(async (tx) => {
     const [p0] = await tx.select().from(tourPayment).where(eq(tourPayment.id, paymentId));
     if (!p0) throw notFound('payment');
     // The booking row is locked first, the same order as cancelling, so the two cannot cross.
@@ -437,6 +503,7 @@ export async function settleTourPayment(db: Db, paymentId: string, outcome: 'suc
     await record(tx, 'tour_payment', p.id, 'payment.captured', `gateway:${p.gateway}`, { amountMinor: p.amountMinor });
     await tx.update(tourBooking).set({ status: 'paid' }).where(and(eq(tourBooking.id, b.id), eq(tourBooking.status, 'awaiting_payment')));
     await record(tx, 'tour_booking', b.id, 'tour.paid', 'system', { paymentId: p.id });
+    paid = b;
     if (b.mode === 'private' && b.offerId) {
       // The other companies' offers are closed: the traveller chose.
       await tx
@@ -446,6 +513,9 @@ export async function settleTourPayment(db: Db, paymentId: string, outcome: 'suc
     }
     return np!;
   });
+  // Emails go after the change is saved; a failed email never undoes the payment.
+  if (paid) await quietly(() => tellPaid(db, paid!));
+  return out;
 }
 
 /* ---------- cancelling ---------- */
