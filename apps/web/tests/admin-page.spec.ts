@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import sharp from 'sharp';
 
 // The approved admin panel on the site (ADR 0010): only the sign-in shows until the server says who you are;
 // a new team member adds this device, lands on "Your security" and makes backup codes; a stranger stays out.
@@ -33,6 +34,24 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   });
   expect(kase.status(), await kase.text()).toBe(201);
   const caseId = (await kase.json()).case.id;
+
+  // A company sends the photos of a new car, so the team has a real car to check.
+  const partner = await playwright.request.newContext({ baseURL: origin, extraHTTPHeaders: { 'x-forwarded-for': `198.51.100.${130 + (half ? 1 : 0)}`, origin } });
+  await partner.post('/api/auth/email-otp/send-verification-otp', { data: { email: `${info.project.name}@demo-partner.example`, type: 'sign-in' } });
+  expect((await partner.post('/api/auth/sign-in/email-otp', { data: { email: `${info.project.name}@demo-partner.example`, otp: '123456' } })).status()).toBe(200);
+  const model = `Kia K5, grey ${info.project.name} ${Date.now() % 100000}`;
+  const newCar = await partner.post('/api/v1/partner/cars', {
+    headers: { 'Idempotency-Key': `apcar-${Date.now()}-${info.project.name}` },
+    data: { model, plate: `55-AP-${String(Date.now()).slice(-3)}`, year: 2024, car: 'sedan', level: 'comfort' },
+  });
+  expect(newCar.status(), await newCar.text()).toBe(201);
+  const carId = (await newCar.json()).car.id;
+  const jpg = await sharp({ create: { width: 800, height: 600, channels: 3, background: { r: 90, g: 110, b: 140 } } }).jpeg().toBuffer();
+  const send = async (shot: number) => {
+    const r = await partner.post(`/api/v1/partner/cars/${carId}/photos`, { multipart: { shot: String(shot), photo: { name: 'p.jpg', mimeType: 'image/jpeg', buffer: jpg } } });
+    expect(r.status(), await r.text()).toBe(201);
+  };
+  for (const shot of [0, 1, 2, 3, 4, 5, 6, 7, 9]) await send(shot);
 
   // A work page asked for directly shows the sign-in instead, and the page is kept out of search.
   const res = await page.goto('/admin#settings--people');
@@ -79,7 +98,7 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   // Every page a support person can open draws without a script error, with real companies and bookings in it.
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  for (const h of ['requests', 'requests--none', 'bookings', 'bookings--today', 'partners', 'partners--new', 'live', 'support', 'reported', 'dashboard']) {
+  for (const h of ['requests', 'requests--none', 'bookings', 'bookings--today', 'partners', 'partners--new', 'partners--cars', 'live', 'support', 'reported', 'dashboard']) {
     await page.evaluate((x) => (location.hash = x), h);
     await expect(page).toHaveURL(new RegExp(`#${h}$`));
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -95,6 +114,24 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   await page.getByLabel('Your answer').fill('We are sorry. We asked the hotel for a quieter room tonight.');
   await page.getByLabel('Your answer').press('Enter');
   await expect.poll(async () => (await (await traveller.get(`/api/v1/support/cases/${caseId}`)).json()).case.status).toBe('answered');
+  // Car photos: the team asks for one again, the company sends it, and the team marks the car ready.
+  await page.evaluate(() => (location.hash = 'partners--cars'));
+  await page.getByRole('link', { name: model }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(model);
+  await expect(page.getByRole('img', { name: `Boot of ${model}` })).toBeVisible();
+  await expect.poll(() => page.getByRole('img', { name: `Car papers of ${model}` }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await page.locator('li', { hasText: 'Boot' }).getByRole('button', { name: 'Ask again' }).click();
+  await page.getByLabel('What to change (the company sees this)').fill('Open the boot, with one large suitcase inside.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Ask again' }).click();
+  await expect(page.locator('#main')).toContainText('Our note: Open the boot');
+  const seen = await (await partner.get(`/api/v1/partner/cars/${carId}/photos`)).json();
+  expect(seen.shots[6].photo).toMatchObject({ state: 'take_again', note: 'Open the boot, with one large suitcase inside.' });
+  await send(6);
+  await page.evaluate(() => (location.hash = 'partners--cars'));
+  await page.getByRole('link', { name: model }).click();
+  await page.getByRole('button', { name: 'The car is ready' }).click();
+  await expect.poll(async () => (await (await partner.get(`/api/v1/partner/cars/${carId}/photos`)).json()).status).toBe('ready');
+  await partner.delete(`/api/v1/partner/cars/${carId}`, { headers: { 'Idempotency-Key': `apdel-${Date.now()}` } });
   expect(errors).toEqual([]);
   // A support person sees their own work, not the money or people pages.
   await expect(page.locator('#nav')).toContainText('Bookings');

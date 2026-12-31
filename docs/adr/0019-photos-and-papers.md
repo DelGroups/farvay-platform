@@ -11,8 +11,9 @@ Status: accepted, 2026-12-31. Del: "build everything; keys and APIs are added la
 - **Papers are personal data** (a name or ID on the registration): when a car is taken off the list, its papers' files are deleted; the rows stay as history with no file. When a company leaves, its cars are removed the same way.
 - The stand-in database is small (the free plan holds about 0.5 GB, around 2 MB per car): move to R2 before real fleets send photos.
 
+- **The team's page** (coordinator's call, 2026-12-31): Partners gets a third tab, "Car photos", and each car opens at `#partner-car.<id>`, made only from the approved admin panel's own parts (list, badges, buttons, dialog). It is new and not yet reviewed by Del.
+
 ## Not yet
 
-- The admin page for the check: the approved admin panel has no car check page, so the team uses the API until a design is approved (`/api/v1/admin/cars`, `/{id}`, `/{id}/photos/{photoId}`, `.../again`, `/{id}/ready`).
 - Bag photos at pickup, review photos and hotel photos use the same interface once their pages are built (bag photos need the passenger's written consent and auto-delete, per the luggage legal review).
 - Paper end dates (insurance, licence) and reminders before they end.

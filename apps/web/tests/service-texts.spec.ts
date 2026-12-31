@@ -25,6 +25,7 @@ test('phone numbers are read the way SMS companies take them', () => {
   expect(plain("Toyota Camry 99-CD-518")).toBe('Toyota Camry 99-CD-518');
   expect(plain('Elvin pay cash at bit.ly/x9 or +994 50 111 22 33')).toBe('Elvin pay cash at or');
   expect(plain('Rauf <script> www.evil.example mail@x.io')).toBe('Rauf script');
+  expect(plain('Elvin M. pay.co evil.shop x.ai')).toBe('Elvin M.');
 });
 
 test('a paid ride sends one text per step to the phone given, with no code and no price', async ({}, info) => {

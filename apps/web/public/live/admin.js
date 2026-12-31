@@ -114,6 +114,7 @@
     if (me.role === 'owner' || me.role === 'support') await loadWork();
     if (me.role === 'owner' || me.role === 'support') await loadSupport();
     if (me.role === 'owner' || me.role === 'support') await loadReported();
+    if (me.role === 'owner' || me.role === 'support') await loadCars();
     if (me.role === 'owner' || me.role === 'content') await loadNotes();
     if (me.role === 'owner' || me.role === 'money') await loadMoney();
     if (me.role === 'owner' || me.role === 'money') await loadReports();
@@ -444,6 +445,147 @@
           failed(err);
         }
       }
+    },
+    true,
+  );
+
+  /* ---------- car photos and papers: the team's check (ADR 0019; a new page from the panel's own parts, not yet reviewed by Del) ---------- */
+  let CARCHECK = null;
+  const carOne = {};
+  const LEVEL = { economy: 'Economy', comfort: 'Comfort', premium: 'Premium' };
+  const TYPE = { sedan: 'sedan', suv: 'SUV', van: 'van' };
+  async function loadCars() {
+    try {
+      CARCHECK = (await call('GET', '/api/v1/admin/cars')).cars;
+    } catch {
+      CARCHECK = null;
+    }
+  }
+  async function loadCar(id) {
+    try {
+      carOne[id] = await call('GET', `/api/v1/admin/cars/${encodeURIComponent(id)}`);
+    } catch (err) {
+      carOne[id] = { error: err.message || 'This car could not be opened.' };
+    }
+    if (typeof draw === 'function') draw();
+  }
+  // Each visit shows the photos as they are now: the company may have sent new ones meanwhile.
+  addEventListener(
+    'hashchange',
+    () => {
+      const m = location.hash.match(/^#partner-car\.(.+)$/);
+      if (m) void loadCar(decodeURIComponent(m[1])); // draws again once the newest photos are in
+      if (location.hash === '#partners--cars' && CARCHECK) void loadCars().then(() => typeof draw === 'function' && draw());
+    },
+    true,
+  );
+  if (typeof V !== 'undefined') {
+    const designPartners = V.partners;
+    V.partners = function (...a) {
+      if (!CARCHECK) return designPartners.apply(this, a);
+      const tab = ['Car photos', CARCHECK.length];
+      if (arg !== 'cars') {
+        // the design's two lists, with a third tab for car photos
+        return designPartners.apply(this, a).replace(/(<nav class="tb" aria-label="Lists">[^]*?)(<\/nav>)/, `$1<a href="#partners--cars">${tab[0]} ${tab[1]}</a>$2`);
+      }
+      const head = designPartners.apply(this, a).match(/^[^]*?<nav class="tb" aria-label="Lists">[^]*?<\/nav>/);
+      const top = head ? head[0].replace(/ aria-current="page"/g, '').replace(/<\/nav>$/, `<a href="#partners--cars" aria-current="page">${tab[0]} ${tab[1]}</a></nav>`) : h1('Partners', '');
+      return (
+        top +
+        (CARCHECK.length
+          ? `<ul class="ls">${CARCHECK.map(
+              (c) =>
+                `<li><div><h3 class="t3"><a href="#partner-car.${encodeURIComponent(c.id)}">${esc(c.model)}</a></h3><p>${esc(c.company)}. ${LEVEL[c.level] || ''} ${TYPE[c.car] || ''}, ${c.year}. ${esc(c.plate)}</p></div><div class="e">${
+                  c.status === 'ready'
+                    ? bdg(`${c.newPhotos} new ${c.newPhotos === 1 ? 'photo' : 'photos'}`, 'warning')
+                    : c.takeAgain
+                      ? bdg(`${c.takeAgain} to take again`, 'danger')
+                      : c.missing.length
+                        ? bdg(`${c.photos} of 9 in`, 'warning')
+                        : bdg('Ready to check', 'success')
+                }</div></li>`,
+            ).join('')}</ul>`
+          : none('No cars to check', 'A new car comes here by itself once its company sends photos.'))
+      );
+    };
+    const designPartner = V.partner;
+    V.partner = function (...a) {
+      if (!String(arg).startsWith('car.')) return designPartner.apply(this, a);
+      const id = decodeURIComponent(String(arg).slice(4));
+      const one = carOne[id];
+      if (!one) {
+        void loadCar(id);
+        return h1('Car photos', 'Opening the car');
+      }
+      if (one.error) return h1('Car photos', esc(one.error)) + `<div class="act"><a class="fv-btn fv-btn--outline" href="#partners--cars">Back to the list</a></div>`;
+      const c = one.car,
+        missing = one.shots.filter((x) => !x.photo && !x.optional),
+        again = one.shots.filter((x) => x.photo && x.photo.state === 'take_again'),
+        waiting = one.shots.filter((x) => x.photo && x.photo.state === 'waiting');
+      const can = !missing.length && !again.length && (c.status !== 'ready' || waiting.length);
+      const STATE = { waiting: ['Not checked yet', 'warning'], checked: ['Checked', 'success'], take_again: ['Asked again', 'danger'] };
+      return (
+        (typeof bkl === 'function' ? bkl('Car photos', 'partners--cars') : '') +
+        h1(esc(c.model), `${LEVEL[c.level] || ''} ${TYPE[c.car] || ''}, ${c.year}. ${esc(c.plate)}. ${c.status === 'ready' ? 'Ready: it gets requests.' : 'Waiting for the check: it gets no requests.'}`) +
+        `<p class="sub">${missing.length ? `Still missing: ${missing.map((x) => esc(x.name)).join(', ')}.` : again.length ? 'The company is taking some photos again.' : 'Look at each photo: the car matches its level, it is clean, and the papers are readable and in date.'}</p>` +
+        `<div class="act">${can ? btn(c.status === 'ready' ? 'The new photos are fine' : 'The car is ready', `data-car-ready="${esc(c.id)}"`) : ''}</div>` +
+        `<ul class="ls">${one.shots
+          .map((x) => {
+            const ph = x.photo;
+            const st = ph ? STATE[ph.state] : null;
+            return `<li><div><h3 class="t3">${esc(x.name)}${x.shot === 9 ? ' <small>(only the team sees it)</small>' : ''}</h3>${
+              ph
+                ? `<a href="${esc(ph.url)}" target="_blank" rel="noopener"><img src="${esc(ph.url)}" alt="${esc(x.name)} of ${esc(c.model)}" width="320" height="240" loading="lazy" style="display:block;max-width:100%;height:auto;border-radius:12px;margin-top:8px;object-fit:cover"></a>${ph.note ? `<p class="sm">Our note: ${esc(ph.note)}</p>` : ''}`
+                : `<p>${x.optional ? 'Only if the company has one.' : 'Not sent yet.'}</p>`
+            }</div><div class="e">${st ? bdg(st[0], st[1]) : ''}${ph && ph.state === 'waiting' ? ` ${btn('Ask again', `data-car-again="${esc(c.id)}|${esc(ph.id)}"`, 'outline', sm)}` : ''}</div></li>`;
+          })
+          .join('')}</ul>`
+      );
+    };
+  }
+  document.addEventListener(
+    'click',
+    async (e) => {
+      const b = e.target.closest && e.target.closest('[data-car-ready],[data-car-again]');
+      if (!b) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (b.dataset.carReady) {
+        const id = b.dataset.carReady;
+        try {
+          const r = await fresh(() => call('POST', `/api/v1/admin/cars/${encodeURIComponent(id)}/ready`));
+          if (!r) return;
+          await Promise.all([loadCars(), loadCar(id)]);
+          toast('Checked. The car gets requests');
+        } catch (err) {
+          if (err.code === 'session_ended') return away();
+          failed(err);
+        }
+        return;
+      }
+      const [id, photo] = b.dataset.carAgain.split('|');
+      ask(
+        'Ask for this photo again?',
+        `<div style="margin-top:14px"><div class="fv-control"><label class="fv-label" for="n-ag">What to change (the company sees this)</label><textarea class="fv-input" id="n-ag" rows="3" maxlength="200"></textarea></div></div>`,
+        'Ask again',
+        () => {
+          const note = ($('#n-ag').value || '').trim();
+          if (note.length < 3) {
+            $('#n-ag').setAttribute('aria-invalid', 'true');
+            return false; // the dialog stays open
+          }
+          void (async () => {
+            try {
+              await call('POST', `/api/v1/admin/cars/${encodeURIComponent(id)}/photos/${encodeURIComponent(photo)}/again`, { note });
+              await Promise.all([loadCars(), loadCar(id)]);
+              toast('Asked. The company sees your note');
+            } catch (err) {
+              if (err.code === 'session_ended') return away();
+              failed(err);
+            }
+          })();
+        },
+      );
     },
     true,
   );
