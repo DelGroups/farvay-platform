@@ -98,11 +98,19 @@
     return { lx: l.xl, ll: l.large, lm: l.medium, lc: l.cabin, ip: n('stroller'), iw: n('wheelchair'), is: n('skis_golf'), ib: n('bike') };
   }
   const otherBig = (l) => (l ? l.special.filter((i) => i.kind === 'other').map((i) => `Big item: ${i.note || 'see the note'}`) : []);
+  // The trip's shape, so the company prices all of it (ADR 0024): stops and waits, the way back, the hours.
+  function shapeOf(r) {
+    const out = [];
+    if (r.kind === 'hourly') out.push(`${r.hours} hours, ${20 * r.hours} km included${r.outsideCity ? ', also outside the city' : ', in the city'}`);
+    (r.stops || []).forEach((x, i) => out.push(`Stop ${i + 1}: ${x.at}, ${x.minutes} min`));
+    if (r.returnAt) out.push(`Back on ${dayOff(r.returnAt)} at ${hhmm(r.returnAt)}${r.sameDriverBack ? ', same driver' : ''}`);
+    return out;
+  }
   function asRequest(r) {
     const left = minsLeft(r.offersCloseAt);
     return {
       id: r.id,
-      t: `${r.from} to ${r.to}`,
+      t: r.trip || `${r.from} to ${r.to}`,
       d: dayOff(r.pickupAt),
       h: hhmm(r.pickupAt),
       f: r.from,
@@ -115,7 +123,7 @@
       cls: `${cap(r.level)} ${CAR[r.car] || r.car}`,
       k: r.car,
       lv: LV[r.level] || 1,
-      need: needs(r).concat(otherBig(r.luggage)),
+      need: shapeOf(r).concat(needs(r), otherBig(r.luggage)),
       fl: r.flight ? `Flight ${r.flight}` : '',
       left,
       of: left > 1440 ? 'offerFar' : left > 90 ? 'offerLong' : left > 30 ? 'offerMid' : 'offerShort',
@@ -127,7 +135,7 @@
     const r = b.ride;
     return {
       id: b.id,
-      t: `${r.from} to ${r.to}`,
+      t: r.trip || `${r.from} to ${r.to}`,
       d: dayOff(r.pickupAt),
       h: hhmm(r.pickupAt),
       f: r.from,
@@ -148,7 +156,7 @@
       left: Math.max(1, Math.round((new Date(r.pickupAt).getTime() - Date.now()) / 6e4)),
       fl: r.flight ? `Flight ${r.flight}` : '',
       ad: r.from,
-      need: needs(r).concat(otherBig(r.luggage)),
+      need: shapeOf(r).concat(needs(r), otherBig(r.luggage)),
     };
   }
   const fill = (list, items) => list.splice(0, list.length, ...items);

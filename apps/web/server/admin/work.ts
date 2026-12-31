@@ -1,3 +1,4 @@
+import { tripName } from '@/lib/trip';
 import { and, count, desc, eq, gte, inArray } from 'drizzle-orm';
 import { HOTELS } from '@/lib/hotels';
 import { CARS, LEVELS, luggagePieces, type CarType, type Level } from '@/lib/transfers';
@@ -106,7 +107,7 @@ export async function teamWork(db: Db) {
     ...rides.map(({ b, r, o, u }) => ({
       ref: b.ref,
       service: 'transfer',
-      title: `${r.fromPlace} to ${r.toPlace}`,
+      title: tripName(r),
       traveller: b.passengerName || who(u),
       partner: o.providerId,
       at: r.pickupAt,

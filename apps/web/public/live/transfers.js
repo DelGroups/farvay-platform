@@ -8,8 +8,8 @@
  *   - "The payment goes through/fails" -> the test payment gateway settles it
  *   - "Cancel" in the booking          -> the booking is cancelled, money back if free
  *   - the live trip page (#live)       -> the real driver's first name, car, plate and 4-digit code, and the ride's step
- * Parts the API does not have yet (ride now, by the hour, a return trip, stops, codes, pay on site)
- * keep the design's sample behaviour, and the page says so.
+ * A return trip, stops and a car by the hour are real requests too (ADR 0024): companies price the whole trip.
+ * Parts the API does not have yet (ride now, codes, pay on site) keep the design's sample behaviour, and the page says so.
  *
  * It runs after the design's own script and uses its globals: S, ACT, go, toast, bad, cur, eff, CO, stage14.
  */
@@ -59,7 +59,7 @@
   /* ---------- what the API can book today ---------- */
   const COMPANIES = new Set(CO.map((c) => c.id));
   const NEEDS = { eng: 'english', big: 'big_item', pet: 'pet', chair: 'wheelchair' };
-  const tripIsLive = () => S.mode === 'later' && !S.both && !(S.stops && S.stops.length);
+  const tripIsLive = () => S.mode === 'later' || S.mode === 'hour';
   const payIsLive = () => tripIsLive() && COMPANIES.has(S.offer) && !S.code && S.how !== 'site';
 
   // Every piece by size, as the page's luggage step collects it (lc cabin, lm medium, ll large, lx extra large; ip pram, iw wheelchair, is ski or golf, ib bike).
@@ -71,11 +71,23 @@
     return { cabin: n(S.lc), medium: n(S.lm), large: n(S.ll), xl: n(S.lx), special: special.slice(0, 5) };
   }
 
+  // The trip's shape as the page collects it: by the hour (S.hours, S.out), both ways (S.back, S.same), stops (S.stops).
+  function shapeInput() {
+    if (S.mode === 'hour') return { kind: 'hourly', hours: +S.hours || 2, outsideCity: !!S.out };
+    const stops = (S.stops || []).filter((x) => x.at && String(x.at).trim().length > 1).map((x) => ({ at: String(x.at).trim().slice(0, 160), minutes: [15, 30, 60].includes(+x.min) ? +x.min : 30 }));
+    return {
+      kind: 'transfer',
+      to: S.to.trim(),
+      ...(stops.length ? { stops } : {}),
+      ...(S.both && S.back ? { returnAt: `${S.back}:00+04:00`, sameDriverBack: !!S.same } : {}),
+    };
+  }
+
   function requestInput() {
     const c = eff();
     return {
       from: S.from.trim(),
-      to: S.to.trim(),
+      ...shapeInput(),
       pickupAt: `${S.when}:00+04:00`, // the page shows Baku time
       car: c.car,
       level: c.lvl,

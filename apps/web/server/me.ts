@@ -1,3 +1,4 @@
+import { tripName } from '@/lib/trip';
 import { and, desc, eq, inArray, isNotNull, lt, notLike } from 'drizzle-orm';
 import { z } from 'zod';
 import { bakuToday, hotelById, nightsOf } from '@/lib/hotels';
@@ -97,7 +98,7 @@ export async function trips(db: Db, userId: string, now = new Date()) {
         id: b.id,
         kind: 'transfer',
         ref: b.ref,
-        title: `${r.fromPlace} to ${r.toPlace}`,
+        title: tripName(r),
         date,
         when: `${date}, ${time}, ${r.people} ${r.people === 1 ? 'person' : 'people'}`,
         status: b.status,
@@ -155,7 +156,7 @@ export async function trips(db: Db, userId: string, now = new Date()) {
     requests: open.map((r) => ({
       id: r.id,
       ref: r.ref,
-      title: `${r.fromPlace} to ${r.toPlace}`,
+      title: tripName(r),
       date: bakuDate(r.pickupAt),
       offersCloseAt: r.offersCloseAt.toISOString(),
       links: { self: `/api/v1/transfers/requests/${r.id}`, offers: `/api/v1/transfers/requests/${r.id}/offers` },

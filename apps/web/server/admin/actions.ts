@@ -1,3 +1,4 @@
+import { tripName } from '@/lib/trip';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db';
@@ -45,7 +46,7 @@ export async function remindPartner(db: Db, st: Staff, requestId: string, input:
   if (already) return { reminded: true, already: true };
   const team = await db.select({ email: partnerMember.email }).from(partnerMember).where(and(eq(partnerMember.providerId, p.id), isNull(partnerMember.removedAt)));
   for (const m of team)
-    await sendNotice(m.email, `A traveller is waiting: ${r.ref}`, `A request is waiting for your price: ${r.fromPlace} to ${r.toPlace}. Open the partner panel at /partner#requests to send an offer.`);
+    await sendNotice(m.email, `A traveller is waiting: ${r.ref}`, `A request is waiting for your price: ${tripName(r)}. Open the partner panel at /partner#requests to send an offer.`);
   return { reminded: true, already: false };
 }
 

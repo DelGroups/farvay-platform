@@ -56,6 +56,10 @@ test('automatic prices go out only for requests that fit the rules, and the bags
   expect(await mine((await ask({ needs: ['pet'] })).id)).toEqual([]);
   expect(await mine((await ask({ childSeats: { baby: 1, toddler: 0, booster: 0 } })).id)).toEqual([]);
   expect(await mine((await ask({ level: 'premium' })).id)).toEqual([]);
+  // Stops, a return trip and hours are priced by a person (ADR 0024).
+  expect(await mine((await ask({ stops: [{ at: 'Old City', minutes: 15 }] })).id)).toEqual([]);
+  expect(await mine((await ask({ returnAt: new Date(Date.now() + 5 * 864e5).toISOString() })).id)).toEqual([]);
+  expect(await mine((await ask({ kind: 'hourly', to: undefined, hours: 4 })).id)).toEqual([]);
   expect(await mine((await ask({ car: 'van', level: 'economy', people: 7, mode: 'fixed' })).id)).toEqual([]); // fixed prices are not offers
 
   // Hours and the switch.
