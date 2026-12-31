@@ -6,6 +6,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId } from '../ids';
 import type { Staff } from './access';
+import { refreshRating } from '../reviews';
 
 /*
  * Content and moderation in the admin panel (ADR 0018).
@@ -87,6 +88,7 @@ export async function decideReview(db: Db, st: Staff, bookingId: string, input: 
       .set({ checkedAt: now, hiddenAt: input.decision === 'down' ? now : null })
       .where(eq(review.bookingId, bookingId));
     await record(tx, 'review', bookingId, input.decision === 'down' ? 'review.taken_down' : 'review.kept', actor(st));
+    await refreshRating(tx as unknown as Db, r.providerId);
     return { decision: input.decision };
   });
 }
@@ -101,6 +103,7 @@ export async function undoReview(db: Db, st: Staff, bookingId: string) {
     if (Date.now() - r.checkedAt.getTime() > 10 * 60_000) throw new ApiError(409, 'too_late_to_undo', 'This decision was made more than 10 minutes ago. Decide again instead.');
     await tx.update(review).set({ checkedAt: null, hiddenAt: null }).where(eq(review.bookingId, bookingId));
     await record(tx, 'review', bookingId, 'review.decision_undone', actor(st));
+    await refreshRating(tx as unknown as Db, r.providerId);
     return { ok: true };
   });
 }

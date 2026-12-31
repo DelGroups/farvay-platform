@@ -24,6 +24,8 @@ export const DEFAULT_SETTINGS: Record<string, unknown> = {
   'transfer.free_wait_minutes.airport': 60,
   'transfer.free_wait_minutes.elsewhere': 15,
   'transfer.sample_bidders': true,
+  /** A company's star rating is shown to travellers only once it has this many reviews (ADR 0025); before, "New". */
+  'reviews.public_min': 5,
   /** Published people and luggage maximum per class. Sample until the researched numbers replace it. */
   'transfer.capacity': CAPACITY_SAMPLE,
   'hotel.pay_minutes': 15,
