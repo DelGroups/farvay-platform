@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { hotelById } from '@/lib/hotels';
 import { capacityOf, CARS, LEVELS, luggagePieces, overCapacity, ROADS, price, type CapacityTable, type CarType, type Luggage } from '@/lib/transfers';
 import type { Db } from '../db';
-import { booking, hotelBooking, offer, ride, transferRequest } from '../db/schema';
+import { booking, hotelBooking, offer, ride, ridePosition, transferRequest } from '../db/schema';
 import { SAMPLE_TRANSFER_COMPANIES } from '../db/seed';
 import { ApiError } from '../errors';
 import { record } from '../events';
@@ -129,4 +129,5 @@ export async function cancelHotelRide(tx: Tx, rideBookingId: string, by: string)
   await tx.update(booking).set({ status: 'cancelled' }).where(eq(booking.id, r.id));
   await tx.update(transferRequest).set({ status: 'cancelled' }).where(eq(transferRequest.id, r.requestId));
   await record(tx, 'booking', r.id, 'booking.cancelled', by, { reason: 'hotel_booking_cancelled' });
+  await tx.delete(ridePosition).where(eq(ridePosition.bookingId, r.id)); // a cancelled ride shares no position
 }

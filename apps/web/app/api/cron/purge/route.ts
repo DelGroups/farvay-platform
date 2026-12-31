@@ -2,8 +2,9 @@ import { timingSafeEqual } from 'node:crypto';
 import { getDb } from '@/server/db';
 import { json } from '@/server/http';
 import { purgeDeleted } from '@/server/me';
+import { sweepPositions } from '@/server/partner/position';
 
-// Daily job: wipes accounts deleted more than 30 days ago. Any scheduler can call it (Vercel Cron now, cron on our own
+// Daily job: wipes accounts deleted more than 30 days ago, and drivers' positions left over an hour. Any scheduler can call it (Vercel Cron now, cron on our own
 // server later) with `Authorization: Bearer <CRON_SECRET>`. Without CRON_SECRET set, it does nothing.
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -11,5 +12,6 @@ export async function GET(request: Request) {
   const want = `Bearer ${secret}`;
   if (!secret || got.length !== want.length || !timingSafeEqual(Buffer.from(got), Buffer.from(want)))
     return json({ error: { code: 'not_found', message: 'Not found.' } }, 404);
-  return json(await purgeDeleted(await getDb()));
+  const db = await getDb();
+  return json({ ...(await purgeDeleted(db)), oldPositions: await sweepPositions(db) });
 }

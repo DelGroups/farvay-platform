@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, customType, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, customType, doublePrecision, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { Luggage } from '@/lib/transfers';
 
 const id = () => text('id').primaryKey();
@@ -746,3 +746,19 @@ export const serviceText = pgTable(
   },
   (t) => [uniqueIndex('service_text_once').on(t.bookingId, t.kind)],
 );
+
+/* ---------- Driver position (ADR 0021) ---------- */
+
+/**
+ * Where the driver is, only between "on the way" and pickup: one row per ride, replaced by each new reading and
+ * deleted at pickup or when the ride ends. No trail of where the driver went is kept.
+ */
+export const ridePosition = pgTable('ride_position', {
+  bookingId: text('booking_id')
+    .primaryKey()
+    .references(() => booking.id),
+  lat: doublePrecision('lat').notNull(),
+  lng: doublePrecision('lng').notNull(),
+  accuracy: integer('accuracy').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull(),
+});

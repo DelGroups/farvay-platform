@@ -23,7 +23,7 @@ test('the company gives the ride to a driver, the driver boards the traveller wi
   ).json();
 
   // The company prices it; the traveller holds and pays.
-  const pc = await browser.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.62' } });
+  const pc = await browser.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.62' }, permissions: ['geolocation'], geolocation: { latitude: 40.4093, longitude: 49.8671, accuracy: 15 } });
   const page = await pc.newPage();
   const w = watch(page);
   await page.goto('/partner#signin');
@@ -60,6 +60,11 @@ test('the company gives the ride to a driver, the driver boards the traveller wi
   await page.goto(`/partner#job-${booking.id}`);
   await page.locator('[data-j="1"]').click();
   await expect(page.locator('[data-j="2"]')).toBeVisible();
+  // On the way, the driver's phone shares where it is, and the traveller sees how far away the driver is.
+  await expect(page.locator('#where-note')).toContainText('the traveller sees how far away you are');
+  await expect.poll(async () => (await (await tr.get(`/api/v1/bookings/${booking.id}`)).json()).ride.driverAt?.kmAway ?? null, { timeout: 15000 }).toBeGreaterThan(10);
+  await tp.reload();
+  await expect(tp.locator('#live [data-t=livesub]')).toContainText('km away in a straight line');
   await page.locator('[data-j="2"]').click();
   await expect(page.locator('#f-pin')).not.toContainText('4817');
   await page.locator('#i-pin').fill(seen.pin === '0000' ? '1111' : '0000');
