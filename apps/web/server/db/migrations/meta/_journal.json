@@ -183,6 +183,13 @@
       "when": 1798746951324,
       "tag": "0025_assistant_use",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798747462462,
+      "tag": "0026_payment_notice",
+      "breakpoints": true
     }
   ]
 }
