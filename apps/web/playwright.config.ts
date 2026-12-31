@@ -35,6 +35,7 @@ export default defineConfig({
           // Made-up Google and Apple keys, only to test that both sign-in buttons send the traveller to the right place.
           PARTNER_DEMO_EMAIL: 'owner@demo-partner.example,laptop@demo-partner.example,phone@demo-partner.example',
           PARTNER_DEMO_HOTEL_EMAIL: 'owner@demo-hotel.example,laptop@demo-hotel.example,phone@demo-hotel.example',
+          PARTNER_DEMO_TICKET_EMAIL: 'owner@demo-tickets.example,laptop@demo-tickets.example,phone@demo-tickets.example',
           PANEL_REAL_CHECK_EMAIL: 'owner@real-check.example',
           // Admin panel: test owners (open only with sample codes) and a real first owner that must stay closed here.
           ADMIN_DEMO_EMAIL: ['laptop', 'phone', 'roles', 'codes', 'clock', 'limits', 'quiet', 'work'].map((n) => `${n}@demo-admin.example`).concat('probe@demo-check.example', 'fence@demo-check.example', 'page-laptop@demo-page.example:support', 'page-phone@demo-page.example:support').join(','),

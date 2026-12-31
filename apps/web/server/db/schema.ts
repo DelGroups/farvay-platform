@@ -465,6 +465,8 @@ export const ticketItem = pgTable(
     code: text('code'),
     /** Last day to cancel for free (YYYY-MM-DD), or null: a ticket for today cannot be cancelled. */
     freeCancelUntil: text('free_cancel_until'),
+    /** Checked at the door by the seller (ADR 0014): once only. The check is also an event. */
+    usedAt: timestamp('used_at', { withTimezone: true }),
   },
   (t) => [index('ticket_item_order').on(t.orderId), index('ticket_item_slot').on(t.placeId, t.day, t.slot)],
 );

@@ -127,6 +127,13 @@
       "when": 1798740452716,
       "tag": "0017_hotel_listing",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798741051760,
+      "tag": "0018_ticket_door_check",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { currentUser } from '@/server/auth';
 import { getDb } from '@/server/db';
 import { getPaymentForCheckout, settlePayment } from '@/server/payments';
-import { getHotelPaymentForCheckout, hotelAnswer, settleHotelPayment } from '@/server/hotels/service';
+import { getHotelPaymentForCheckout, hotelAnswer, hotelCompanies, settleHotelPayment } from '@/server/hotels/service';
 import { hotelById } from '@/lib/hotels';
 import { getTicketPaymentForCheckout, settleTicketPayment } from '@/server/tickets/service';
 
@@ -37,7 +37,7 @@ async function load(request: Request, id: string) {
 const form = (outcome: string, label: string, main = false) =>
   `<form method="post"><input type="hidden" name="outcome" value="${outcome}"><button${main ? ' class="main"' : ''} type="submit">${label}</button></form>`;
 
-function hotelPage(r: NonNullable<Awaited<ReturnType<typeof getHotelPaymentForCheckout>>>) {
+function hotelPage(r: NonNullable<Awaited<ReturnType<typeof getHotelPaymentForCheckout>>>, joined: boolean) {
   const { p, b } = r;
   const name = esc(hotelById(b.hotelId)?.name ?? b.hotelId);
   const total = `${(b.totalMinor / 100).toFixed(0)} AZN`;
@@ -51,6 +51,8 @@ function hotelPage(r: NonNullable<Awaited<ReturnType<typeof getHotelPaymentForCh
       `${tag}<h1>${hold ? 'Hold' : 'Pay'} for ${name}</h1><p>This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Ride2Room.${hold ? ' The amount is only held on your card, and taken when the hotel says yes, within 30 minutes.' : ''}</p><p class="sum">${total}</p>${form('succeeded', 'The payment goes through', true)}${form('failed', 'The payment fails')}`,
     );
   }
+  if (b.status === 'waiting_hotel' && joined)
+    return page('Waiting for the hotel', `${tag}<h1>${name} answers within 30 minutes</h1><p>Booking ${esc(b.ref)}. The hotel answers in its own panel.</p>`);
   if (b.status === 'waiting_hotel')
     return page('Waiting for the hotel', `${tag}<h1>${name} answers within 30 minutes</h1><p>Booking ${esc(b.ref)}. In this test you choose the hotel’s answer.</p>${form('hotel_yes', 'The hotel says yes', true)}${form('hotel_no', 'The hotel has no room')}`);
   const word = { confirmed: 'Booked', declined: 'The hotel has no room', cancelled: 'Cancelled', expired: 'Not paid in time' }[b.status] ?? 'Not paid';
@@ -75,7 +77,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   const r = await load(request, id);
   if (r.error) return r.error;
-  if (r.hotel) return hotelPage(r.hotel);
+  if (r.hotel) return hotelPage(r.hotel, (await hotelCompanies(r.db!, [r.hotel.b.hotelId])).has(r.hotel.b.hotelId));
   if (r.ticket) return ticketPage(r.ticket);
   const { p, b } = r.row!;
   const amount = `${(p.amountMinor / 100).toFixed(0)} ${esc(p.currency)}`;
@@ -96,7 +98,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const data = await request.formData();
   const asked = String(data.get('outcome'));
   if (r.hotel) {
-    if (asked === 'hotel_yes' || asked === 'hotel_no') await hotelAnswer(r.db!, r.hotel.b.id, asked === 'hotel_yes' ? 'yes' : 'no', `provider:${r.hotel.b.hotelId}`).catch(() => null);
+    // A hotel whose company has joined answers only in its own panel, never from the traveller's test page.
+    if ((asked === 'hotel_yes' || asked === 'hotel_no') && !(await hotelCompanies(r.db!, [r.hotel.b.hotelId])).has(r.hotel.b.hotelId)) await hotelAnswer(r.db!, r.hotel.b.id, asked === 'hotel_yes' ? 'yes' : 'no', `provider:${r.hotel.b.hotelId}`).catch(() => null);
     else await settleHotelPayment(r.db!, id, asked === 'succeeded' ? 'succeeded' : 'failed');
     return new Response(null, { status: 303, headers: { Location: `/pay/sandbox/${id}` } });
   }
