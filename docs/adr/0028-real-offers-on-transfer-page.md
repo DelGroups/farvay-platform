@@ -30,3 +30,9 @@ company's offer never showed on the page, and the page could show a sample offer
 
 - Ride now, codes and pay on site still follow the design's sample behaviour, and the page says so.
 - Real car photos on the offer page, driver languages, and a company's ride count.
+
+## Company text
+
+Some of the design's templates put an offer's company name and car model into the page without escaping them (they
+were written for the fixed sample list). A company's name and car model therefore lose `& < > " ' \`` before they reach
+the templates (`&` becomes "and"); review texts are escaped where they are shown.

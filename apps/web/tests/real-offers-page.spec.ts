@@ -40,13 +40,15 @@ test('a company’s real offer shows on the page and is booked', async ({ page, 
     .toBe(200);
   const offer = await company.post(`/api/v1/partner/requests/${request}/offers`, {
     headers: { 'Idempotency-Key': `real-offer-${request}` },
-    data: { total: 24, carModel: 'Toyota Camry', carYear: 2023, luggageChecked: true },
+    data: { total: 24, carModel: 'Toyota Camry <i>new</i>', carYear: 2023, luggageChecked: true }, // company text is never markup
   });
   expect(offer.status(), await offer.text()).toBe(201);
 
   // It appears in the list beside the sample companies, with no sample story.
   await ln('Demo Transfers (sample)').waitFor({ timeout: 8000 });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/\d offers for you/);
+  await expect(page.locator('#ofs [data-o=demo_partner]')).toContainText('Toyota Camry');
+  await expect(page.locator('main i', { hasText: 'new' })).toHaveCount(0);
   await ln('Demo Transfers (sample)').click();
   await at(page, '#offer-demo_partner');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Demo Transfers (sample)');

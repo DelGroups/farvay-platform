@@ -176,6 +176,10 @@
   // What the page needs for a company it has no sample words for. No rides, driver or terminal are claimed.
   const PLAIN = { driver: 'Your driver', plate: '', lang: '', why: '', rides: 0, years: 0, ontime: null, set: 'light', bal: 0, term: false, no: [], sum: '', rev: [] };
   const rateNum = (x) => (typeof x.rate === 'number' ? x.rate : 0);
+  // A company's own words go into the design's templates, some of which do not escape them (they were written for
+  // the sample list). So a company's name and car model lose the characters HTML gives meaning to: company text is
+  // data, never markup (agent-friendly SOP §4).
+  const plainText = (v) => String(v).replace(/&/g, 'and').replace(/[<>"'`]/g, '').trim();
   function shape(o, design) {
     const base = design.find((d) => d.id === o.company.id);
     if (base) return { ...base, price: o.total, offerId: o.id };
@@ -189,10 +193,10 @@
       companyId: o.company.id,
       offerId: o.id,
       plain: true,
-      co: o.company.name,
+      co: plainText(o.company.name),
       rate: o.company.rating == null ? 'New' : o.company.rating,
       n: o.company.reviews || 0,
-      model: (o.car && o.car.model) || 'A car of this class',
+      model: (o.car && o.car.model && plainText(o.car.model)) || 'A car of this class',
       price: o.total,
     };
   }
