@@ -47,12 +47,15 @@ test('a real company shows its real rating from five reviews, without names', as
   expect(pub.list[0]!.by).toMatch(/^Traveller, [A-Z][a-z]+ \d{4}$/);
   expect(pub.untrustedText).toBeTruthy();
 
-  // The fifth is one star: the review check holds it back (not shown, not counted) until the team reads it.
+  // The fifth is one star: it counts at once (low ratings are never held out); only its words wait for the team.
   const staff = { member: { id: `st-${tag}` } } as unknown as Staff;
   const fifth = await ride(9);
-  await writeReview(db, fifth.rider, fifth.b.id, { stars: 1 });
-  expect(await publicReviews(db, co.id)).toMatchObject({ rating: null, reviews: 4 });
+  await writeReview(db, fifth.rider, fifth.b.id, { stars: 1, text: 'Late and rude.' });
+  pub = await publicReviews(db, co.id);
+  expect(pub).toMatchObject({ rating: 3.8, reviews: 5 });
+  expect(pub.list[0]).toMatchObject({ stars: 1, text: '', waitingForCheck: true });
   await decideReview(db, staff, fifth.b.id, { decision: 'keep' });
+  expect((await publicReviews(db, co.id)).list[0]).toMatchObject({ stars: 1, text: 'Late and rude.', waitingForCheck: false });
   // Kept: five reviews, the rating shows, here and on the company's offers.
   pub = await publicReviews(db, co.id);
   expect(pub).toMatchObject({ rating: 3.8, reviews: 5 });
@@ -63,6 +66,7 @@ test('a real company shows its real rating from five reviews, without names', as
   // A review with a phone number waits for the team too; taken down, it never shows.
   await writeReview(db, next.rider, next.b.id, { stars: 5, text: 'Call me on +994 50 111 22 33 next time' });
   expect(JSON.stringify(await publicReviews(db, co.id))).not.toContain('+994');
+  expect(await publicReviews(db, co.id)).toMatchObject({ rating: 4, reviews: 6 });
   await decideReview(db, staff, next.b.id, { decision: 'down' });
   expect(await publicReviews(db, co.id)).toMatchObject({ rating: 3.8, reviews: 5 });
 
