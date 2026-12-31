@@ -5,6 +5,7 @@ import type { Db } from '../db';
 import { booking, offer, partnerCar, partnerDriver, ride, transferRequest } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
+import { rideText } from '../sms';
 import { office } from './fleet';
 import { LEVEL_YEAR, type Partner } from './service';
 
@@ -39,7 +40,7 @@ async function ownBooking(tx: Db, p: Partner, bookingId: string) {
 
 export async function assignRide(db: Db, p: Partner, bookingId: string, input: z.infer<typeof AssignInput>) {
   office(p);
-  return db.transaction(async (tx) => {
+  const out = await db.transaction(async (tx) => {
     const { b, o, r } = await ownBooking(tx as unknown as Db, p, bookingId);
     if (b.status !== 'paid') throw new ApiError(409, 'booking_not_active', `This booking is ${b.status}.`);
     if (o.auto && r.luggage && !b.luggageConfirmedAt)
@@ -73,15 +74,18 @@ export async function assignRide(db: Db, p: Partner, bookingId: string, input: z
         updatedAt: now,
       });
     await record(tx, 'booking', b.id, current ? 'booking.ride_reassigned' : 'booking.ride_assigned', `user:${p.userId}`, { carId: car.id, driverId: driver.id });
-    return { bookingId: b.id, step: 'assigned' as Step, carId: car.id, driverId: driver.id };
+    return { bookingId: b.id, step: 'assigned' as Step, carId: car.id, driverId: driver.id, first: !current };
   });
+  // The traveller gets one text with the driver and car the first time (ADR 0020); a change of driver shows on the trip page.
+  if (out.first) await rideText(db, out.bookingId, 'ride_assigned');
+  return { bookingId: out.bookingId, step: out.step, carId: out.carId, driverId: out.driverId };
 }
 
 /** The driver's page moves the ride one step on. Anyone on the company may do it (the driver's own login too). */
 export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.infer<typeof StepInput>) {
   if (p.company.service !== 'transfer') throw new ApiError(422, 'not_for_this_service', 'Rides are for transfer companies.');
   const codeOk = input.step === 'on_board' ? await checkCode(db, p, bookingId, input.pin) : false;
-  return db.transaction(async (tx) => {
+  const out = await db.transaction(async (tx) => {
     const { b } = await ownBooking(tx as unknown as Db, p, bookingId);
     const [rd] = await tx.select().from(ride).where(eq(ride.bookingId, b.id)).for('update');
     if (!rd) throw new ApiError(409, 'no_driver_yet', 'Give the ride to a driver first.');
@@ -96,8 +100,10 @@ export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.i
     await tx.update(ride).set({ step: input.step, updatedAt: now }).where(and(eq(ride.bookingId, b.id), eq(ride.step, rd.step)));
     if (input.step === 'done') await tx.update(booking).set({ status: 'completed' }).where(and(eq(booking.id, b.id), eq(booking.status, 'paid')));
     await record(tx, 'booking', b.id, `booking.ride_${input.step}`, `user:${p.userId}`, {});
-    return { bookingId: b.id, step: input.step as Step };
+    return { bookingId: b.id, step: input.step as Step, moved: true };
   });
+  if ('moved' in out && (out.step === 'on_way' || out.step === 'arrived')) await rideText(db, out.bookingId, out.step === 'on_way' ? 'ride_on_way' : 'ride_arrived');
+  return { bookingId: out.bookingId, step: out.step };
 }
 
 /**

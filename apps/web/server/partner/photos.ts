@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { z } from 'zod';
 import type { Db } from '../db';
@@ -136,7 +136,8 @@ export async function carsToCheck(db: Db) {
     .from(partnerCar)
     .innerJoin(provider, eq(provider.id, partnerCar.providerId))
     .where(inArray(partnerCar.status, ['checking', 'ready']))
-    .orderBy(partnerCar.createdAt)
+    // Cars waiting for their first check come first, so many ready cars never push them out of the window.
+    .orderBy(sql`${partnerCar.status} = 'ready'`, partnerCar.createdAt)
     .limit(500);
   const rows = await newest(db, cars.map((x) => x.c.id));
   // A ready car is listed again when it has new photos the team has not seen.

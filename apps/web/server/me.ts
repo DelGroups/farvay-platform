@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { bakuToday, hotelById, nightsOf } from '@/lib/hotels';
 import type { Db } from './db';
 import { placeById, comboById } from '@/lib/tickets';
-import { account, booking, event, hotelBooking, priceRequest, review, session, supportCase, supportMessage, ticketItem, ticketOrder, transferRequest, user } from './db/schema';
+import { account, booking, event, hotelBooking, priceRequest, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, transferRequest, user } from './db/schema';
+import { textsFor } from './sms';
 import { caseView } from './support/service';
 import { ApiError } from './errors';
 import { record } from './events';
@@ -201,6 +202,7 @@ export async function exportData(db: Db, userId: string) {
     ticketOrders: orders.map((o) => ({ ...o, tickets: tickets.filter((t) => t.orderId === o.id) })),
     reviews,
     supportCases: cases.map((c) => caseView(c, caseMsgs.filter((m) => m.caseId === c.id))),
+    serviceTexts: await textsFor(db, rides.map((r) => r.id)),
     history,
     assistantMemory: [],
   };
@@ -250,6 +252,9 @@ export async function purgeDeleted(db: Db, now = new Date()) {
   }
   await db.delete(account).where(inArray(account.userId, ids));
   await db.update(booking).set({ passengerName: null, passengerPhone: null }).where(inArray(booking.customerId, ids));
+  // Service texts: the words go (they name the driver and the trip); the kind and time stay for the record.
+  const theirRides = db.select({ id: booking.id }).from(booking).where(inArray(booking.customerId, ids));
+  await db.update(serviceText).set({ text: '', toEnding: '' }).where(inArray(serviceText.bookingId, theirRides));
   await db.update(review).set({ text: '' }).where(inArray(review.customerId, ids)); // the stars stay, the words go
   // Support cases: the reason and wish codes stay for the record; every message's words go (the team's answers may quote them).
   const theirCases = db.select({ id: supportCase.id }).from(supportCase).where(inArray(supportCase.customerId, ids));

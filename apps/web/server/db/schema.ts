@@ -724,3 +724,25 @@ export const carPhoto = pgTable(
   },
   (t) => [index('car_photo_car').on(t.carId, t.shot)],
 );
+
+/* ---------- Service-day texts (ADR 0020) ---------- */
+
+/** One text message about a booked trip. The number itself is read from the booking when sending; only its last two digits stay here. */
+export const serviceText = pgTable(
+  'service_text',
+  {
+    id: id(),
+    bookingId: text('booking_id')
+      .notNull()
+      .references(() => booking.id),
+    kind: text('kind').notNull(), // ride_assigned | ride_on_way | ride_arrived
+    toEnding: text('to_ending').notNull(),
+    text: text('text').notNull(),
+    provider: text('provider').notNull(),
+    providerId: text('provider_id'),
+    status: text('status').notNull(), // sending | stand_in | sent | failed
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('service_text_once').on(t.bookingId, t.kind)],
+);
