@@ -176,6 +176,13 @@
       "when": 1798746357098,
       "tag": "0024_ride_position",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798746951324,
+      "tag": "0025_assistant_use",
+      "breakpoints": true
     }
   ]
 }
