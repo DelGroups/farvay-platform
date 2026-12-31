@@ -152,4 +152,11 @@ test('the account page sends "Something is wrong" as a real case', async ({ page
   await expect(page.locator('#problem-sent .sub')).toHaveText(/Case FC-/);
   const [c] = (await (await page.request.get('/api/v1/support/cases')).json()).cases;
   expect(c).toMatchObject({ about: { kind: 'hotel' }, why: 'room', wish: 'refund', status: 'open' });
+  // Back on the form, the case is listed with the traveller's words, and they can add to it there.
+  await page.evaluate(() => (location.hash = 'problem'));
+  await expect(page.locator('#cases28')).toContainText(`Case ${c.ref}`);
+  await page.locator('#cases28 summary').first().click();
+  await page.getByLabel(`Add to case ${c.ref}`).fill('Also the air conditioning is broken.');
+  await page.getByLabel(`Add to case ${c.ref}`).press('Enter');
+  await expect(page.locator('#cases28')).toContainText('Also the air conditioning is broken.');
 });

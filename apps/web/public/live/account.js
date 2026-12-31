@@ -505,6 +505,81 @@
       loadTrips();
   });
 
+  /* ---------- the traveller's cases and the team's answers, above the form (a serve-time addition, ADR 0016) ---------- */
+  let cases = [];
+  const plain = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const STATUS = { open: "We are on it", answered: "We answered", closed: "Closed" };
+  async function loadCases() {
+    if (!S.in) return;
+    try {
+      cases = (await call("GET", "/api/v1/support/cases")).cases;
+    } catch {
+      cases = [];
+    }
+    drawCases();
+  }
+  function drawCases() {
+    const host = document.querySelector("#problem .page");
+    if (!host) return;
+    let box = document.getElementById("cases28");
+    const list = S.in ? cases.filter((c) => c.status !== "closed" || Date.now() - Date.parse(c.createdAt) < 30 * 864e5) : [];
+    if (!list.length) {
+      if (box) box.remove();
+      return;
+    }
+    if (!box) {
+      box = document.createElement("section");
+      box.id = "cases28";
+      box.setAttribute("aria-labelledby", "h-cases28");
+      box.style.cssText = "margin:20px 0 8px";
+      host.querySelector(".sub").after(box);
+    }
+    box.innerHTML =
+      '<h2 class="h3" id="h-cases28">Your cases</h2>' +
+      list
+        .map(
+          (c) =>
+            `<details class="lr" style="display:block;margin-top:10px"${c.status === "answered" ? " open" : ""}><summary><b>Case ${plain(c.ref)}</b> <span>${STATUS[c.status] || c.status}</span></summary>` +
+            c.messages.map((m) => `<p style="margin:10px 0 0"><small style="display:block;font-weight:600">${m.from === "you" ? "You" : "Ride2Room support"}</small>${plain(m.text)}</p>`).join("") +
+            (c.status === "closed"
+              ? ""
+              : `<form data-case="${plain(c.id)}" style="display:flex;gap:8px;margin-top:12px"><label class="vh" for="cm-${plain(c.id)}">Add to case ${plain(c.ref)}</label><input class="fv-input" id="cm-${plain(c.id)}" autocomplete="off" placeholder="Add something"><button class="fv-btn fv-btn--secondary fv-btn--sm" type="submit">Send</button></form>`) +
+            "</details>",
+        )
+        .join("");
+  }
+  addEventListener(
+    "submit",
+    async (e) => {
+      const f = e.target.closest && e.target.closest("form[data-case]");
+      if (!f) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const i = f.querySelector("input");
+      const text = (i.value || "").trim();
+      if (text.length < 5) return toast("Write a few words");
+      try {
+        const r = await fetch(`/api/v1/support/cases/${encodeURIComponent(f.dataset.case)}/messages`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", Accept: "application/json", "Idempotency-Key": `cm-${Date.now()}-${Math.random().toString(36).slice(2)}` },
+          body: JSON.stringify({ text }),
+        });
+        const j = await r.json().catch(() => null);
+        if (!r.ok) throw new Error((j && j.error && j.error.message) || "Something went wrong. Try again in a minute.");
+        await loadCases();
+        toast("Sent");
+      } catch (err) {
+        toast(err.message);
+      }
+    },
+    true,
+  );
+  addEventListener("hashchange", () => {
+    if (/^#problem$/.test(location.hash)) loadCases();
+  });
+  addEventListener("farvay:live-trips", () => loadCases());
+
   /* ---------- "Something is wrong": a real case about one of the traveller's own bookings (ADR 0016) ---------- */
   const WHY_KEY = { transfer: "ride", hotel: "hotel", ticket: "tower" };
   const caseTrips = () =>
@@ -581,9 +656,10 @@
         const j = await r.json().catch(() => null);
         if (!r.ok) throw new Error((j && j.error && j.error.message) || "Something went wrong. Try again in a minute.");
         document.getElementById("b-text").value = "";
+        await loadCases();
         go("problem-sent");
         const sub = document.querySelector("#problem-sent .sub");
-        if (sub) sub.textContent = `Case ${j.case.ref}. A person answers here.`;
+        if (sub) sub.textContent = `Case ${j.case.ref}. A person answers on this page, under Something is wrong.`;
       } catch (err) {
         toast(err.message);
       }

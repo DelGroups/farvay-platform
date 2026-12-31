@@ -320,7 +320,7 @@
         i.value = '';
         await loadSupport();
         draw();
-        toast('Sent. The traveller sees it in their account');
+        toast('Sent. The traveller sees it on their account page, under Something is wrong');
       } catch (err) {
         if (err.code === 'session_ended') return away();
         failed(err);
