@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withBrand } from './brand';
 import { withOwnAddress } from './site';
+import { TOURS } from './tours';
 
 /**
  * Approved page designs, imported as they are by scripts/import-design.mjs.
@@ -13,7 +14,58 @@ export type DesignName = 'home' | 'baku' | 'transfers' | 'hotels' | 'tickets' | 
 const dir = path.join(process.cwd(), 'designs');
 
 export function readDesign(name: DesignName, ext: 'html' | 'md' = 'html'): string {
-  return withBrand(withOwnAddress(fs.readFileSync(path.join(dir, `${name}.${ext}`), 'utf8')));
+  const text = withBrand(withOwnAddress(fs.readFileSync(path.join(dir, `${name}.${ext}`), 'utf8')));
+  return ext === 'html' ? withLiveMenu(text) : text;
+}
+
+const TOURS_FROM = Math.min(...TOURS.flatMap((t) => (t.group ? [t.group.price] : [])));
+
+/**
+ * The tours and the trip planner are live now, but the pages designed before them say "Trip planner, Soon" and have no
+ * tours. At serve time (the designs stay as approved): the top menu and the phone menu link to both on every page, and
+ * the Baku page and Home list tours beside the other services. The design thread should take these into the sources.
+ */
+export function withLiveMenu(html: string): string {
+  const both = '<a href="/baku/tours">Tours</a><a href="/plan">Trip planner</a>';
+  const bothLi = '<li><a href="/baku/tours">Tours</a></li><li><a href="/plan">Trip planner</a></li>';
+  let out = html
+    .replaceAll('<a class="dim" href="/trip-planner" data-later="Trip planner">Trip planner <span class="soon">Soon</span></a>', both)
+    .replaceAll('<li><a href="/trip-planner" data-later="Trip planner">Trip planner <span class="fv-badge">Soon</span></a></li>', bothLi)
+    // Home
+    .replaceAll('<button class="dim" type="button" data-do="plan">Trip planner <span class="soon">Soon</span></button>', both)
+    .replaceAll('<li><button type="button" data-do="plan">Trip planner <span class="fv-badge">Soon</span></button></li>', bothLi)
+    // The planner itself
+    .replaceAll('<a href="#start" aria-current="page">Trip planner</a>', '<a href="/baku/tours">Tours</a><a href="#start" aria-current="page">Trip planner</a>')
+    .replaceAll('<li><a href="#start" aria-current="page">Trip planner</a></li>', '<li><a href="/baku/tours">Tours</a></li><li><a href="#start" aria-current="page">Trip planner</a></li>');
+  // The tours page's phone menu
+  if (out.includes('<a href="#start" aria-current="page">Tours</a>'))
+    out = out.replace(
+      '<ul><li><a href="/#places">Destinations</a></li><li><a href="/account#trips">',
+      '<ul><li><a href="/#places">Destinations</a></li><li><a href="#start" aria-current="page">Tours</a></li><li><a href="/plan">Trip planner</a></li><li><a href="/account#trips">',
+    );
+  // Baku: tours beside transfers, tickets and hotels
+  const hotels = '<li><a href="#hotels"><span>Hotels</span>';
+  const at = out.indexOf(hotels);
+  if (at !== -1) {
+    const end = out.indexOf('</li>', at) + 5;
+    out =
+      out.slice(0, end) +
+      ` <li><a href="/baku/tours"><span>Tours</span><b>from <span class="az" data-azn="${TOURS_FROM}">${TOURS_FROM} AZN</span></b><small>a person</small></a></li>` +
+      out.slice(end);
+    out = withHead(out, '<style>.three:has(>li:nth-child(4)){grid-template-columns:repeat(4,1fr)}</style>');
+  }
+  // Home: a fourth way to start, beside transfers, hotels and tickets
+  const ticket = out.indexOf('<button class="lnk" type="button" data-svc="ticket">');
+  if (ticket !== -1) {
+    const end = out.indexOf('</button>', ticket) + 9;
+    out =
+      out.slice(0, end) +
+      '<a class="lnk" href="/baku/tours" style="text-decoration:none"><svg class="fv-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 L9 9 L13 15 L16 11 L21 19 Z"/><path class="b" d="M16 5.5 A1.5 1.5 0 1 0 16 8.5 A1.5 1.5 0 1 0 16 5.5"/></svg>Tours</a>' +
+      out.slice(end);
+    // Four ways to start fit one line on a phone only as words: the small pictures stay on wider screens.
+    out = withHead(out, '<style>@media (max-width:479px){.starts .lnk .fv-icon{display:none}.starts .lnk{padding:0 8px}}</style>');
+  }
+  return out;
 }
 
 export function readContent(file: string): string {
