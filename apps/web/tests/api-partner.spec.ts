@@ -31,6 +31,7 @@ test('a company prices a request, the traveller books it, the company sees the b
   expect((await stranger.get('/api/v1/partner/cars')).status()).toBe(403);
   expect((await stranger.get('/api/v1/partner/team')).status()).toBe(403);
   expect((await stranger.get('/api/v1/partner/reviews')).status()).toBe(403);
+  expect((await stranger.get('/api/v1/partner/money')).status()).toBe(403);
   expect((await stranger.post('/api/v1/partner/reviews/any/answer', { headers: { 'Idempotency-Key': key() }, data: { text: 'Thanks' } })).status()).toBe(403);
   expect((await stranger.post('/api/v1/partner/team', { headers: { 'Idempotency-Key': key() }, data: { name: 'Me', email: 'me@example.com', role: 'owner' } })).status()).toBe(403);
   expect((await stranger.delete('/api/v1/partner/cars/demo-car-camry')).status()).toBe(403);

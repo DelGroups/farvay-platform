@@ -92,6 +92,12 @@ test('the company gives the ride to a driver, the driver boards the traveller wi
   await page.locator('#n-rep').fill('Thank you for riding with us!');
   await page.getByRole('button', { name: 'Put it under the review' }).click();
   await expect(page.locator('main')).toContainText('Your answer: Thank you for riding with us!');
+
+  // The owner's money page counts the finished ride; no payouts until real card payments are on.
+  await page.goto('/partner#money');
+  await page.reload();
+  await expect(page.locator('main')).toContainText('No payouts yet');
+  await expect(page.locator('.mw')).toContainText('Booked, not done yet');
   // The one wrong code above is expected to be refused (422); nothing else may fail.
   expect(w.problems.filter((x) => !/422 .*\/ride\/step|status of 422/.test(x))).toEqual([]);
   await tc.close();
