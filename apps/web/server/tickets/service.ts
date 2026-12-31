@@ -357,8 +357,16 @@ export async function settleTicketPayment(db: Db, paymentId: string, outcome: 's
       .update(ticketOrder)
       .set({ status: 'paid' })
       .where(and(eq(ticketOrder.id, o.id), eq(ticketOrder.status, 'awaiting_payment')));
-    for (const i of await tx.select().from(ticketItem).where(eq(ticketItem.orderId, o.id)))
-      await tx.update(ticketItem).set({ code: doorCode() }).where(eq(ticketItem.id, i.id));
+    for (const i of await tx.select().from(ticketItem).where(eq(ticketItem.orderId, o.id))) {
+      // Unique among the place's tickets, so the door check finds exactly one.
+      let code = doorCode();
+      for (let n = 0; n < 5; n++) {
+        const [taken] = await tx.select({ id: ticketItem.id }).from(ticketItem).where(and(eq(ticketItem.placeId, i.placeId), eq(ticketItem.code, code)));
+        if (!taken) break;
+        code = doorCode();
+      }
+      await tx.update(ticketItem).set({ code }).where(eq(ticketItem.id, i.id));
+    }
     await record(tx, 'ticket_order', o.id, 'order.paid', 'system', { paymentId: p.id });
     return np!;
   });
@@ -381,6 +389,7 @@ export async function cancelOrder(db: Db, userId: string, id: string, now = new 
     if (o.status === 'cancelled') return { order: orderView(o, items), refund: 0 };
     if (!['awaiting_payment', 'paid'].includes(o.status)) throw new ApiError(409, 'cannot_cancel', `A ${o.status} order cannot be cancelled.`);
     const today = bakuToday(now);
+    if (items.some((i) => i.usedAt)) throw new ApiError(409, 'ticket_used', 'A ticket in this order was already used at the door.');
     if (o.status === 'paid' && items.some((i) => i.freeCancelUntil === null || i.freeCancelUntil < today))
       throw new ApiError(409, 'too_late_to_cancel', 'At least one ticket in this order is past its own free cancellation day.');
     const [no] = await tx

@@ -84,3 +84,26 @@ test('a hotel that confirms within 30 minutes, paid at the hotel', async ({ page
   expect((await api())[0]).toMatchObject({ status: 'confirmed', toPayAtHotel: 330, payAtHotel: true });
   w.check();
 });
+
+test('a stay with the airport car asks for the flight and books the car with the room', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/baku/hotels#hotel-fountain--x--2027-03-05--2027-03-07--2');
+  await page.getByRole('button', { name: /^Reserve Double room/ }).first().click();
+  await expect(page.getByLabel('Flight number')).toBeHidden();
+  await page.getByRole('switch', { name: /Bring me from the airport/ }).check();
+  await page.locator('#d-name').fill('Anna Weber');
+  await page.locator('#d-mail').fill('anna@example.com');
+  await page.locator('#d-phone').fill('+49 151 2345678');
+  await page.locator('#f21 button[type=submit]').click();
+  // no flight yet: the page asks for it and stays on the details
+  await expect(page.locator('#e-flight')).toHaveText(/flight number/);
+  expect(await page.evaluate(() => document.body.dataset.v)).toBe('details');
+  await page.getByLabel('Flight number').fill('J2 8');
+  await page.locator('#f21 button[type=submit]').click();
+  await page.locator('[data-act=paid]').click();
+  await expect.poll(() => page.evaluate(() => document.body.dataset.v), { timeout: 15000 }).toBe('booked');
+  const [b] = (await (await page.request.get('/api/v1/hotels/bookings')).json()).bookings;
+  expect(b).toMatchObject({ status: 'confirmed', airportCar: { car: 'sedan', total: 28, flight: 'J28' } });
+  expect(b.airportCar.rideBookingId).toBeTruthy();
+  w.check();
+});

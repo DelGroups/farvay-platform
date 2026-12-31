@@ -8,7 +8,8 @@
  *     "The card is fine / does not work"     -> the test payment gateway settles it
  *   - "The hotel says yes / has no room"     -> the hotel's answer (sandbox, until hotels have their panel)
  * No email code is needed: a guest books, and the booking joins their account when they sign in later.
- * The airport car added to a stay is not booked through the API yet: such a booking stays a sample, and the page says so.
+ * The airport car added to a stay (ADR 0015) is booked with it: this script adds a "Flight number" field under the
+ * car switch (a serve-time addition to the approved page), so the driver can follow the flight.
  *
  * It runs after the design's script and uses its globals: S, ACT, go, get, toast, wait.
  */
@@ -70,7 +71,48 @@
       .map(Number),
     rooms: +S.rooms,
   });
-  const isLive = () => !S.car;
+  const isLive = () => true;
+  const FLIGHT = /^[A-Z0-9]{2}\s?\d{1,4}[A-Z]?$/i;
+  const flight = () => ((document.getElementById('d-flight') || {}).value || '').trim();
+
+  /* ---------- the flight number, under "Bring me from the airport" ---------- */
+  function flightField() {
+    const sw = document.getElementById('d-car');
+    if (!sw || document.getElementById('d-flight')) return;
+    const box = document.createElement('div');
+    box.id = 'flightbox';
+    box.innerHTML =
+      '<div class="fv-control"><label class="fv-label" for="d-flight">Flight number</label>' +
+      '<input class="fv-input" id="d-flight" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="J2 8" aria-describedby="e-flight"></div>' +
+      '<p class="fv-error msg" id="e-flight" role="alert" hidden></p>';
+    sw.closest('label').after(box);
+    const show = () => {
+      box.hidden = !sw.checked;
+      document.getElementById('d-flight').required = sw.checked;
+    };
+    sw.addEventListener('change', show);
+    show();
+  }
+  flightField();
+  addEventListener(
+    'submit',
+    (e) => {
+      if (e.target.id !== 'f21' || !S.car) return;
+      const m = document.getElementById('e-flight');
+      if (FLIGHT.test(flight())) {
+        if (m) m.hidden = true;
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (m) {
+        m.textContent = 'Type the flight number, like J2 8 or TK 334, so the driver can follow it.';
+        m.hidden = false;
+      }
+      document.getElementById('d-flight')?.focus();
+    },
+    true,
+  );
   const phone = () => {
     const p = (S.phone || '').replace(/[()-]/g, ' ').replace(/\s+/g, ' ').trim();
     return /^\+[0-9 ]{7,18}$/.test(p) ? p : undefined;
@@ -134,6 +176,7 @@
         guestName: (S.name || '').trim(),
         ...(phone() ? { guestPhone: phone() } : {}),
         ...(S.email ? { guestEmail: S.email.trim() } : {}),
+        ...(S.car ? { airportCar: { flight: flight() } } : {}),
       },
       key(),
     );
@@ -143,12 +186,7 @@
   }
 
   function prepare() {
-    if (!S.sel || !isLive()) {
-      if (S.sel && !L.notice) {
-        L.notice = true;
-        keep();
-        toast('A stay with an airport car is still a sample on this site, so this booking is not real yet');
-      }
+    if (!S.sel) {
       preparing = null;
       return;
     }

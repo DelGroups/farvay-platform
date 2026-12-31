@@ -208,6 +208,11 @@ export const hotelBooking = pgTable(
     guestPhone: text('guest_phone'),
     /** Where the voucher goes (a guest has no real email on the account). */
     guestEmail: text('guest_email'),
+    /** The airport car on the arrival day (ADR 0015): sedan or van, its fixed price, the flight it follows, and the ride once booked. */
+    car: text('car'),
+    carMinor: integer('car_minor').notNull().default(0),
+    flight: text('flight'),
+    rideBookingId: text('ride_booking_id'),
     /** awaiting_payment | waiting_hotel | confirmed | declined | cancelled | expired */
     status: text('status').notNull(),
     /** While waiting_hotel: the hotel must answer by this time. While awaiting_payment: pay by this time. */
