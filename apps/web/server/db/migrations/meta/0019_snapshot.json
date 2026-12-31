@@ -1,5 +1,5 @@
 {
-  "id": "0aa963bf-196e-4e5f-8ea3-5a37bc519825",
+  "id": "0607aec3-e51a-40aa-b5a0-df722eff69ff",
   "prevId": "65f64eab-c52f-4f88-9f5b-7ca8cc5aa4da",
   "version": "7",
   "dialect": "postgresql",
@@ -731,6 +731,12 @@
         "flight": {
           "name": "flight",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "luggage": {
+          "name": "luggage",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

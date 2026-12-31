@@ -22,7 +22,8 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId, newRef } from '../ids';
 import { getSetting } from '../settings';
-import { airportCar, bookHotelRide, cancelHotelRide, carFreeUntil, FLIGHT } from '../transfers/hotel-ride';
+import { airportCar, bookHotelRide, cancelHotelRide, carFreeUntil, FLIGHT, rideUnderWay } from '../transfers/hotel-ride';
+import { LuggageInput } from '../transfers/service';
 
 /*
  * Hotels, by the approved hotel rules (Booking.com's rules, Del 2026-12-25):
@@ -178,7 +179,11 @@ export const BookingInput = z
     guestEmail: z.email().max(200).optional(),
     /** A car from Baku airport on the arrival day, at the fixed price (ADR 0015). The driver follows this flight. */
     airportCar: z
-      .object({ flight: z.string().trim().regex(FLIGHT, 'A flight number like J2 8 or TK 334') })
+      .object({
+        flight: z.string().trim().regex(FLIGHT, 'A flight number like J2 8 or TK 334'),
+        /** Every bag by size, in full (Del's luggage rule): the driver sees it, and it must fit the car. */
+        luggage: LuggageInput,
+      })
       .strict()
       .optional(),
   })
@@ -206,7 +211,7 @@ export function bookingView(b: typeof hotelBooking.$inferSelect) {
     currency: b.currency,
     payAtHotel: b.payAtHotel,
     toPayAtHotel: b.payAtHotel ? b.totalMinor / 100 : 0,
-    airportCar: b.car ? { car: b.car, total: b.carMinor / 100, flight: b.flight, rideBookingId: b.rideBookingId } : null,
+    airportCar: b.car ? { car: b.car, total: b.carMinor / 100, flight: b.flight, luggage: b.luggage, rideBookingId: b.rideBookingId } : null,
     freeCancellationUntil: b.freeCancelUntil,
     guestName: b.guestName,
     dueAt: ['awaiting_payment', 'waiting_hotel'].includes(b.status) ? b.dueAt.toISOString() : null,
@@ -247,7 +252,7 @@ export async function createBooking(db: Db, userId: string, input: z.infer<typeo
   const atOnce = h.confirmsAtOnce || rate === 'offer';
   const payMinutes = await getSetting<number>(db, 'hotel.pay_minutes');
   const totalMinor = Math.round(total * 100);
-  const car = input.airportCar ? airportCar(s.adults + s.childAges.length) : null;
+  const car = input.airportCar ? await airportCar(db, s.adults + s.childAges.length, input.airportCar.luggage) : null;
   // Online: the room (unless paid at the hotel) and the car. Nothing online: the card is only checked.
   const online = (input.payAtHotel ? 0 : totalMinor) + (car?.minor ?? 0);
   const kind = online === 0 ? 'card_check' : atOnce ? 'charge' : 'hold';
@@ -281,6 +286,7 @@ export async function createBooking(db: Db, userId: string, input: z.infer<typeo
         car: car?.car ?? null,
         carMinor: car?.minor ?? 0,
         flight: input.airportCar ? input.airportCar.flight.toUpperCase().replace(/\s+/g, '') : null,
+        luggage: input.airportCar?.luggage ?? null,
         status: 'awaiting_payment',
         dueAt: new Date(now.getTime() + payMinutes * 60_000),
       })
@@ -477,6 +483,7 @@ export async function cancelBooking(db: Db, userId: string, id: string, now = ne
     if (b.status === 'cancelled') return { booking: b, refund: 0, charge: 0 };
     if (!['awaiting_payment', 'waiting_hotel', 'confirmed'].includes(b.status))
       throw new ApiError(409, 'cannot_cancel', `A ${b.status} booking cannot be cancelled.`);
+    if (b.rideBookingId) await rideUnderWay(tx, b.rideBookingId);
     const free = b.status !== 'confirmed' || (b.freeCancelUntil !== null && bakuToday(now) <= b.freeCancelUntil);
     const [nb] = await tx
       .update(hotelBooking)

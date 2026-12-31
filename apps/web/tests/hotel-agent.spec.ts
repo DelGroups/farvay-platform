@@ -99,11 +99,13 @@ test('a stay with the airport car asks for the flight and books the car with the
   await expect(page.locator('#e-flight')).toHaveText(/flight number/);
   expect(await page.evaluate(() => document.body.dataset.v)).toBe('details');
   await page.getByLabel('Flight number').fill('J2 8');
+  await page.getByRole('button', { name: 'One large bag more' }).click();
+  await page.getByRole('button', { name: 'One cabin bag more' }).click();
   await page.locator('#f21 button[type=submit]').click();
   await page.locator('[data-act=paid]').click();
   await expect.poll(() => page.evaluate(() => document.body.dataset.v), { timeout: 15000 }).toBe('booked');
   const [b] = (await (await page.request.get('/api/v1/hotels/bookings')).json()).bookings;
-  expect(b).toMatchObject({ status: 'confirmed', airportCar: { car: 'sedan', total: 28, flight: 'J28' } });
+  expect(b).toMatchObject({ status: 'confirmed', airportCar: { car: 'sedan', total: 28, flight: 'J28', luggage: { cabin: 1, medium: 0, large: 1, xl: 0 } } });
   expect(b.airportCar.rideBookingId).toBeTruthy();
   w.check();
 });

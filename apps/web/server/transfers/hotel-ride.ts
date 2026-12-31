@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { hotelById } from '@/lib/hotels';
-import { ROADS, price, type CarType } from '@/lib/transfers';
+import { capacityOf, CARS, LEVELS, luggagePieces, overCapacity, ROADS, price, type CapacityTable, type CarType, type Luggage } from '@/lib/transfers';
 import type { Db } from '../db';
-import { booking, hotelBooking, offer, transferRequest } from '../db/schema';
+import { booking, hotelBooking, offer, ride, transferRequest } from '../db/schema';
 import { SAMPLE_TRANSFER_COMPANIES } from '../db/seed';
 import { ApiError } from '../errors';
 import { record } from '../events';
@@ -21,10 +21,20 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 const ROAD = ROADS.find((r) => r.id === 'gyd-city-centre')!;
 export const FLIGHT = /^[A-Z0-9]{2}\s?\d{1,4}[A-Z]?$/i;
 
-/** The car the stay needs and its price: as the approved page shows it (more than 3 people: a van). */
-export function airportCar(people: number): { car: CarType; minor: number } {
+/**
+ * The car the stay needs and its price: as the approved page shows it (more than 3 people: a van). The bags are stated
+ * in full, by size (Del's luggage rule), and must fit the class's published maximum, as on the transfer page.
+ */
+export async function airportCar(db: Db, people: number, luggage: Luggage) {
   if (people > 7) throw new ApiError(422, 'too_many_for_car', 'The airport car takes up to 7 people. Book a transfer for a bigger group.');
   const car: CarType = people > 3 ? 'van' : 'sedan';
+  const cap = capacityOf(await getSetting<CapacityTable>(db, 'transfer.capacity'), car, 'economy');
+  const name = `${LEVELS.economy.name} ${CARS[car].name}`;
+  const over = cap ? overCapacity(cap, car, name, people, luggage) : null;
+  if (over)
+    throw new ApiError(422, 'over_capacity', over.message.replace('Choose a bigger car.', 'Book a transfer with a bigger car instead.'), [
+      { field: `airportCar.${over.field}`, message: over.message, maximum: cap },
+    ]);
   return { car, minor: price(ROAD, car, 'economy')! * 100 };
 }
 
@@ -33,7 +43,8 @@ const arrivalDay = (checkIn: string) => new Date(`${checkIn}T12:00:00+04:00`);
 
 /** The car may be cancelled for free until this many hours before the arrival day starts (the transfer rule). */
 export async function carFreeUntil(db: Db | Tx, checkIn: string) {
-  const hours = await getSetting<number>(db as Db, 'transfer.free_cancel_hours');
+  const set = await getSetting<number>(db as Db, 'transfer.free_cancel_hours');
+  const hours = Number.isFinite(set) ? set : 24; // never "free forever" if the setting is missing
   return new Date(new Date(`${checkIn}T00:00:00+04:00`).getTime() - hours * 3600_000);
 }
 
@@ -56,8 +67,8 @@ export async function bookHotelRide(tx: Tx, b: typeof hotelBooking.$inferSelect,
     car: b.car,
     level: 'economy',
     people,
-    bags: 0,
-    luggage: null,
+    bags: b.luggage ? luggagePieces(b.luggage) : 0,
+    luggage: b.luggage,
     childSeats: { baby: 0, toddler: 0, booster: 0 },
     needs: [],
     flight: b.flight,
@@ -102,6 +113,13 @@ export async function bookHotelRide(tx: Tx, b: typeof hotelBooking.$inferSelect,
   await tx.update(hotelBooking).set({ rideBookingId: rideId }).where(eq(hotelBooking.id, b.id));
   await record(tx, 'hotel_booking', b.id, 'booking.car_booked', 'system', { rideBookingId: rideId });
   return rideId;
+}
+
+/** Refuses to cancel a stay whose car is already carrying the guest (as a transfer booking refuses it). */
+export async function rideUnderWay(tx: Tx, rideBookingId: string) {
+  const [rd] = await tx.select({ step: ride.step }).from(ride).where(eq(ride.bookingId, rideBookingId));
+  if (rd && (rd.step === 'on_board' || rd.step === 'done'))
+    throw new ApiError(409, 'ride_under_way', 'You are already in the car from the airport. For a problem, ask Ride2Room support.');
 }
 
 /** The stay was cancelled: so is its ride (the money is settled on the stay's payment). */

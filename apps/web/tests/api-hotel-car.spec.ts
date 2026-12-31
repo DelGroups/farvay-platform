@@ -27,14 +27,20 @@ test('a stay with the airport car: one payment, a ride once confirmed, both canc
     guest.post('/api/v1/hotels/bookings', { headers: { 'Idempotency-Key': key() }, data: { stay, guestName: 'Maya Klein', hotelId: 'fountain', room: 'double', rate: 'flex', ...data } });
 
   // A flight number is needed, in a usual shape.
-  expect((await post({ airportCar: { flight: 'not a flight' } })).status()).toBe(422);
+  expect((await post({ airportCar: { flight: 'not a flight', luggage: { cabin: 0, medium: 0, large: 0, xl: 0 } } })).status()).toBe(422);
 
   // Fountain confirms at once: the room and the car (a car for 2 people, 28 AZN) are taken in one payment.
-  const r = await post({ airportCar: { flight: 'j2 8' } });
+  const bags = { cabin: 1, medium: 0, large: 2, xl: 0 };
+  // Every bag is stated by size; luggage that cannot fit the car is refused.
+  expect((await post({ airportCar: { flight: 'J2 8' } })).status()).toBe(422);
+  const tooMuch = await post({ airportCar: { flight: 'J2 8', luggage: { cabin: 0, medium: 0, large: 0, xl: 3 } } });
+  expect(tooMuch.status()).toBe(422);
+  expect((await tooMuch.json()).error.code).toBe('over_capacity');
+  const r = await post({ airportCar: { flight: 'j2 8', luggage: bags } });
   expect(r.status(), await r.text()).toBe(201);
   const b = await r.json();
   expect(b.payment.kind).toBe('charge');
-  expect(b.booking.airportCar).toMatchObject({ car: 'sedan', total: 28, flight: 'J28', rideBookingId: null });
+  expect(b.booking.airportCar).toMatchObject({ car: 'sedan', total: 28, flight: 'J28', luggage: { ...bags, special: [] }, rideBookingId: null });
   expect(b.payment.amount ?? b.payment.amountMinor / 100).toBe(b.booking.total + 28);
   await press(guest, b.payment.id, 'succeeded');
 
@@ -50,6 +56,11 @@ test('a stay with the airport car: one payment, a ride once confirmed, both canc
   expect(rj).toContain('paid');
   expect(rj).toContain('Fountain Street Hotel');
   expect(rj).toContain('J28');
+  expect(rj).toMatch(/"large":2/);
+  // The car is paid with the stay, so it is cancelled with the stay, not alone.
+  const alone = await guest.post(`/api/v1/bookings/${rideId}/cancel`, { headers: { 'Idempotency-Key': key() } });
+  expect(alone.status()).toBe(409);
+  expect((await alone.json()).error.code).toBe('cancel_with_stay');
   // Another traveller cannot see it.
   expect((await other.get(`/api/v1/bookings/${rideId}`)).status()).toBe(404);
 
@@ -60,9 +71,9 @@ test('a stay with the airport car: one payment, a ride once confirmed, both canc
   expect(JSON.stringify(await (await guest.get(`/api/v1/bookings/${rideId}`)).json())).toContain('cancelled');
 
   // Five people need a van (45 AZN); more than seven cannot take the car.
-  const van = await post({ stay: { ...stay, adults: 4, childAges: [8], rooms: 2 }, room: 'double', airportCar: { flight: 'TK 334' } });
+  const van = await post({ stay: { ...stay, adults: 4, childAges: [8], rooms: 2 }, room: 'double', airportCar: { flight: 'TK 334', luggage: bags } });
   if (van.status() === 201) expect((await van.json()).booking.airportCar).toMatchObject({ car: 'van', total: 45 });
   else expect((await van.json()).error.code).toBe('room_not_available');
-  const many = await post({ stay: { ...stay, adults: 8, rooms: 4 }, airportCar: { flight: 'TK 334' } });
+  const many = await post({ stay: { ...stay, adults: 8, rooms: 4 }, airportCar: { flight: 'TK 334', luggage: bags } });
   expect([422]).toContain(many.status());
 });

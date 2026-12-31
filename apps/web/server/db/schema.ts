@@ -212,6 +212,7 @@ export const hotelBooking = pgTable(
     car: text('car'),
     carMinor: integer('car_minor').notNull().default(0),
     flight: text('flight'),
+    luggage: jsonb('luggage').$type<Luggage>(),
     rideBookingId: text('ride_booking_id'),
     /** awaiting_payment | waiting_hotel | confirmed | declined | cancelled | expired */
     status: text('status').notNull(),
