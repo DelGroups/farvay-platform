@@ -92,10 +92,10 @@ export async function removeMember(db: Db, p: Partner, id: string) {
 
 /**
  * "Invite a driver" (ADR 0042 review notes): the new driver sign-in is linked to the company's listed driver of the same
- * name that has no sign-in yet, or a new driver row is listed for them, so they see their own rides from the first day.
+ * name that has no sign-in yet (when there is exactly one), or a new driver row is listed for them, so they see their own rides from the first day.
  */
 async function linkNewDriver(tx: Parameters<Parameters<Db['transaction']>[0]>[0], p: Partner, memberId: string, name: string) {
-  const [same] = await tx
+  const same = await tx
     .select({ id: partnerDriver.id })
     .from(partnerDriver)
     .where(
@@ -106,11 +106,12 @@ async function linkNewDriver(tx: Parameters<Parameters<Db['transaction']>[0]>[0]
         sql`lower(${partnerDriver.name}) = ${name.toLowerCase()}`,
       ),
     )
-    .limit(1)
+    .limit(2)
     .for('update');
-  if (same) {
-    await tx.update(partnerDriver).set({ memberId }).where(eq(partnerDriver.id, same.id));
-    await record(tx, 'partner_driver', same.id, 'partner_driver.linked', `user:${p.userId}`, { memberId, by: 'invite' });
+  // Exactly one such row: it is theirs. Two drivers listed with that name: a new row, so nobody gets another's rides.
+  if (same.length === 1) {
+    await tx.update(partnerDriver).set({ memberId }).where(eq(partnerDriver.id, same[0]!.id));
+    await record(tx, 'partner_driver', same[0]!.id, 'partner_driver.linked', `user:${p.userId}`, { memberId, by: 'invite' });
     return;
   }
   const n = (await tx.select({ id: partnerDriver.id }).from(partnerDriver).where(and(eq(partnerDriver.providerId, p.company.id), eq(partnerDriver.status, 'active')))).length;

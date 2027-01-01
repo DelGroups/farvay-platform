@@ -985,7 +985,7 @@
     L.wayLess = WAYLESS;
     // Ride chats (ADR 0042): bookings with messages; a driver's own sign-in gets only their rides.
     L.chats = CHATS;
-    L.earlier = EARLIER;
+    L.earlier = EARLIER.map((x) => safe(x));
     window.PANEL_LIVE = L;
   }
 

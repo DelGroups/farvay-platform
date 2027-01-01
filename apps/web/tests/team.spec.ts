@@ -34,6 +34,14 @@ test('an owner keeps the team, and a removed person no longer gets in', async ({
   const n = await invite(db, owner, { name: 'nigar aliyeva', email: `nigar-${tag}@team.example`, role: 'driver' });
   expect((await drivers()).find((x) => x.id === nigar.id)!.memberId).toBe(n.id);
   expect((await drivers()).length).toBe(2);
+  // Two listed drivers with one name: no guess, the new sign-in gets a row of its own.
+  await addDriver(db, owner, { name: 'Rauf', about: 'white Camry' });
+  await addDriver(db, owner, { name: 'Rauf', about: 'black Prius' });
+  const rauf = await invite(db, owner, { name: 'Rauf', email: `rauf-${tag}@team.example`, role: 'driver' });
+  const raufs = (await drivers()).filter((x) => x.name === 'Rauf');
+  expect(raufs.length).toBe(3);
+  expect(raufs.filter((x) => x.memberId === rauf.id).map((x) => x.about)).toEqual(['']);
+  await removeMember(db, owner, rauf.id);
   await removeMember(db, owner, n.id);
   expect((await drivers()).find((x) => x.id === nigar.id)!.memberId).toBeNull(); // still listed, sign-in gone
   await expect(invite(db, owner, { name: 'Elvin', email: driverEmail, role: 'staff' })).rejects.toMatchObject({ code: 'already_on_team' });
