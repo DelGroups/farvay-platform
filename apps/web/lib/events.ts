@@ -73,14 +73,26 @@ export const zoneSampleLeft = (e: EventItem, si: number, z: Zone) => Math.max(0,
 export const seatLabel = (s: Seat) => `${s.partName}, row ${s.row}, seat ${s.num}`;
 export const bandName = (b: Band) => BAND[b];
 
-/** When a session starts (Baku is UTC+4 all year). */
-export const sessionStart = (e: EventItem, si: number) => new Date(`${e.ses[si]![0]}T${e.ses[si]![1]}:00+04:00`);
+/** Today's date in Baku (UTC+4 all year), as YYYY-MM-DD. */
+export const bakuToday = (now: Date) => new Date(now.getTime() + 4 * 3_600_000).toISOString().slice(0, 10);
 
-/** Until when a ticket for this session can be cancelled, or null when it cannot. */
-export function eventCancelUntil(e: EventItem, si: number) {
-  if (!e.cancelRule) return null;
-  return new Date(sessionStart(e, si).getTime() - e.cancelRule.hoursBefore * 3_600_000);
+/**
+ * The sessions as real dates. The sample programme rolls, like the approved page: each date is a number of days
+ * from today in Baku, so session 1 of an event is always the same number of days ahead. Orders keep the real date.
+ */
+export function sessionsOf(e: EventItem, now: Date): [string, string][] {
+  const today = Date.parse(bakuToday(now));
+  return e.ses.map(([n, t]) => [new Date(today + n * 86_400_000).toISOString().slice(0, 10), t]);
 }
 
-/** Session number from a date and time, or -1. */
-export const sessionIndex = (e: EventItem, day: string, time: string) => e.ses.findIndex(([d, t]) => d === day && t === time);
+/** When a session starts (Baku is UTC+4 all year). */
+export function sessionStart(e: EventItem, si: number, now: Date) {
+  const [day, time] = sessionsOf(e, now)[si]!;
+  return new Date(`${day}T${time}:00+04:00`);
+}
+
+/** Until when a ticket for this session can be cancelled, or null when it cannot. */
+export function eventCancelUntil(e: EventItem, si: number, now: Date) {
+  if (!e.cancelRule) return null;
+  return new Date(sessionStart(e, si, now).getTime() - e.cancelRule.hoursBefore * 3_600_000);
+}

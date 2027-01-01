@@ -19,7 +19,7 @@ Sample programme: these events, halls and prices are invented to show the design
 
 ## How to book
 
-1. List: `#events`, `#events-concert`, `#events-theatre`, `#events-kids`; add `-dMMDD` for one day, for example `#events-all-d0109`.
+1. List: `#events`, `#events-concert`, `#events-theatre`, `#events-kids`; add `-dMMDD` for one day, for example `#events-all-d0109` for 9 January.
 2. Open an event: `#event-<id>`, or `#event-<id>-s2` for its second date. Choose the date, then seats on the plan, or ask for the best free seats side by side in a price band. At most 6 tickets in one order.
 3. Press Continue. The seats are kept for 10 minutes. Type name and email, pay on the bank’s page. One ticket opens for each seat.
 

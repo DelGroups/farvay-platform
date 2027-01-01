@@ -147,6 +147,7 @@
     return {
       event: e.id,
       session: S.si + 1,
+      day: e.ses[S.si] && e.ses[S.si][0],
       ...(e.hall ? { seats: c.map((x) => x.id) } : { areas }),
       expectedTotal: c.reduce((a, x) => a + x.price, 0),
     };
@@ -189,6 +190,13 @@
     })();
     holding.catch((err) => {
       toast(err.message);
+      // The sample dates moved on at midnight in Baku while the page was open: draw the dates again.
+      if (err.code === 'session_moved') {
+        S.hold = 0;
+        location.hash = eventHash();
+        setTimeout(() => location.reload(), 1500);
+        return;
+      }
       if (['seat_taken', 'not_enough_places', 'price_changed', 'not_bookable'].includes(err.code)) {
         S.hold = 0;
         location.hash = eventHash();

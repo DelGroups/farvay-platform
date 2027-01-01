@@ -24,7 +24,8 @@ export type EventItem = {
   cancel: string;
   cancelRule: { hoursBefore: number; refundPct: number } | null;
   /** [YYYY-MM-DD, HH:MM], Baku time */
-  ses: [string, string][];
+  /** [days from today in Baku, start time]: the sample programme rolls (see lib/events.ts sessionsOf). */
+  ses: [number, string][];
   hall: 'hall' | 'chamber' | null;
   price: Partial<Record<Band, number>> | null;
   zones: Zone[] | null;
@@ -53,12 +54,7 @@ export const EVENTS: EventItem[] = [
     age: 'From 3 years',
     doors: '30 minutes before',
     cancel: 'This ticket can’t be cancelled or changed.',
-    ses: [
-      ['2027-01-02', '11:00'],
-      ['2027-01-02', '14:00'],
-      ['2027-01-03', '11:00'],
-      ['2027-01-09', '11:00'],
-    ],
+    ses: [[1, '11:00'], [1, '14:00'], [2, '11:00'], [8, '11:00']],
     hall: 'chamber',
     price: {
       A: 18,
@@ -84,11 +80,7 @@ export const EVENTS: EventItem[] = [
     age: 'From 16 years',
     doors: 'One hour before',
     cancel: 'Up to 24 hours before the start you can cancel and get all of your money back. After that the ticket can’t be cancelled.',
-    ses: [
-      ['2027-01-02', '21:00'],
-      ['2027-01-07', '21:00'],
-      ['2027-01-09', '21:00'],
-    ],
+    ses: [[1, '21:00'], [6, '21:00'], [8, '21:00']],
     hall: null,
     price: null,
     zones: [
@@ -117,10 +109,7 @@ export const EVENTS: EventItem[] = [
     age: 'From 5 years',
     doors: '45 minutes before',
     cancel: 'Up to 48 hours before the start you can cancel and get 70% back. After that the ticket can’t be cancelled or changed.',
-    ses: [
-      ['2027-01-03', '12:00'],
-      ['2027-01-03', '18:00'],
-    ],
+    ses: [[2, '12:00'], [2, '18:00']],
     hall: 'hall',
     price: {
       P: 110,
@@ -150,10 +139,7 @@ export const EVENTS: EventItem[] = [
     age: 'From 12 years',
     doors: '30 minutes before',
     cancel: 'Up to 48 hours before the start you can cancel and get 70% back. After that the ticket can’t be cancelled or changed.',
-    ses: [
-      ['2027-01-06', '19:00'],
-      ['2027-01-08', '19:00'],
-    ],
+    ses: [[5, '19:00'], [7, '19:00']],
     hall: 'chamber',
     price: {
       A: 35,
@@ -182,10 +168,7 @@ export const EVENTS: EventItem[] = [
     age: 'From 6 years',
     doors: '45 minutes before',
     cancel: 'Up to 48 hours before the start you can cancel and get 70% back. After that the ticket can’t be cancelled or changed.',
-    ses: [
-      ['2027-01-08', '19:30'],
-      ['2027-01-09', '19:30'],
-    ],
+    ses: [[7, '19:30'], [8, '19:30']],
     hall: 'hall',
     price: {
       P: 140,
@@ -215,7 +198,7 @@ export const EVENTS: EventItem[] = [
     age: 'All ages. Under 16 with an adult',
     doors: 'One hour before',
     cancel: 'Up to 7 days before the start you can cancel and get all of your money back. After that the ticket can’t be cancelled.',
-    ses: [['2027-01-09', '20:00']],
+    ses: [[8, '20:00']],
     hall: null,
     price: null,
     zones: [
@@ -244,7 +227,7 @@ export const EVENTS: EventItem[] = [
     age: 'From 5 years',
     doors: '30 minutes before',
     cancel: 'This ticket can’t be cancelled or changed.',
-    ses: [['2027-01-10', '12:00']],
+    ses: [[9, '12:00']],
     hall: 'hall',
     price: {
       P: 40,
@@ -271,10 +254,7 @@ export const EVENTS: EventItem[] = [
     age: 'From 10 years',
     doors: '45 minutes before',
     cancel: 'Up to 48 hours before the start you can cancel and get 70% back. After that the ticket can’t be cancelled or changed.',
-    ses: [
-      ['2027-01-10', '18:00'],
-      ['2027-01-16', '19:00'],
-    ],
+    ses: [[9, '18:00'], [15, '19:00']],
     hall: 'hall',
     price: {
       P: 120,

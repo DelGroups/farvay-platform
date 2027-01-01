@@ -16,7 +16,7 @@ if (process.env.ALLOW_INDEXING !== '1') security.push({ key: 'X-Robots-Tag', val
 const config: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
-  outputFileTracingIncludes: { '/**': ['./designs/**', './content/**', './brand/**', './server/db/migrations/**'] },
+  outputFileTracingIncludes: { '/**': ['./designs/**', './content/**', './brand/**', './server/db/migrations/**', './public/assets/events/*.js'] },
   async headers() {
     return [
       { source: '/:path*', headers: security },

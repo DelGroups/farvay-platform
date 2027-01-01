@@ -16,19 +16,19 @@ const EV_DATA={
    "cancel": "This ticket can’t be cancelled or changed.",
    "ses": [
     [
-     "2027-01-02",
+     1,
      "11:00"
     ],
     [
-     "2027-01-02",
+     1,
      "14:00"
     ],
     [
-     "2027-01-03",
+     2,
      "11:00"
     ],
     [
-     "2027-01-09",
+     8,
      "11:00"
     ]
    ],
@@ -58,15 +58,15 @@ const EV_DATA={
    "cancel": "Up to 24 hours before the start you can cancel and get all of your money back. After that the ticket can’t be cancelled.",
    "ses": [
     [
-     "2027-01-02",
+     1,
      "21:00"
     ],
     [
-     "2027-01-07",
+     6,
      "21:00"
     ],
     [
-     "2027-01-09",
+     8,
      "21:00"
     ]
    ],
@@ -114,11 +114,11 @@ const EV_DATA={
    "cancel": "Up to 48 hours before the start you can cancel and get 70% back. After that the ticket can’t be cancelled or changed.",
    "ses": [
     [
-     "2027-01-03",
+     2,
      "12:00"
     ],
     [
-     "2027-01-03",
+     2,
      "18:00"
     ]
    ],
@@ -149,11 +149,11 @@ const EV_DATA={
    "cancel": "Up to 48 hours before the start you can cancel and get 70% back. After that the ticket can’t be cancelled or changed.",
    "ses": [
     [
-     "2027-01-06",
+     5,
      "19:00"
     ],
     [
-     "2027-01-08",
+     7,
      "19:00"
     ]
    ],
@@ -183,11 +183,11 @@ const EV_DATA={
    "cancel": "Up to 48 hours before the start you can cancel and get 70% back. After that the ticket can’t be cancelled or changed.",
    "ses": [
     [
-     "2027-01-08",
+     7,
      "19:30"
     ],
     [
-     "2027-01-09",
+     8,
      "19:30"
     ]
    ],
@@ -218,7 +218,7 @@ const EV_DATA={
    "cancel": "Up to 7 days before the start you can cancel and get all of your money back. After that the ticket can’t be cancelled.",
    "ses": [
     [
-     "2027-01-09",
+     8,
      "20:00"
     ]
    ],
@@ -266,7 +266,7 @@ const EV_DATA={
    "cancel": "This ticket can’t be cancelled or changed.",
    "ses": [
     [
-     "2027-01-10",
+     9,
      "12:00"
     ]
    ],
@@ -297,11 +297,11 @@ const EV_DATA={
    "cancel": "Up to 48 hours before the start you can cancel and get 70% back. After that the ticket can’t be cancelled or changed.",
    "ses": [
     [
-     "2027-01-10",
+     9,
      "18:00"
     ],
     [
-     "2027-01-16",
+     15,
      "19:00"
     ]
    ],
