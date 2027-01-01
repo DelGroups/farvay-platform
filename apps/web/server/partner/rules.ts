@@ -18,9 +18,9 @@ import { LEVEL_YEAR, type Partner } from './service';
  * are within its days and hours, the pickup is at least its notice away, the day is not one of the company's days off,
  * and one of its cars is ready, of the asked type, at least the asked level, and takes the people and the bags.
  *
- * The price, in whole AZN: the class's fixed price, or the larger of "never below" and start + km x per km; a return
- * booked too is both ways less the rule's return %; a night pickup (22:00 to 06:00 Baku time) adds the night %; rounded;
- * then a child seat adds the rule's seat price. The name sign price is kept but applied only once the traveller can
+ * The price, in whole AZN (see rulePrice): per leg the class's fixed price, or the larger of "never below" and start +
+ * km x per km, with the night % on a leg that starts at night; a return is both legs less the return %; each child seat
+ * adds the seat price on each leg; rounded once. The name sign price is kept but applied only once the traveller can
  * ask for a sign. No rule fits: the company types the price.
  */
 
@@ -72,7 +72,7 @@ export const Rule = z
     if (r.maxKm < r.minKm) ctx.addIssue({ code: 'custom', path: ['maxKm'], message: 'The longest trip must be at least the shortest.' });
     for (const k of Object.keys(r.classes)) if (!CLASS_KEYS.includes(k)) ctx.addIssue({ code: 'custom', path: ['classes', k], message: `No such car class: ${k}.` });
     if (new Set(r.days).size !== r.days.length) ctx.addIssue({ code: 'custom', path: ['days'], message: 'A day is listed twice.' });
-    if (r.hoursFrom && r.hoursUntil && r.hoursUntil < r.hoursFrom) ctx.addIssue({ code: 'custom', path: ['hoursUntil'], message: 'Rides until must be after rides from.' });
+    if (r.hoursFrom && r.hoursUntil && r.hoursUntil === r.hoursFrom) ctx.addIssue({ code: 'custom', path: ['hoursUntil'], message: 'Rides until must differ from rides from.' });
   });
 export type Rule = z.infer<typeof Rule>;
 
@@ -147,15 +147,31 @@ type Req = Pick<typeof transferRequest.$inferSelect, 'fromPlace' | 'toPlace' | '
 const baku = (d: Date) => new Date(d.getTime() + 4 * 3600e3);
 const hhmm = (d: Date) => baku(d).toISOString().slice(11, 16);
 
-/** One rule's price for one class, before the seat. Exported for the tests and for the panel's "Try it". */
-export function rulePrice(rule: Pick<Rule, 'mode' | 'classes' | 'nightPct' | 'returnPct'>, cls: string, km: number, night: boolean, back: boolean) {
+/**
+ * One rule's price for one class, seats included. Each leg is priced on its own (a night leg adds the night %), a return
+ * trip takes the return % off the sum of both legs, child seats are per seat and per leg, and the total is rounded once.
+ * Exported for the tests and for the panel's "Try it".
+ */
+export function rulePrice(
+  rule: Pick<Rule, 'mode' | 'classes' | 'nightPct' | 'returnPct' | 'seat'>,
+  cls: string,
+  km: number,
+  nights: boolean[],
+  seats = 0,
+) {
   const p = rule.classes[cls];
-  if (!p) return null;
-  let z = rule.mode === 'fixed' ? p.fixed : Math.max(p.low, p.start + p.perKm * km);
-  if (!z) return null;
-  if (back) z = z * 2 * (1 - rule.returnPct / 100);
-  if (night) z *= 1 + rule.nightPct / 100;
-  return Math.round(z);
+  if (!p || !nights.length) return null;
+  const one = rule.mode === 'fixed' ? p.fixed : Math.max(p.low, p.start + p.perKm * km);
+  if (!one) return null;
+  let z = nights.reduce((a, night) => a + one * (night ? 1 + rule.nightPct / 100 : 1), 0);
+  if (nights.length > 1) z *= 1 - rule.returnPct / 100;
+  return Math.round(z + seats * rule.seat * nights.length);
+}
+
+/** Inside a rule's hours. A window that ends before it starts (22:00 to 06:00) runs over midnight. */
+export function inHours(at: string, from?: string | null, until?: string | null) {
+  if (from && until && until < from) return at >= from || at <= until;
+  return !((from && at < from) || (until && at > until));
 }
 
 /** The price the company's rules put on a request, with the rule and the car, or why there is none. */
@@ -179,16 +195,21 @@ export function priceFromRules(
   if (set.daysOff.some((d) => d.day === day)) return { skip: 'day_off' };
   const weekday = (baku(r.pickupAt).getUTCDay() + 6) % 7;
   const at = hhmm(r.pickupAt);
-  const night = at < '06:00' || at >= '22:00';
+  const isNight = (d: Date) => {
+    const t = hhmm(d);
+    return t < '06:00' || t >= '22:00';
+  };
+  // Each leg has its own night: the way there from the pickup time, the way back from the return time.
+  const nights = back ? [isNight(r.pickupAt), isNight(shape.returnAt!)] : [isNight(r.pickupAt)];
   const want = r.level as Level;
   const seats = r.childSeats as { baby: number; toddler: number; booster: number };
-  const anySeat = seats.baby + seats.toddler + seats.booster > 0;
+  const seatCount = seats.baby + seats.toddler + seats.booster;
   for (const rule of set.rules) {
     if (!rule.on) continue;
     if (!((covers(rule.from, a) && covers(rule.to, b)) || (rule.both && covers(rule.from, b) && covers(rule.to, a)))) continue;
     if (road.km < rule.minKm || road.km > rule.maxKm) continue;
     if (!rule.days.includes(weekday)) continue;
-    if ((rule.hoursFrom && at < rule.hoursFrom) || (rule.hoursUntil && at > rule.hoursUntil)) continue;
+    if (!inHours(at, rule.hoursFrom, rule.hoursUntil)) continue;
     if (r.pickupAt.getTime() - now.getTime() < rule.noticeHours * 3600e3) continue;
     const car = cars
       .filter((c) => rule.cars.includes(c.id) && c.car === r.car && LEVEL_RANK[c.level] >= LEVEL_RANK[want] && c.year >= (LEVEL_YEAR[want] ?? 2018))
@@ -198,9 +219,9 @@ export function priceFromRules(
       })
       .sort((x, y) => LEVEL_RANK[x.level] - LEVEL_RANK[y.level] || y.year - x.year)[0];
     if (!car) continue;
-    const base = rulePrice(rule, `${car.car}.${car.level}`, road.km, night, back);
-    if (!base) continue;
-    return { ruleId: rule.id, car, total: base + (anySeat ? rule.seat : 0), km: road.km };
+    const total = rulePrice(rule, `${car.car}.${car.level}`, road.km, nights, seatCount);
+    if (!total) continue;
+    return { ruleId: rule.id, car, total, km: road.km };
   }
   return { skip: 'no_rule_fits' };
 }

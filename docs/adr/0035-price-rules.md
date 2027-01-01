@@ -22,11 +22,13 @@ price ready to send, and with automatic offers switched on it goes out by itself
   are placed in an area on the server (`areaOf`); an unknown place or road gives no price.
 - The first rule in the company's order that fits gives the price. A rule fits when it is on; both ends of the trip are in
   its areas (either way round if it says so); the road's kilometres are within its range; the pickup's weekday and time
-  (Baku) are within its days and hours; the pickup is at least its notice away; the day is not a day off; and one of its
+  (Baku) are within its days and hours (hours that end before they start, such as 22:00 to 06:00, run over midnight); the pickup is at least its notice away; the day is not a day off; and one of its
   cars is ready, of the asked type, at least the asked level, new enough for it, and takes the people and the bags.
-- Price in whole AZN: the fixed price, or the larger of "never below" and start + km x per km; a return booked too is
-  both ways less the return %; a night pickup (22:00 to 06:00 Baku) adds the night %; rounded; then a child seat adds the
-  seat price. The name sign price is stored but not applied until travellers can ask for a sign. Stops and hours are
+- Price in whole AZN: each leg is the fixed price, or the larger of "never below" and start + km x per km, plus the night %
+  when that leg starts at night (22:00 to 06:00 Baku; the way back is judged by its own return time); a return booked too
+  is the sum of both legs less the return %; each child seat adds the seat price on each leg; rounded once at the end.
+- The car is the company's cheapest fitting car, which can be a higher level than asked (a comfort car for an economy
+  request). The price is then that higher class's price, because that is the car the company sends. The name sign price is stored but not applied until travellers can ask for a sign. Stops and hours are
   priced by a person.
 - The server works out the price for each open request (`fromRules` on `GET /api/v1/partner/requests`). The panel shows
   it; it never decides the price itself. The panel's "Try your prices" is only a preview.

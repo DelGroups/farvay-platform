@@ -61,7 +61,8 @@ export async function assignRide(db: Db, p: Partner, bookingId: string, input: z
     const [current] = await tx.select().from(ride).where(eq(ride.bookingId, b.id));
     if (current && current.step !== 'assigned') throw new ApiError(409, 'ride_started', 'The driver is already on the way. Call Ride2Room support to change it.');
 
-    const [car] = await tx.select().from(partnerCar).where(and(eq(partnerCar.id, input.carId), eq(partnerCar.providerId, p.company.id)));
+    // The car and driver rows are locked, so two offices giving two rides to the same driver at once are checked one by one.
+    const [car] = await tx.select().from(partnerCar).where(and(eq(partnerCar.id, input.carId), eq(partnerCar.providerId, p.company.id))).for('update');
     if (!car || car.status === 'removed') throw notFound('car');
     if (car.status !== 'ready') throw new ApiError(422, 'car_not_ready', 'This car is still waiting for its check.');
     if (car.car !== r.car) throw new ApiError(422, 'wrong_car_type', `The traveller asked for a ${r.car}.`);
@@ -71,7 +72,8 @@ export async function assignRide(db: Db, p: Partner, bookingId: string, input: z
     const [driver] = await tx
       .select()
       .from(partnerDriver)
-      .where(and(eq(partnerDriver.id, input.driverId), eq(partnerDriver.providerId, p.company.id), eq(partnerDriver.status, 'active')));
+      .where(and(eq(partnerDriver.id, input.driverId), eq(partnerDriver.providerId, p.company.id), eq(partnerDriver.status, 'active')))
+      .for('update');
     if (!driver) throw notFound('driver');
 
     // The same driver or car on another paid ride that overlaps this one: the office is told, and may give it anyway.
@@ -82,12 +84,14 @@ export async function assignRide(db: Db, p: Partner, bookingId: string, input: z
         .innerJoin(booking, eq(booking.id, ride.bookingId))
         .innerJoin(transferRequest, eq(transferRequest.id, booking.requestId))
         .where(and(eq(ride.providerId, p.company.id), ne(ride.bookingId, b.id), ne(ride.step, 'done'), eq(booking.status, 'paid')));
-      const start = r.pickupAt.getTime();
+      // A return trip is busy twice: from the pickup and from the return time, each for the road's minutes.
+      const windows = (q: typeof r) => {
+        const m = busyMinutes(q) * 6e4;
+        return [q.pickupAt, ...(q.returnAt ? [q.returnAt] : [])].map((d) => [d.getTime(), d.getTime() + m] as const);
+      };
+      const mine = windows(r);
       const clash = others.find(
-        (x) =>
-          (x.driverId === driver.id || x.carId === car.id) &&
-          start < x.r.pickupAt.getTime() + busyMinutes(x.r) * 6e4 &&
-          x.r.pickupAt.getTime() < start + busyMinutes(r) * 6e4,
+        (x) => (x.driverId === driver.id || x.carId === car.id) && windows(x.r).some(([a, b]) => mine.some(([c, d]) => c < b && a < d)),
       );
       if (clash)
         throw new ApiError(

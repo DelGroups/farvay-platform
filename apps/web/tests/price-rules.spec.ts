@@ -56,7 +56,17 @@ test('the first rule that fits prices a request, on the server', async () => {
   expect(priceFromRules(set, [camry], req({ pickupAt: at('2027-01-05T19:00:00Z') }), CAPACITY_SAMPLE, now)).toMatchObject({ total: 33 });
   expect(priceFromRules(set, [camry], req({ childSeats: { baby: 0, toddler: 1, booster: 0 } }), CAPACITY_SAMPLE, now)).toMatchObject({ total: 33 });
   expect(priceFromRules(set, [camry], req({ returnAt: at('2027-01-07T10:00:00Z') }), CAPACITY_SAMPLE, now)).toMatchObject({ total: 51 });
-  expect(rulePrice(rule({ mode: 'fixed' }), 'sedan.comfort', 23, false, false)).toBe(32);
+  expect(rulePrice(rule({ mode: 'fixed' }), 'sedan.comfort', 23, [false])).toBe(32);
+  // Seats are per seat and per leg: two seats on a return = 4 x 5.
+  expect(priceFromRules(set, [camry], req({ childSeats: { baby: 1, toddler: 1, booster: 0 } }), CAPACITY_SAMPLE, now)).toMatchObject({ total: 38 });
+  expect(priceFromRules(set, [camry], req({ returnAt: at('2027-01-07T10:00:00Z'), childSeats: { baby: 1, toddler: 1, booster: 0 } }), CAPACITY_SAMPLE, now)).toMatchObject({ total: 71 });
+  // Night is worked out per leg: a day ride there and a night ride back = (28.4 + 28.4 x 1.15) x 0.9 = 54.9 -> 55.
+  expect(priceFromRules(set, [camry], req({ returnAt: at('2027-01-07T19:00:00Z') }), CAPACITY_SAMPLE, now)).toMatchObject({ total: 55 });
+  // A night-only rule runs over midnight: 22:00 to 06:00 takes 23:00 and 02:00, not 14:00.
+  const nightOnly = { ...set, rules: [rule({ hoursFrom: '22:00', hoursUntil: '06:00' })] };
+  expect(priceFromRules(nightOnly, [camry], req({ pickupAt: at('2027-01-05T19:00:00Z') }), CAPACITY_SAMPLE, now)).toMatchObject({ total: 33 });
+  expect(priceFromRules(nightOnly, [camry], req({ pickupAt: at('2027-01-05T22:00:00Z') }), CAPACITY_SAMPLE, now)).toMatchObject({ ruleId: 'airport' });
+  expect(priceFromRules(nightOnly, [camry], req(), CAPACITY_SAMPLE, now)).toEqual({ skip: 'no_rule_fits' });
   // Skipped: a day off, a weekday not in the rule, outside its hours, too little notice, too far, no car of that class or
   // a lower level, too many people, stops or hours, a switched off rule.
   expect(priceFromRules({ ...set, daysOff: [{ day: '2027-01-05', label: 'Service day' }] }, [camry], req(), CAPACITY_SAMPLE, now)).toEqual({ skip: 'day_off' });
