@@ -171,7 +171,15 @@
       ad: back ? r.to : r.from,
       need: shapeOf(r).concat(needs(r), otherBig(r.luggage)),
       dur: r.kind === 'hourly' ? (r.hours || 1) * 60 : r.minutes || 45,
+      // What happened, from the server's events (oldest first; the page shows the newest on top).
+      hist: (b.history || []).map((h) => [h.by === 'traveller' && !/traveller/i.test(h.text) ? `${h.text}, by the traveller` : h.text, whenText(h.at)]),
     };
+  }
+  function whenText(iso) {
+    const d = new Date(new Date(iso).getTime() + 4 * 3600e3);
+    const n = dayOff(iso);
+    const day = n === 0 ? 'Today' : n === -1 ? 'Yesterday' : `${d.getUTCDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]}`;
+    return `${day}, ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
   }
   const fill = (list, items) => list.splice(0, list.length, ...items);
 

@@ -43,6 +43,10 @@ test('the company gives the ride to a driver, the driver boards the traveller wi
   await page.locator('#f-as input[name=as][value=elvin]').check();
   await page.locator('#f-as button[type=submit]').click();
   await expect(page.locator('#toasts')).toContainText('has the ride on their phone');
+  // The booking's history comes from the server's events.
+  await page.reload();
+  await expect(page.locator('#main')).toContainText('Given to a driver and car');
+  await expect(page.locator('#main')).toContainText('Paid by the traveller to Ride2Room');
   await expect.poll(async () => (await (await tr.get(`/api/v1/bookings/${booking.id}`)).json()).ride?.step ?? null, { timeout: 10000 }).toBe('assigned');
 
   // The traveller's trip page shows the real driver, car, plate and code.
