@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { askName } from '@/components/lobby/askName';
 import { Avatar } from '@/components/lobby/Avatar';
 import { Icon, Note, Screen, SoftButton, T, TopBar, s } from '@/components/ui';
@@ -38,23 +38,38 @@ export default function LobbyChatScreen() {
   useEffect(() => {
     if (!tid) return;
     let on = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let quietSince = Date.now();
     const path = `/api/v1/community/threads/${encodeURIComponent(tid)}`;
+    // Every 4 s while open; every 15 s after 3 quiet minutes; paused while the app is in the background; stops if gone.
+    const next = () => {
+      if (on && AppState.currentState === 'active') timer = setTimeout(read, Date.now() - quietSince > 180_000 ? 15_000 : 4_000);
+    };
     async function read() {
       try {
         const after = lastRef.current;
         const r = await api<LobbyChat>(after ? `${path}?after=${encodeURIComponent(after)}` : path);
         if (!on) return;
+        if (r.messages.some((m) => !m.mine) || !after) quietSince = Date.now();
         setChat({ id: r.id, state: r.state, with: r.with });
         setMsgs((m) => addMessages(m, r.messages));
       } catch (e) {
-        if (on && e instanceof ApiError && e.status === 404) setErr('This conversation is gone.');
+        if (on && e instanceof ApiError && e.status === 404) {
+          setErr('This conversation is gone.');
+          on = false;
+        }
       }
+      next();
     }
+    const sub = AppState.addEventListener('change', (st) => {
+      clearTimeout(timer);
+      if (st === 'active' && on) read();
+    });
     read();
-    const t = setInterval(read, 4000);
     return () => {
       on = false;
-      clearInterval(t);
+      clearTimeout(timer);
+      sub.remove();
     };
   }, [tid]);
   useEffect(() => {
