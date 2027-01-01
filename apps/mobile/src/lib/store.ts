@@ -62,7 +62,31 @@ export async function saveMe(me: CachedMe | null): Promise<void> {
   else await AsyncStorage.removeItem(ME_KEY);
 }
 
-/** On sign-out, a lapsed session or another person signing in, the phone forgets the traveller's tickets and name. */
+/** The last list of trips, so bookings still show with no internet (Offline screen). Tied to its owner like the tickets. */
+const TRIPS_KEY = 'r2r.trips.v1';
+export async function saveTripsCache(userId: string, trips: unknown): Promise<void> {
+  await AsyncStorage.setItem(TRIPS_KEY, JSON.stringify({ userId, trips, savedAt: new Date().toISOString() }));
+}
+export async function loadTripsCache<T>(userId: string | null | undefined): Promise<{ trips: T; savedAt: string } | null> {
+  if (!userId) return null;
+  try {
+    const x = JSON.parse((await AsyncStorage.getItem(TRIPS_KEY)) ?? 'null') as { userId: string; trips: T; savedAt: string } | null;
+    return x && x.userId === userId ? { trips: x.trips, savedAt: x.savedAt } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Small first-run choices that are not personal: welcome seen, our own location and notification notes shown. */
+export type Flag = 'welcomed' | 'askedLocation' | 'askedPush';
+export async function getFlag(f: Flag): Promise<boolean> {
+  return (await AsyncStorage.getItem(`r2r.flag.${f}`)) === '1';
+}
+export async function setFlag(f: Flag): Promise<void> {
+  await AsyncStorage.setItem(`r2r.flag.${f}`, '1');
+}
+
+/** On sign-out, a lapsed session or another person signing in, the phone forgets the traveller's tickets, trips and name. */
 export async function forgetAll(): Promise<void> {
-  await AsyncStorage.multiRemove([TICKETS_KEY, ME_KEY, 'r2r.tickets.v1']);
+  await AsyncStorage.multiRemove([TICKETS_KEY, ME_KEY, TRIPS_KEY, 'r2r.tickets.v1']);
 }

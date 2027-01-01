@@ -6,13 +6,16 @@ export function useApi<T>(path: string | null, every?: number) {
   const [got, setGot] = useState<{ path: string; data: T | null; error: ApiError | null } | null>(null);
   const alive = useRef(true);
 
-  const load = useCallback(async () => {
-    if (!path) return;
+  /** Reads again; resolves with the new data (null when the read failed). */
+  const load = useCallback(async (): Promise<T | null> => {
+    if (!path) return null;
     try {
       const d = await api<T>(path);
       if (alive.current) setGot({ path, data: d, error: null });
+      return d;
     } catch (e) {
       if (alive.current) setGot((g) => ({ path, data: g?.path === path ? g.data : null, error: e as ApiError }));
+      return null;
     }
   }, [path]);
 

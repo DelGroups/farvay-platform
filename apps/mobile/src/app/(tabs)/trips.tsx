@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Badge, Card, Icon, Loading, MainButton, Note, Screen, Segmented, T, s } from '@/components/ui';
 import type { IconName } from '@/components/icons';
@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { azn, dayLabel } from '@/lib/format';
 import { photoFor } from '@/lib/images';
 import { openSite } from '@/lib/site';
-import { savedTickets, type SavedTicket } from '@/lib/store';
+import { loadTripsCache, savedTickets, saveTripsCache, type SavedTicket } from '@/lib/store';
 import { C, R } from '@/lib/theme';
 import type { TripItem, Trips } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -35,9 +35,15 @@ export default function TripsTab() {
   const [tab, setTab] = useState<Tab>('upcoming');
   const trips = useApi<Trips>(me ? '/api/v1/me/trips' : null, 20_000);
   const [offline, setOffline] = useState<SavedTicket[]>([]);
+  const [cached, setCached] = useState<{ trips: Trips; savedAt: string } | null>(null);
+  // The last good list stays on the phone (owner's id attached), so bookings still show with no internet.
+  useEffect(() => {
+    if (me && trips.data) saveTripsCache(me.id, trips.data);
+  }, [me, trips.data]);
   useFocusEffect(
     useCallback(() => {
       savedTickets(me?.id).then(setOffline);
+      loadTripsCache<Trips>(me?.id).then(setCached);
       trips.reload();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [me?.id]),
@@ -51,14 +57,23 @@ export default function TripsTab() {
       </Screen>
     );
 
-  const list = tab === 'upcoming' ? (trips.data?.upcoming ?? []) : tab === 'past' ? (trips.data?.past ?? []) : [];
+  const noInternet = noNet || trips.error?.status === 0;
+  const shown = trips.data ?? (noInternet ? (cached?.trips ?? null) : null);
+  const list = tab === 'upcoming' ? (shown?.upcoming ?? []) : tab === 'past' ? (shown?.past ?? []) : [];
   return (
     <Screen>
       <T size={32} w={700} a11y="header">Trips</T>
+      {noInternet ? (
+        <View style={[s.row, { backgroundColor: C.ink, borderRadius: R.card, padding: 16, gap: 12 }]} accessibilityRole="alert">
+          <Icon name="off" size={22} color={C.white} />
+          <T size={15} w={500} color={C.white} style={{ flex: 1 }}>No internet. Your tickets and bookings saved on this phone still open.</T>
+        </View>
+      ) : null}
       <Segmented<Tab> label="Trips" value={tab} onChange={setTab} items={[['upcoming', 'Upcoming'], ['past', 'Past'], ['plans', 'Plans']]} />
-      {trips.loading && !trips.data ? <Loading /> : null}
-      {trips.error && !trips.data ? <Note tone="bad">{trips.error.message}</Note> : null}
-      {(noNet || (trips.error && !trips.data)) && offline.length ? (
+      {trips.loading && !trips.data && !noInternet ? <Loading /> : null}
+      {trips.error && !trips.data && !noInternet ? <Note tone="bad">{trips.error.message}</Note> : null}
+      {noInternet && cached && !trips.data ? <T size={13} color={C.muted}>{`Bookings as of ${dayLabel(cached.savedAt.slice(0, 10))}. New rides and offers need a connection.`}</T> : null}
+      {(noInternet || (trips.error && !trips.data)) && offline.length ? (
         <>
           <T size={15} w={600} color={C.muted}>Saved on this phone</T>
           {offline.map((t) => (
@@ -71,7 +86,7 @@ export default function TripsTab() {
         </>
       ) : null}
 
-      {tab === 'upcoming' && trips.data?.requests.length ? (
+      {tab === 'upcoming' && !noInternet && trips.data?.requests.length ? (
         <>
           <T size={15} w={600} color={C.muted}>Waiting for offers</T>
           {trips.data.requests.map((r) => (
@@ -94,7 +109,7 @@ export default function TripsTab() {
         const w = WORD[t.status] ?? { label: t.status.replace(/_/g, ' '), tone: 'quiet' as const };
         const saved = t.kind === 'ticket' && offline.some((o) => o.orderId === t.id);
         return (
-          <Card key={`${t.kind}-${t.id}`} onPress={() => open(t)} style={[s.row, { padding: 14, gap: 14 }]} label={`${t.title}, ${w.label}`}>
+          <Card key={`${t.kind}-${t.id}`} onPress={noInternet && t.kind !== 'ticket' ? undefined : () => open(t)} style={[s.row, { padding: 14, gap: 14 }]} label={`${t.title}, ${w.label}`}>
             {t.kind === 'transfer' ? (
               <View style={{ width: 72, height: 72, borderRadius: 14, backgroundColor: C.sunk, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={ICON[t.kind] ?? 'bag'} />
@@ -115,8 +130,14 @@ export default function TripsTab() {
         );
       })}
 
-      {tab !== 'plans' && trips.data && !list.length && !(tab === 'upcoming' && trips.data.requests.length) ? (
+      {tab !== 'plans' && shown && !list.length && !(tab === 'upcoming' && shown.requests.length) ? (
         <Note action={tab === 'upcoming' ? { label: 'Book a ride', onPress: () => router.push('/ride') } : undefined}>{tab === 'upcoming' ? 'Nothing booked yet.' : 'No past trips yet.'}</Note>
+      ) : null}
+      {tab === 'plans' ? (
+        <Card onPress={() => router.push('/day')} style={{ padding: 16, gap: 6, borderRadius: R.card }} label="Your days in Baku">
+          <T size={17} w={600}>Your days in Baku</T>
+          <T size={13} color={C.muted}>What you booked, hour by hour, with the walk between places.</T>
+        </Card>
       ) : null}
       {tab === 'plans' ? (
         <Card onPress={() => router.push('/planner')} style={{ padding: 16, gap: 6, borderRadius: R.card }} label="Plan a trip">

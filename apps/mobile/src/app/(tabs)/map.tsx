@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAskLocation } from '@/components/Ask';
 import { CityMap } from '@/components/CityMap';
 import { Chip, Icon, SoftButton, T, s } from '@/components/ui';
 import { photoFor } from '@/lib/images';
@@ -22,9 +23,16 @@ export default function MapTab() {
   const [sel, setSel] = useState<string | null>('maiden-tower');
   const list = SIGHTS.filter((x) => !q.trim() || x.name.toLowerCase().includes(q.trim().toLowerCase()));
   const x = SIGHTS.find((p) => p.id === sel);
+  // Our own note first, then the phone's prompt; the blue dot shows only once location is allowed.
+  const { ask, sheet } = useAskLocation();
+  const [showMe, setShowMe] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web') ask().then(setShowMe);
+  }, [ask]);
   return (
     <View style={{ flex: 1 }}>
-      <CityMap sights={list} selected={sel} onSelect={setSel} />
+      {sheet}
+      <CityMap sights={list} selected={sel} onSelect={setSel} showMe={showMe} />
       <SafeAreaView edges={['top']} style={{ position: 'absolute', left: 0, right: 0, top: 0 }} pointerEvents="box-none">
         <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 10 }} pointerEvents="box-none">
           <View style={[s.soft, s.row, { height: 52, borderRadius: R.field, paddingHorizontal: 16, gap: 10 }]}>

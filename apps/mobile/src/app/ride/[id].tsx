@@ -4,7 +4,6 @@ import { Pressable, View } from 'react-native';
 import { Badge, Card, Hair, Loading, MainButton, Note, Screen, SoftButton, Star, T, TopBar, s } from '@/components/ui';
 import { api } from '@/lib/api';
 import { azn, bakuWhen, inMinutes, peopleBags } from '@/lib/format';
-import { openPayment } from '@/lib/pay';
 import { C, R } from '@/lib/theme';
 import type { Booking, Offer, TransferRequest } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -33,9 +32,7 @@ export default function Offers() {
     setBusy(true);
     try {
       const h = await api<{ booking: Booking }>(`/api/v1/transfers/offers/${chosen.id}/hold`, { method: 'POST', body: {} });
-      const p = await api<{ continueUrl: string }>(`/api/v1/bookings/${h.booking.id}/payment`, { method: 'POST', body: {} });
-      await openPayment(p.continueUrl);
-      router.replace(`/booking/${h.booking.id}`);
+      router.replace(`/checkout/${h.booking.id}`);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -58,7 +55,7 @@ export default function Offers() {
   return (
     <Screen
       header={<TopBar title="Offers" />}
-      footer={chosen ? <MainButton label={`Book ${chosen.company.name} for ${azn(chosen.total)}`} onPress={book} busy={busy} a11yHint="Holds the price for you and opens the secure payment page." /> : null}
+      footer={chosen ? <MainButton label={`Book ${chosen.company.name} for ${azn(chosen.total)}`} onPress={book} busy={busy} a11yHint="Holds the price for you. You check it and pay on the next step." /> : null}
     >
       {loading && !data ? <Loading label="Loading offers" /> : null}
       {error && !data ? <Note tone="bad">{error.message}</Note> : null}

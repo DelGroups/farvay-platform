@@ -4,10 +4,12 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
+import { useAskPush } from '@/components/Ask';
 import { Badge, Card, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { dayLabel } from '@/lib/format';
 import { photoFor } from '@/lib/images';
+import { remindAt } from '@/lib/remind';
 import { useAuth } from '@/lib/auth';
 import { forgetOrder, savedTickets, saveTickets, type SavedTicket } from '@/lib/store';
 import { C } from '@/lib/theme';
@@ -21,6 +23,7 @@ export default function TicketScreen() {
   const [order, setOrder] = useState<TicketOrder | null>(null);
   const [saved, setSaved] = useState<SavedTicket[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const { offer, sheet } = useAskPush();
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -35,7 +38,12 @@ export default function TicketScreen() {
       const paid = r.order.tickets.filter((t) => t.code);
       const list = paid.map((t) => ({ userId, orderId: r.order.id, ref: r.order.ref, place: t.place.name, placeId: t.place.id, day: t.day, time: t.time, people: t.people, code: t.code!, savedAt: new Date().toISOString() }));
       await forgetOrder(r.order.id);
-      if (list.length) await saveTickets(list);
+      if (list.length) {
+        await saveTickets(list);
+        offer();
+        // A "time to leave" reminder an hour before each timed entry (Baku time).
+        for (const t of list) if (t.time) await remindAt(`ticket-${t.orderId}-${t.code}`, new Date(new Date(`${t.day}T${t.time}:00+04:00`).getTime() - 3_600_000), `${t.place} at ${t.time}`, 'Your ticket is saved on this phone and opens without internet.').catch(() => {});
+      }
       setSaved(list);
     } catch (e) {
       if ((e as { status?: number }).status === 404) {
@@ -44,7 +52,7 @@ export default function TicketScreen() {
       }
       if (!local.length) setErr((e as Error).message);
     }
-  }, [id, userId]);
+  }, [id, userId, offer]);
 
   useEffect(() => {
     const t = setTimeout(load, 0);
@@ -71,6 +79,7 @@ export default function TicketScreen() {
   const waiting = order?.status === 'awaiting_payment';
   return (
     <Screen header={<TopBar title="Your ticket" />} >
+      {sheet}
       {!order && !saved.length && !err ? <Loading /> : null}
       {err ? <Note tone="bad">{err}</Note> : null}
       {saved.map((t) => (

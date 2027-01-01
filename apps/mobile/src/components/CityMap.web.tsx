@@ -6,7 +6,7 @@ import { C } from '@/lib/theme';
 import { T } from './ui';
 
 /** Web preview only (no native map there): the credited stand-in picture and the sights as buttons. */
-export function CityMap({ sights, selected, onSelect }: { sights: Sight[]; selected: string | null; onSelect: (id: string) => void }) {
+export function CityMap({ sights, selected, onSelect }: { sights: Sight[]; selected: string | null; onSelect: (id: string) => void; showMe?: boolean }) {
   return (
     <View style={{ flex: 1, overflow: 'hidden' }}>
       <Image source={IMG.map} style={{ position: 'absolute', inset: 0 }} contentFit="cover" accessibilityLabel="Stand-in map of Baku" />
