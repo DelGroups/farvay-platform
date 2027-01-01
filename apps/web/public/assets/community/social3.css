@@ -1,0 +1,127 @@
+/* Lobby, third pass: the same header, hero, page width, titles and cards as Home, Baku and the trip planner. */
+
+/* avatars are pictures */
+.fv-avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.fv-avatar{overflow:visible}
+
+/* header: the site's own, fixed, clear over the photo and white glass below it */
+body .bar{position:sticky;top:0;z-index:40;height:56px;padding:0 10px 0 20px;gap:2px;background:rgba(255,255,255,.84);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);color:var(--ink);transition:background-color .2s,color .2s}
+body .bar .logo{height:24px;color:inherit}
+.bar .find{display:none;align-items:center;gap:10px;height:40px;padding:0 18px;margin-right:auto;border-radius:999px;background:var(--surface-raised);box-shadow:var(--soft);color:var(--ink-muted);font:400 15px/20px var(--font-sans);white-space:nowrap}
+.bar .cur{display:none;height:44px;padding:0 12px;border:0;border-radius:999px;background:none;color:inherit;font:600 16px/24px var(--font-sans);cursor:pointer}
+.bar .cur::after{content:"";display:inline-block;width:7px;height:7px;margin:0 0 3px 9px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg)}
+body.over .bar{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;color:#fff}
+body.over .bar .fv-btn--icon{color:#fff}
+body.over .bar .fv-btn--icon:hover{background:#ffffff26}
+body.over .bar .find{display:none}
+
+/* hero for the three main parts */
+.hero{display:none;position:relative;margin-top:-56px;height:300px;background:#0B1B3F;color:#fff;overflow:hidden}
+body[data-v=community] .hero,body[data-v=discover] .hero,body[data-v=sharing] .hero{display:block}
+.hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 62%}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(#0B1B3Fb3 0,#0B1B3F40 34%,#0B1B3F59 60%,#0B1B3Fd9 100%)}
+.hero .big{position:absolute;z-index:1;left:16px;top:62px;margin:0;font:700 112px/1 var(--font-sans);letter-spacing:-.045em;color:#ffffffd9}
+.hero .say{position:absolute;z-index:1;left:20px;right:20px;top:176px;font:400 17px/25px var(--font-sans);color:#fff;max-width:30ch}
+.hpanel{position:absolute;z-index:2;left:0;right:0;bottom:0;display:flex;align-items:center;gap:4px;padding:14px 12px 6px 16px;border-radius:28px 28px 0 0;background:var(--surface)}
+.hpanel .cnav{flex:1;min-width:0;margin:0}
+.hpanel .cnav a{padding:0 6px;font-size:14px}
+.hpanel .fv-btn--icon{position:relative;flex:none;background:none;box-shadow:none}
+.hpanel .n{position:absolute;top:4px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger);color:#fff;font:600 12px/18px var(--font-sans);text-align:center}
+.hpanel .np{flex:none;width:48px;height:48px;padding:0;border-radius:50%}
+.hpanel .np span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.hpanel .np .fv-icon{margin:0;width:22px;height:22px}
+body[data-v=community] .pg,body[data-v=discover] .pg,body[data-v=sharing] .pg{padding-top:4px}
+.ring{margin-top:6px}
+#sharing .two>div>.h2:first-child{margin-top:18px}
+.srch{margin-top:10px}
+
+/* Chista button, as on every page of the site */
+.chfab{display:none;position:fixed;z-index:35;right:20px;bottom:24px;place-items:center;width:52px;height:52px;border-radius:18px;background:var(--action);color:var(--on-action);box-shadow:var(--shadow-2)}
+
+/* feed cards */
+.pm ul{border-radius:0}
+.fside .sug .who small{white-space:normal}
+.post .who .fv-avatar--sm,.phd .fv-avatar{width:44px;height:44px}
+
+@media (min-width:760px){
+ .pm ul{border-radius:28px}
+ .hero{height:360px}
+ .hero .big{font-size:170px;left:36px}
+ .hero .say{top:236px;left:44px;font-size:19px;line-height:28px;max-width:40ch}
+}
+@media (min-width:1024px){
+ body .bar{height:60px;padding:0 44px;gap:0}
+ body .bar .logo{height:27px}
+ body .bar a.home{margin-right:0}
+ body .bar nav{display:flex;gap:0;margin-left:auto}
+ body .bar nav a{display:grid;place-items:center;height:44px;padding:0 16px;border:0;border-radius:999px;font:600 16px/24px var(--font-sans);color:inherit}
+ body .bar nav a:hover{background:var(--surface-sunken)}
+ body .bar nav a[aria-current=page]{background:var(--track);border:0}
+ body.over .bar nav a:hover,body.over .bar nav a[aria-current=page]{background:#ffffff2e}
+ .bar .cur{display:block;margin-left:26px}
+ .bar .find{display:inline-flex;margin-left:44px;width:292px}
+ body .bar .narrow{display:none}
+ .bar #bell{margin-left:6px}
+ .chfab{display:grid}
+ .wrap{width:min(100% - 162px,var(--content-max))}
+ .title{font-size:46px;line-height:52px;letter-spacing:-.035em}
+ .h2{font-size:30px;line-height:36px;letter-spacing:-.028em}
+ .lead{font-size:19px;line-height:29px}
+ .hero{margin-top:-60px;height:430px}
+ .hero .big{left:calc(max(81px, (100% - 1200px) / 2) - 14px);top:64px;font-size:238px}
+ .hero .say{left:max(81px, (100% - 1200px) / 2);top:286px;font-size:21px;line-height:31px}
+ .hpanel{left:50%;right:auto;bottom:28px;transform:translateX(-50%);width:min(100% - 162px,1060px);padding:8px;gap:8px;border-radius:999px;box-shadow:var(--shadow-2)}
+ .hpanel .cnav{background:none;padding:0}
+ .hpanel .cnav a{height:48px;font-size:16px}
+ .hpanel .cnav a[aria-current=page]{background:var(--track);box-shadow:none}
+ .hpanel .np{width:auto;height:48px;padding:0 26px;border-radius:999px}
+ .hpanel .np span{position:static;width:auto;height:auto;clip-path:none}
+ .hpanel .np .fv-icon{margin-left:-4px;width:18px;height:18px}
+ body[data-v=community] .pg,body[data-v=discover] .pg,body[data-v=sharing] .pg{padding-top:36px}
+ .feed2{grid-template-columns:minmax(0,640px) minmax(0,440px);gap:120px;justify-content:space-between}
+ .fside{position:sticky;top:84px;padding-top:0}
+ .fside .h3{font:650 22px/28px var(--font-sans);letter-spacing:-.02em}
+ .ring{margin-top:0;gap:14px}
+ .ring a{width:84px;font-size:14px}
+ .ring .fv-avatar,.ring .hl{width:72px;height:72px}
+ .ring a.own i{left:54px;top:54px}
+ #discover .pgrid{gap:12px}
+ #discover .pgrid a{border-radius:20px;overflow:hidden}
+ .pgrid{gap:8px}
+ .pgrid a{border-radius:16px;overflow:hidden}
+}
+@media (prefers-reduced-motion:reduce){body .bar{transition:none}}
+.v{scroll-margin-top:3000px}
+.hero>img{object-position:50% 78%}
+.hero::after{background:linear-gradient(#0B1B3Fcc 0,#0B1B3F8c 40%,#0B1B3F99 64%,#0B1B3Fe6 100%)}
+.hsrch{display:none}
+@media (min-width:1024px){
+ body .bar nav{margin:0 0 0 auto;flex:none}
+ .bar .find+nav{margin-left:auto}
+ .hero .say{max-width:64ch}
+ .hpanel .cnav{flex:none}
+ .hpanel .cnav a{flex:none;width:150px}
+ .hsrch{flex:1;display:flex;align-items:center;gap:10px;height:48px;padding:0 6px 0 22px;border-left:1px solid var(--line);color:var(--ink-muted)}
+ .hsrch input{flex:1;min-width:0;height:44px;border:0;background:none;color:var(--ink);font:400 16px/22px var(--font-sans)}
+ .hsrch input:focus{outline:0}
+ .hsrch:focus-within{box-shadow:inset 0 -2px 0 var(--ink)}
+}
+@media (min-width:1024px){.hero .say{top:304px}.hero .big{top:56px}}
+@media (min-width:1024px){
+ .hero .big{font-size:216px;top:62px}
+ .hero .say{top:300px}
+ /* one post: photo on the left, words and comments beside it */
+ .pone{max-width:none;margin-top:0}
+ .pone .post{display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);column-gap:80px;align-items:start;padding-top:8px}
+ .pone .post>*{grid-column:2}
+ .pone .post>.pm,.pone .post>.sharecard{grid-column:1;grid-row:1 / span 14;margin-top:0}
+ .pone .cap1{font-size:19px;line-height:29px;margin-top:8px}
+ /* profile: the person on the left, their posts on the right */
+ [id^="profile-"] .pg,#me .pg{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);column-gap:80px;align-items:start}
+ [id^="profile-"] .pg>.back,#me .pg>.back{grid-column:1 / -1;justify-self:start}
+ [id^="profile-"] .pg>.col,#me .pg>.col{grid-column:1;grid-row:2 / span 6;position:sticky;top:84px}
+ [id^="profile-"] .pg>.ptabs,[id^="profile-"] .pg>[role=tabpanel],#me .pg>.ptabs,#me .pg>[role=tabpanel]{grid-column:2}
+ [id^="profile-"] .ptabs,#me .ptabs{margin-top:0}
+ [id^="profile-"] .pgrid,#me .pgrid{margin-top:20px;gap:12px}
+ .pf2 .title{font-size:30px;line-height:36px}
+}

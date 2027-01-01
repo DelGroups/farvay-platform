@@ -25,9 +25,13 @@ const slot = (v: Viewer, p: Profile) => (mine(v, p) ? 'anna' : p.handle);
 /** A small label beside a sample person's name (investor preview): never mistaken for a real traveller. */
 const SAMPLE = '<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--surface-sunken,#EEF1F6);color:var(--text-muted,#5B6678);font-size:11px;font-weight:600;line-height:16px;vertical-align:1px">Sample</span>';
 
+/** Sample travellers have generated faces (credited in the footer); real travellers show their initials. */
+const SAMPLE_FACES = new Set(['aiko', 'farid', 'jonas', 'leyla', 'mariam', 'sofia', 'tomas']);
+
 export function av(p: Profile, size = '') {
   const ok = p.idCheckedAt ? `<span class="fv-avatar__ok" title="Identity checked">${I('check')}</span>` : '';
-  return `<span class="fv-avatar ${size}" data-c="${p.colour}" aria-hidden="true">${e(initials(p.name))}${ok}</span>`;
+  const face = p.sample && SAMPLE_FACES.has(p.handle) ? `<img src="/assets/community/p/av-${p.handle}.webp" alt="" width="48" height="48" loading="lazy">` : e(initials(p.name));
+  return `<span class="fv-avatar ${size}" data-c="${p.colour}" aria-hidden="true">${face}${ok}</span>`;
 }
 
 export function who(v: Viewer, p: Profile, sub?: string, link = true, size = '') {
@@ -185,7 +189,7 @@ export function postSection(v: Viewer, c: Card, comments: CommentRow[], now = ne
     `post-${p.id}`,
     `Post by ${c.author.name}`,
     `${back('#community', 'Feed')}
-<div class="col pone"><article class="post" data-by="${e(slot(v, c.author))}">
+<div class="col pone"><article class="post" data-by="${e(slot(v, c.author))}"${media(c, true) ? '' : ' style="display:block;max-width:640px"'}>
 <div class="phd">${who(v, c.author, placeAgo(c, now))}<span style="display:flex;gap:4px">${follow}${del}${more}</span></div>
 ${media(c, true)}${pacts(c)}
 ${h1(`post-${p.id}`, `<b>${e(c.author.name)}</b> <span data-cap>${e(p.caption)}</span>`, 'cap1')}
@@ -234,19 +238,6 @@ export function storySection(v: Viewer, author: Profile, stories: Card[], next: 
 `;
 }
 
-function cnav(cur: string, unread = 0) {
-  const items: [string, string][] = [
-    ['community', 'Feed'],
-    ['discover', 'Discover'],
-    ['sharing', 'Trip sharing'],
-  ];
-  return (
-    `<div class="cbar"><nav class="cnav" aria-label="${SOCIAL}">${items.map(([k, t]) => `<a href="#${k}"${k === cur ? ' aria-current=page' : ''}>${t}</a>`).join('')}</nav>` +
-    `<a class="fv-btn fv-btn--icon" href="#new-post" aria-label="New post or story">${I('plus')}</a>` +
-    `<a class="fv-btn fv-btn--icon" href="#messages" aria-label="Messages" data-msgbtn>${I('msg')}${unread ? `<span class="n" data-msgn>${unread}</span>` : ''}</a></div>`
-  );
-}
-
 export type FeedData = {
   posts: Card[];
   rings: { author: Profile; newest: Date }[];
@@ -274,8 +265,7 @@ export function feedSection(v: Viewer, d: FeedData, now = new Date()) {
   return sec(
     'community',
     SOCIAL,
-    `${h1('community', SOCIAL)}
-${cnav('community')}
+    `${h1('community', `${SOCIAL}: feed`, 'vh')}
 <div class="feed2"><div class="fmain">
 <ul class="ring" aria-label="Stories, gone after 24 hours">${own}${ring}</ul>
 ${sampleNote}${first3}${d.posts.length > 3 ? chista : ''}${rest}${empty}
@@ -300,8 +290,7 @@ export function discoverSection(posts: Card[], places: string[]) {
   return sec(
     'discover',
     'Discover',
-    `${h1('discover', SOCIAL)}
-${cnav('discover')}
+    `${h1('discover', `${SOCIAL}: discover`, 'vh')}
 <form class="srch" id="srch" role="search" method="get" action="/api/v1/community/posts" novalidate><div class="fv-control"><label class="fv-label" for="dq">A place, a traveller or a kind of trip</label><input class="fv-input" id="dq" name="q" type="search" autocomplete="off"></div></form>
 <div class="chips" role="group" aria-label="Places">${['All', ...places].map((x) => `<button class="fv-chip" type="button" data-pl="${e(x)}" aria-pressed="${x === 'All'}">${e(x)}</button>`).join('')}</div>
 <ul class="pgrid" id="dgrid">${grid}</ul>

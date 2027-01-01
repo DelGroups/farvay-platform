@@ -614,7 +614,11 @@ test.describe('page', () => {
     expect(here.map((a) => a.t)).toEqual(plan.map((a) => a.t));
     // Same place, give or take the width of a letter where the fallback font differs (the currency menu sits there elsewhere).
     here.forEach((a, i) => expect(Math.abs(a.x - plan[i]!.x)).toBeLessThan(8));
-    await expect(page.locator('#community h1')).toHaveText('Lobby');
+    await expect(page.locator('#community h1')).toHaveText('Lobby: feed');
+    await expect(page.locator('#hero .big')).toHaveText('Lobby');
+    // The phone's bottom bar has Lobby on the traveller pages, never on the work panels.
+    for (const path of ['/', '/plan', '/baku/transfers', '/account']) expect(await (await page.request.get(path)).text()).toMatch(/fv-tabbar[^]*?>Lobby<\/a>[^]*?My trips/);
+    for (const path of ['/partner', '/admin']) expect(await (await page.request.get(path)).text()).not.toMatch(/fv-tabbar[^]*?>Lobby</);
     // Travellers' own words are never renamed.
     await signIn(page.request, `lobby-${Date.now()}@example.com`);
     await page.request.patch('/api/v1/community/me', { data: { name: 'Nora Vale', home: '', languages: '', about: '' } });

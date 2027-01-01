@@ -107,6 +107,14 @@ export function withLiveMenu(html: string): string {
       .replaceAll('<li><a href="#start" aria-current="page">Trip planner</a></li>', `<li><a href="#start" aria-current="page">Trip planner</a></li><li><a href="/community">${SOCIAL}</a></li>`)
       .replace(/(?<!<li>)<a href="#start" aria-current="page">Trip planner<\/a>/g, `<a href="#start" aria-current="page">Trip planner</a><a href="/community">${SOCIAL}</a>`);
   }
+  // The phone's bottom bar: Lobby between Chista and My trips on every traveller page, as in the approved Lobby look
+  // (Del 2027-01-01). Work panels (partner, admin) have no traveller bar, so nothing changes there.
+  out = out.replace(/(<nav class="[^"]*fv-tabbar[^"]*"[^>]*>)([^]*?)(<\/nav>)/g, (m, open: string, inner: string, close: string) => {
+    const trips = /<a href="(?:\/account)?#trips"[^>]*>/.exec(inner)?.[0];
+    if (inner.includes('>Lobby<') || !trips) return m;
+    const lobby = `<a href="/community"><svg class="fv-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 A3.5 3.5 0 1 1 9 12 A3.5 3.5 0 1 1 9 5 Z M2.5 20 C2.5 16 5.5 14.5 9 14.5 C12.5 14.5 15.5 16 15.5 20"/><path class="b" d="M15.5 5.4 A3.3 3.3 0 0 1 15.5 11.6 M18 14.9 C20.2 15.6 21.5 17.3 21.5 20"/></svg>${SOCIAL}</a>`;
+    return open + inner.replace(trips, lobby + trips) + close;
+  });
   return out;
 }
 
