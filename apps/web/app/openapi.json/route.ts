@@ -314,6 +314,13 @@ const spec = {
       },
       get: { operationId: 'listTrips', summary: 'Your trips from the planner, with offers so far.', security: [{ session: [] }], responses: { '200': ok } },
     },
+    '/api/v1/support/reasons': {
+      get: {
+        operationId: 'getSupportReasons',
+        summary: 'The reasons (per kind: transfer, hotel, ticket) and wishes a "Something is wrong" case takes, in the page\u2019s words. No sign-in.',
+        responses: { '200': ok },
+      },
+    },
     '/api/v1/trips/places': {
       get: {
         operationId: 'getTripPlaces',

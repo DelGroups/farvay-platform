@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { CaseInput } from '@/server/support/service';
 
 // "Something is wrong" (ADR 0016): a traveller opens a case about their own booking; the team answers and closes it in
 // the admin panel. Another traveller, a partner and a team member without the support role are refused.
@@ -153,4 +154,19 @@ test('the account page sends "Something is wrong" as a real case', async ({ page
   await page.getByLabel(`Add to case ${c.ref}`).fill('Also the air conditioning is broken.');
   await page.getByLabel(`Add to case ${c.ref}`).press('Enter');
   await expect(page.locator('#cases28')).toContainText('Also the air conditioning is broken.');
+});
+
+test('the form’s reasons and wishes are public, in the page’s words, and a case takes them', async ({ request }) => {
+  const res = await request.get('/api/v1/support/reasons');
+  expect(res.status()).toBe(200);
+  const r = await res.json();
+  expect(r.transfer).toContainEqual({ id: 'late', text: 'The driver is late' });
+  expect(r.hotel).toContainEqual({ id: 'noroom', text: 'There is no room for me' });
+  expect(r.ticket).toContainEqual({ id: 'code', text: 'The code did not work' });
+  expect(r.wishes).toEqual([
+    { id: 'fix', text: 'Fix it' },
+    { id: 'refund', text: 'Money back' },
+    { id: 'know', text: 'I only want you to know' },
+  ]);
+  for (const w of r.wishes) expect(CaseInput.shape.wish.safeParse(w.id).success, w.id).toBe(true);
 });

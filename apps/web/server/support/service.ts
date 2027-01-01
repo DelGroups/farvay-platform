@@ -33,6 +33,19 @@ export const WHY_TEXT: Record<string, string> = {
   code: 'The code did not work',
 };
 const WISH = { fix: 'Fix it', refund: 'Money back', know: 'Only wants us to know' } as const;
+/** What the traveller picks, in the approved page's words (the team sees WISH). */
+const WISH_FOR_TRAVELLER = { fix: 'Fix it', refund: 'Money back', know: 'I only want you to know' } as const;
+
+/** The reasons and wishes of the "Something is wrong" form, for the app and agents (public; the same words as the page). */
+export function reasons() {
+  const list = (ids: readonly string[]) => ids.map((id) => ({ id, text: WHY_TEXT[id] ?? id }));
+  return {
+    transfer: list(WHY.transfer),
+    hotel: list(WHY.hotel),
+    ticket: list(WHY.ticket),
+    wishes: Object.entries(WISH_FOR_TRAVELLER).map(([id, text]) => ({ id, text })),
+  };
+}
 
 const text = z.string().trim().min(5, 'Tell us in a few words.').max(2000);
 export const CaseInput = z
