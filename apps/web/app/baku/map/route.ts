@@ -48,7 +48,7 @@ function article(p: MapPlace) {
     .map((from) => [from, m.routes[from === 'me' ? p.id : `metro1>${p.id}`]] as const)
     .filter((w): w is readonly [keyof typeof FROM, NonNullable<typeof r>] => !!w[1]);
   const walk = ways.length
-    ? `<section class="way" aria-labelledby="w-${p.id}"><h3 id="w-${p.id}">The way there, on foot</h3>${
+    ? `<details class="dir"><summary>${icon('walk', 18)}Directions</summary><section class="way" aria-labelledby="w-${p.id}"><h3 id="w-${p.id}">The way there, on foot</h3>${
         ways.length > 1
           ? `<div class="from" role="radiogroup" aria-label="Start from" hidden>${ways
               .map(([k], i) => `<button type="button" role="radio" aria-checked="${i === 0}" data-from="${k}">${FROM[k]}</button>`)
@@ -61,7 +61,7 @@ function article(p: MapPlace) {
               .map((q) => `<li>${icon(q.kind)}<span>${esc(q.text)}</span><span class="muted">${q.dist}</span></li>`)
               .join('')}</ol></div>`,
         )
-        .join('')}<p class="later">Spoken turn-by-turn on the street comes with the ${BRAND} app. On the website, the map shows the way and the steps.</p></section>`
+        .join('')}<p class="later">Spoken turn-by-turn on the street comes with the ${BRAND} app. On the website, the map shows the way and the steps.</p></section></details>`
     : '';
   return `<article class="place" id="place-${p.id}" aria-labelledby="h-${p.id}" data-id="${p.id}"><a class="back" href="#">${icon('left', 18)}All places</a>${
     p.ph ? `<img class="ph" src="${p.ph}" alt="${esc(p.alt ?? '')}" width="900" height="560" loading="lazy">` : ''
@@ -94,6 +94,7 @@ h3{margin:0;font-size:20px;line-height:26px;font-weight:650;letter-spacing:-.015
 .facts{margin:0;border-bottom:1px solid var(--line)}.facts div{display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--line)}.facts dt{flex:none;width:104px;color:var(--muted)}.facts dd{margin:0;flex:1}
 .badge{align-self:flex-start;padding:4px 12px;border-radius:14px;background:#E5EDFA;color:#1F4E9E;font-size:13px;font-weight:600}.badge.ok{background:#E3F1EC;color:#0F6B52}
 .cta{display:flex;align-items:center;justify-content:center;height:56px;border-radius:28px;background:var(--ink);color:#fff;font-weight:600;font-size:17px;text-decoration:none;box-shadow:0 1px 2px rgba(11,27,63,.24),0 8px 18px rgba(11,27,63,.18)}
+.dir>summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:24px;background:#fff;box-shadow:0 1px 2px rgba(11,27,63,.1),0 4px 12px rgba(11,27,63,.1);font-weight:600;cursor:pointer;list-style:none}.dir>summary::-webkit-details-marker{display:none}.dir[open]>summary{margin-bottom:10px}
 .way{display:flex;flex-direction:column;gap:10px;padding-top:6px}.from{display:flex;gap:4px;padding:4px;border-radius:24px;background:#E7ECF6}
 .from button{flex:1;min-height:44px;padding:4px 6px;border-radius:20px;font-weight:600;font-size:14px;line-height:18px}.from button[aria-checked=true]{background:#fff;box-shadow:0 1px 2px rgba(11,27,63,.1),0 4px 12px rgba(11,27,63,.1)}
 .walk{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pill{padding:4px 12px;border-radius:14px;background:#FEF1D6;color:#7F5200;font-weight:600}

@@ -36,3 +36,7 @@ map.
   Cloud before setting it.
 - The stand-in map is a picture of central Baku only; places outside it need a new picture or the Google map.
 - Real hours and prices for the sample places, more places and other cities come later.
+
+## Change, 2027-01-01 (Del)
+
+A place shows only its pin and short facts. The way on foot (steps and the line on the map, or Google's walking route when the key is set) appears only after the visitor presses **Directions**, a native disclosure; closing it takes the line away. The steps stay in the page's HTML, so agents still read them.

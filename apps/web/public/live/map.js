@@ -22,7 +22,7 @@
   const chips = $('.chips');
   const byId = Object.fromEntries(D.places.map((p) => [p.id, p]));
   const layers = { sight: true, eat: true, move: true, need: false, shop: false };
-  const st = { sel: null, from: 'me', cx: 0, cy: 0, S: 0.5 };
+  const st = { sel: null, from: 'me', dir: false, cx: 0, cy: 0, S: 0.5 };
   let google = null;
 
   const phone = () => matchMedia('(max-width:899px)').matches;
@@ -84,7 +84,8 @@
     world.style.transform = `translate(${size().w / 2 - st.cx * st.S}px,${size().h / 2 - st.cy * st.S}px) scale(${st.S})`;
     near.style.opacity = st.S >= 0.8 ? 1 : 0;
     pins.forEach(([p, b]) => paintPin(p, b));
-    const r = st.sel && routeOf(st.sel, st.from);
+    // The way is drawn only after the visitor presses Directions (Del, 2027-01-01): a place alone shows just its pin.
+    const r = st.sel && st.dir && routeOf(st.sel, st.from);
     const d = r ? 'M' + r.p.map(([x, y]) => `${x + O} ${y + O}`).join('L') : '';
     for (const [el, wd] of [[caseEl, 10], [lineEl, 6]]) {
       el.setAttribute('d', d);
@@ -114,14 +115,19 @@
     const p = id && byId[id];
     st.sel = p ? p.id : null;
     home.classList.toggle('off', !!p);
+    $$('details.dir').forEach((d) => {
+      if (d.closest('.place')?.dataset.id !== (p && p.id)) d.open = false;
+    });
     $$('.place').forEach((a) => a.classList.toggle('on', a.dataset.id === st.sel));
     if (p) {
       if (!routeOf(p.id, st.from)) st.from = 'me';
       showFrom();
-      const r = routeOf(p.id, st.from);
-      if (r) fit(r);
-      else Object.assign(st, { cx: p.x + O, cy: p.y + O, S: 0.8 });
       const art = $(`#place-${p.id}`);
+      const dir = art && $('details.dir', art);
+      st.dir = !!(dir && dir.open);
+      const r = st.dir && routeOf(p.id, st.from);
+      if (r) fit(r);
+      else Object.assign(st, { cx: p.x + O, cy: p.y + O, S: 0.6 });
       $('#panel').scrollTop = 0;
       if (document.activeElement?.closest?.('.pin, .row')) $('h2', art)?.focus({ preventScroll: true });
     } else {
@@ -138,6 +144,18 @@
   }
 
   $$('.place h2').forEach((h) => h.setAttribute('tabindex', '-1'));
+  // Directions: open shows the way on foot and draws it; closed goes back to the place alone.
+  $$('details.dir').forEach((d) =>
+    d.addEventListener('toggle', () => {
+      if (d.closest('.place')?.dataset.id !== st.sel) return;
+      st.dir = d.open;
+      const p = byId[st.sel];
+      const r = st.dir && routeOf(st.sel, st.from);
+      if (r) fit(r);
+      else Object.assign(st, { cx: p.x + O, cy: p.y + O, S: 0.6 });
+      paint();
+    }),
+  );
   $$('.from').forEach((g) => {
     g.hidden = false;
     g.addEventListener('click', (e) => {
@@ -251,12 +269,13 @@
     const { map, marks, dir, svc, g } = google;
     marks.forEach(([p, m]) => m.setVisible(st.sel ? st.sel === p.id || (p.g === 'sight' && layers.sight) : !!layers[p.g]));
     const p = st.sel && byId[st.sel];
-    const key = p ? `${st.from}>${p.id}` : '';
+    const key = p && st.dir ? `${st.from}>${p.id}` : p ? `place>${p.id}` : '';
     if (key === google.key) return;
     google.key = key;
-    if (!p || !p.lat) {
+    if (!p || !p.lat || !st.dir) {
       dir.set('directions', null);
       if (!p) map.setCenter({ lat: D.meAt[0], lng: D.meAt[1] });
+      else if (p.lat) map.panTo({ lat: p.lat, lng: p.lon });
       return;
     }
     const start = st.from === 'me' ? { lat: D.meAt[0], lng: D.meAt[1] } : { lat: byId.metro1.lat, lng: byId.metro1.lon };

@@ -41,18 +41,27 @@ test('a person or an agent picks a place, sees its walk, and switches the start'
   const art = page.locator('#place-maiden');
   await expect(art.getByRole('heading', { name: 'Maiden Tower' })).toBeVisible();
   await expect(art.getByRole('link', { name: /Get tickets, from 19 AZN/ })).toHaveAttribute('href', '/baku/tickets/maiden-tower');
+  // A place alone shows its pin and its short facts; the way appears only after pressing Directions (Del, 2027-01-01).
+  await expect(art.getByText('from Fountains Square')).toBeHidden();
+  await expect(page.locator('.line')).toHaveAttribute('d', '');
+  await art.getByText('Directions', { exact: true }).click();
   await expect(art.getByText('from Fountains Square')).toBeVisible();
   await expect(page.locator('.line')).toHaveAttribute('d', /^M[\d.]+ [\d.]+L/);
   await art.getByRole('radio', { name: 'Icherisheher metro' }).click();
   await expect(art.getByRole('radio', { name: 'Icherisheher metro' })).toHaveAttribute('aria-checked', 'true');
   await expect(art.getByText('from Icherisheher metro')).toBeVisible();
   await expect(art.getByText('from Fountains Square')).toBeHidden();
+  // Closing Directions takes the way off the map again.
+  await art.getByText('Directions', { exact: true }).click();
+  await expect(page.locator('.line')).toHaveAttribute('d', '');
 
   // A pin on the map opens a place too, and the address alone opens it after a reload.
   await art.getByRole('link', { name: 'All places' }).click();
   await expect(page.getByRole('heading', { name: 'Baku on one map' })).toBeVisible();
   await page.goto('/baku/map#place-carpet');
   await expect(page.locator('#place-carpet').getByRole('heading', { name: 'Carpet Museum' })).toBeVisible();
+  await expect(page.locator('.line')).toHaveAttribute('d', ''); // no way drawn until Directions is pressed
+  await page.locator('#place-carpet').getByRole('link', { name: 'All places' }).click();
   await page.getByRole('button', { name: /^Maiden Tower,/ }).click();
   await expect(page).toHaveURL(/#place-maiden$/);
   await page.getByRole('button', { name: 'Zoom in' }).click();
