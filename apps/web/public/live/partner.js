@@ -284,15 +284,27 @@
     if (typeof DAY === 'object') fill((DAY.tour = DAY.tour || []), []);
     if (typeof REV === 'object') REV.tour = [];
   }
+  const sendingTour = new Set();
   function sendTour(id, v) {
-    const body = { price: Number(v.az), includes: { tickets: !!v.tk, lunch: !!v.ln, carYear: Number(v.yr) || 2023, langs: v.lg || [] } };
+    if (sendingTour.has(id)) return; // one price at a time for a request
+    const back = (t) => {
+      delete S.sent[id];
+      toast(t);
+      draw(1);
+    };
+    if (!Number(v.yr)) return back('Give the car’s year');
+    if (!v.lg || !v.lg.length) return back('Choose the guide’s languages');
+    sendingTour.add(id);
+    const body = { price: Number(v.az), includes: { tickets: !!v.tk, lunch: !!v.ln, carYear: Number(v.yr), langs: v.lg } };
     if (v.nt) body.includes.note = String(v.nt).slice(0, 200);
     call('POST', `/api/v1/partner/tour/requests/${encodeURIComponent(id)}/offers`, body, key()).then(
       (res) => {
         const o = res && res.offer;
+        sendingTour.delete(id);
         if (o && S.sent[id]) Object.assign(S.sent[id], { oid: o.id, until: o.validUntil ? hhmm(o.validUntil) : S.sent[id].until });
       },
       (err) => {
+        sendingTour.delete(id);
         delete S.sent[id];
         toast(err.message);
         loadTour().then(draw, () => {});
