@@ -101,8 +101,13 @@ export async function trips(db: Db, userId: string, now = new Date()) {
   const tours = await db.select().from(tourBooking).where(eq(tourBooking.customerId, userId)).orderBy(desc(tourBooking.createdAt)).limit(100);
   const written = new Set((await db.select({ k: review.kind, id: review.bookingId }).from(review).where(eq(review.customerId, userId))).map((r) => `${r.k}:${r.id}`));
   const joined = stays.length
-    ? new Set((await db.select({ l: provider.listing }).from(provider).where(inArray(provider.listing, [...new Set(stays.map((h) => h.hotelId))]))).map((r) => r.l))
-    : new Set<string | null>();
+    ? new Map((await db.select({ l: provider.listing, at: provider.createdAt }).from(provider).where(inArray(provider.listing, [...new Set(stays.map((h) => h.hotelId))]))).map((r) => [r.l, r.at]))
+    : new Map<string | null, Date>();
+  // Only the company that sold the stay (it held the hotel when the stay was booked), as writeReview checks.
+  const soldBy = (h: typeof hotelBooking.$inferSelect) => {
+    const at = joined.get(h.hotelId);
+    return !!at && h.createdAt >= at;
+  };
   const rate = (kind: 'ride' | 'tour' | 'hotel', id: string, can: boolean, base: string) =>
     written.has(`${kind}:${id}`) ? { review: 'done' as const, rl: `${base}/review` } : can ? { review: 'can' as const, rl: `${base}/review` } : {};
   const open = await db
@@ -145,7 +150,7 @@ export async function trips(db: Db, userId: string, now = new Date()) {
         currency: h.currency,
         tab: GONE_HOTEL.includes(h.status) ? 'cancelled' : h.checkOut <= today ? 'past' : 'upcoming',
         links: { self: `/api/v1/hotels/bookings/${h.id}`, cancel: `/api/v1/hotels/bookings/${h.id}/cancel`, page: `/baku/hotels#hotel-${h.hotelId}` },
-        ...withReview(rate('hotel', h.id, h.status === 'confirmed' && h.checkOut <= today && joined.has(h.hotelId), `/api/v1/hotels/bookings/${h.id}`)),
+        ...withReview(rate('hotel', h.id, h.status === 'confirmed' && h.checkOut <= today && soldBy(h), `/api/v1/hotels/bookings/${h.id}`)),
       };
     }),
     ...orders.flatMap((o): Trip[] => {

@@ -1,5 +1,5 @@
 {
-  "id": "182b0336-3e82-4ca4-a584-dcc93e819050",
+  "id": "8afe0fd5-a04b-4b66-8064-c147ae92ffdf",
   "prevId": "12d93d04-5d4a-4a11-8cf9-d744cfa61b7b",
   "version": "7",
   "dialect": "postgresql",
@@ -3794,7 +3794,7 @@
         "booking_id": {
           "name": "booking_id",
           "type": "text",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "kind": {
@@ -3931,7 +3931,15 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "review_kind_booking_id_pk": {
+          "name": "review_kind_booking_id_pk",
+          "columns": [
+            "kind",
+            "booking_id"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

@@ -15,7 +15,7 @@ test('a traveller reviews a finished tour and a hotel stay once; nobody else can
   const tourCo = `rk-tour-${tag}`;
   const hotelCo = `rk-hotel-${tag}`;
   await db.insert(provider).values({ id: tourCo, name: 'Kind Tours', service: 'tour', sample: false });
-  await db.insert(provider).values({ id: hotelCo, name: 'Kind Hotel', service: 'hotel', sample: false, listing: `rk-h-${tag}` });
+  await db.insert(provider).values({ id: hotelCo, name: 'Kind Hotel', service: 'hotel', sample: false, listing: `rk-h-${tag}`, createdAt: new Date('2027-02-01T00:00:00Z') });
   const me = `rk-me-${tag}`;
   const stranger = `rk-x-${tag}`;
   for (const id of [me, stranger]) await db.insert(user).values({ id, name: id, email: `${id}@example.com`, emailVerified: true });
@@ -32,10 +32,12 @@ test('a traveller reviews a finished tour and a hotel stay once; nobody else can
   ]);
   const stay = `rk-h1-${tag}`;
   const listStay = `rk-h2-${tag}`;
-  const hb = { customerId: me, roomId: 'std', rate: 'flex', adults: 2, childAges: [], rooms: 1, breakfast: true, totalMinor: 30000, firstNightMinor: 10000, currency: 'AZN', payAtHotel: false, guestName: 'Anna Weber', status: 'confirmed', dueAt: now };
+  const hb = { customerId: me, roomId: 'std', rate: 'flex', adults: 2, childAges: [], rooms: 1, breakfast: true, totalMinor: 30000, firstNightMinor: 10000, currency: 'AZN', payAtHotel: false, guestName: 'Anna Weber', status: 'confirmed', dueAt: now, createdAt: new Date('2027-03-01T00:00:00Z') };
   await db.insert(hotelBooking).values([
     { ...hb, id: stay, ref: `H1${tag}`, hotelId: `rk-h-${tag}`, checkIn: '2027-03-06', checkOut: '2027-03-09' },
     { ...hb, id: listStay, ref: `H2${tag}`, hotelId: 'harbour', checkIn: '2027-03-06', checkOut: '2027-03-09' },
+    // Booked before the hotel's company joined: that company did not sell it.
+    { ...hb, id: `rk-h3-${tag}`, ref: `H3${tag}`, hotelId: `rk-h-${tag}`, checkIn: '2027-03-06', checkOut: '2027-03-09', createdAt: new Date('2027-01-15T00:00:00Z') },
   ]);
 
   const good = { stars: 5, tags: ['Good guide', 'On time'], text: 'A lovely day.' };
@@ -57,6 +59,7 @@ test('a traveller reviews a finished tour and a hotel stay once; nobody else can
   const stayGood = { stars: 4, tags: ['Quiet', 'Clean'], text: 'Quiet room.' };
   await expect(writeReview(db, me, stay, stayGood, 'hotel', new Date('2027-03-08T12:00:00Z'))).rejects.toMatchObject({ code: 'stay_not_done' });
   await expect(writeReview(db, me, listStay, stayGood, 'hotel', now)).rejects.toMatchObject({ code: 'no_company_to_review' });
+  await expect(writeReview(db, me, `rk-h3-${tag}`, stayGood, 'hotel', now)).rejects.toMatchObject({ code: 'no_company_to_review' });
   expect(await writeReview(db, me, stay, stayGood, 'hotel', now)).toMatchObject({ kind: 'hotel', stars: 4 });
 
   // The companies see their own, with the first name and initial; the public sees them by company or by hotel id.
@@ -73,6 +76,7 @@ test('a traveller reviews a finished tour and a hotel stay once; nobody else can
   expect(by(tourDone)).toMatchObject({ review: 'done', reviewLink: `/api/v1/tours/bookings/${tourDone}/review` });
   expect(by(stay)).toMatchObject({ review: 'done' });
   expect(by(listStay)!.review).toBeUndefined();
+  expect(by(`rk-h3-${tag}`)!.review).toBeUndefined();
   expect(by(group)!.review).toBeUndefined();
   expect(by(tourSoon)!.review).toBeUndefined();
 });

@@ -718,7 +718,7 @@ export const ride = pgTable('ride', {
 export const review = pgTable(
   'review',
   {
-    bookingId: text('booking_id').primaryKey(),
+    bookingId: text('booking_id').notNull(),
     /** ride | tour | hotel */
     kind: text('kind').notNull().default('ride'),
     providerId: text('provider_id')
@@ -740,7 +740,7 @@ export const review = pgTable(
     hiddenAt: timestamp('hidden_at', { withTimezone: true }),
     createdAt: created(),
   },
-  (t) => [index('review_provider').on(t.providerId, t.createdAt)],
+  (t) => [primaryKey({ columns: [t.kind, t.bookingId] }), index('review_provider').on(t.providerId, t.createdAt)],
 );
 
 /**

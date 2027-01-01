@@ -70,9 +70,10 @@ async function reviewable(db: Db, userId: string, kind: ReviewKind, bookingId: s
   }
   const [h] = await db.select().from(hotelBooking).where(and(eq(hotelBooking.id, bookingId), eq(hotelBooking.customerId, userId)));
   if (!h) throw notFound('booking');
-  // A hotel from the list that has not joined Ride2Room has no company to answer a review.
-  const [p] = await db.select({ id: provider.id }).from(provider).where(eq(provider.listing, h.hotelId));
-  return { providerId: p?.id ?? null, over: h.status === 'confirmed' && h.checkOut <= today };
+  // A hotel from the list that has not joined Ride2Room has no company to answer a review, and a company that took the
+  // hotel after the stay was booked did not sell it: it never reviews (or sees the name of) an earlier guest.
+  const [p] = await db.select({ id: provider.id, at: provider.createdAt }).from(provider).where(eq(provider.listing, h.hotelId));
+  return { providerId: p && h.createdAt >= p.at ? p.id : null, over: h.status === 'confirmed' && h.checkOut <= today };
 }
 
 /** The traveller's own review of their booking, or null. Another person's booking is a 404. */
