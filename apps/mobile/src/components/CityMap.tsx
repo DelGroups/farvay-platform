@@ -7,7 +7,7 @@ import { C } from '@/lib/theme';
 export function CityMap({ sights, selected, onSelect, showMe = false }: { sights: Sight[]; selected: string | null; onSelect: (id: string) => void; showMe?: boolean }) {
   const { city } = useCity();
   return (
-    <MapView style={{ flex: 1 }} initialRegion={{ latitude: city.centre.lat, longitude: city.centre.lng, latitudeDelta: 0.05, longitudeDelta: 0.05 }} showsUserLocation={showMe} showsMyLocationButton={showMe} accessibilityLabel={`Map of ${city.name}`}>
+    <MapView key={city.id} style={{ flex: 1 }} initialRegion={{ latitude: city.centre.lat, longitude: city.centre.lng, latitudeDelta: 0.05, longitudeDelta: 0.05 }} showsUserLocation={showMe} showsMyLocationButton={showMe} accessibilityLabel={`Map of ${city.name}`}>
       {sights.map((x) => (
         <Marker key={x.id} coordinate={{ latitude: x.lat, longitude: x.lng }} title={x.name} pinColor={x.id === selected ? C.gold : C.ink} onPress={() => onSelect(x.id)} />
       ))}

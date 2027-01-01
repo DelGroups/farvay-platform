@@ -14,3 +14,8 @@ test('services come from the city', () => {
   assert.equal(offers(tbilisi, 'transfers'), true);
   assert.equal(offers(tbilisi, 'hotels'), false);
 });
+
+test('a listed city with no services shows none; only the fallback shows all', () => {
+  assert.equal(offers({ ...tbilisi, services: [] }, 'transfers'), false);
+  assert.equal(offers(FALLBACK, 'hotels'), true);
+});

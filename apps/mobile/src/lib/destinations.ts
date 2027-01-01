@@ -36,4 +36,5 @@ export function pickCity(cities: City[] | null | undefined, chosen: string | nul
   return list.find((c) => c.id === chosen) ?? list[0]!;
 }
 
-export const offers = (c: City, service: string) => c.services.length === 0 || c.services.some((s) => s.id === service);
+/** Before the first read the fallback shows every service; a listed city shows only its own. */
+export const offers = (c: City, service: string) => c === FALLBACK || c.services.some((s) => s.id === service);
