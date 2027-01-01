@@ -43,6 +43,10 @@ per event that can give back only part of the price. Del approved the event page
   events.js). Orders keep the real date and time, so a booked seat stays on its date. An order may send the `day` it saw;
   after midnight in Baku a session number points at the next date, so a different `day` is refused with
   409 `session_moved` and the page draws its dates again.
+- `public/assets/events/data.js` and `events.js` now run on the server too (to draw the page for today). A new import
+  of those files is server code and needs review, and `data.js` must never hold text from users or partners.
+- Before `ALLOW_INDEXING=1`: the sample events must leave the JSON-LD (or be marked as samples), so search engines
+  don't list invented shows with fresh dates every day.
 - The seat plan is drawn by the page's script; agents read every seat with its label from `GET /api/v1/events/{id}` and
   from `events.md`. A server-drawn seat plan in the HTML is a follow-up.
 - Open for Del: how the ticket reaches the buyer, real seat plans from the seller, several events in one order,

@@ -14,23 +14,36 @@ type List = { kinds: string; dstrip: string; agenda: string };
 const dir = path.join(process.cwd(), 'public', 'assets', 'events');
 let code: vm.Script | undefined;
 
-/** The first list of the page (kinds, day strip, agenda) as the design draws it on the given day. */
+const drawn = new Map<string, List>();
+
+/** The first list of the page (kinds, day strip, agenda) as the design draws it on the given day. Kept per Baku date. */
 export function drawList(now: Date): List {
+  const day = new Date(now.getTime() + 4 * 3_600_000).toISOString().slice(0, 10);
+  const had = drawn.get(day);
+  if (had) return had;
+  const list = draw(now);
+  if (drawn.size > 40) drawn.clear();
+  drawn.set(day, list);
+  return list;
+}
+
+function draw(now: Date): List {
   code ??= new vm.Script(
     fs.readFileSync(path.join(dir, 'data.js'), 'utf8') + ';this.EV_DATA=EV_DATA;\n' + fs.readFileSync(path.join(dir, 'events.js'), 'utf8'),
   );
   const t = now.getTime();
-  class FixedDate extends Date {
-    constructor(...a: unknown[]) {
-      if (a.length) super(...(a as [string]));
-      else super(t);
-    }
-    static now() {
-      return t;
-    }
+  // Date as the design sees it: today is fixed; works with and without `new`.
+  const RealDate = Date;
+  function FixedDate(this: unknown, ...a: unknown[]) {
+    if (!new.target) return new RealDate(t).toString();
+    return a.length ? new RealDate(...(a as [string])) : new RealDate(t);
   }
+  FixedDate.prototype = RealDate.prototype;
+  FixedDate.now = () => t;
+  FixedDate.parse = RealDate.parse;
+  FixedDate.UTC = RealDate.UTC;
   const ctx = vm.createContext({ module: { exports: {} }, console, Date: FixedDate });
-  code.runInContext(ctx);
+  code.runInContext(ctx, { timeout: 200 }); // our own design files only (never outside input); no endless loops
   const R = (ctx.module as { exports: { kinds: (k: string, d: string) => string; dstrip: (k: string, d: string) => string; agenda: (k: string, d: string) => string } })
     .exports;
   return { kinds: R.kinds('', ''), dstrip: R.dstrip('', ''), agenda: R.agenda('', '') };
@@ -47,6 +60,15 @@ function builtOn(html: string) {
 
 /** The approved page with its list and JSON-LD dates for today. Left as it is if the page is not the one expected. */
 export function eventPageForToday(html: string, now: Date) {
+  try {
+    return forToday(html, now);
+  } catch (err) {
+    console.error('event page: served without redrawing the dates', err);
+    return html;
+  }
+}
+
+function forToday(html: string, now: Date) {
   const built = builtOn(html);
   if (!built) return html;
   const old = drawList(built);
@@ -66,6 +88,15 @@ export function eventPageForToday(html: string, now: Date) {
 
 /** The page's plain-text twin with today's dates in the table. */
 export function eventMarkdownForToday(md: string, now: Date) {
+  try {
+    return mdForToday(md, now);
+  } catch (err) {
+    console.error('events.md: served without redrawing the dates', err);
+    return md;
+  }
+}
+
+function mdForToday(md: string, now: Date) {
   return md.replace(/^(\| [^|]+ \|[^\n]*?#event-([a-z0-9-]+) \|)$/gm, (row: string, _all: string, id: string) => {
     const e = EVENTS.find((x) => x.id === id);
     if (!e) return row;
