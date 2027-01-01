@@ -24,7 +24,7 @@ Launch market: Baku, Azerbaijan (airport GYD). Website language: **English only*
 1. Every piece of work starts as a GitHub issue with acceptance criteria.
 2. Branch per issue, small PRs (aim < 400 changed lines). `main` is protected; merge only via PR with green CI and the required reviews.
 3. CI gates (all must pass): typecheck (strict), lint, unit + integration tests, Playwright end-to-end, axe accessibility, Lighthouse budgets, Semgrep, dependency audit, secret scan.
-4. Agent branches (`claude/**`) do not build Vercel previews on their own (Del, 2027-01-01, to stay inside the free plan's daily build limit; `apps/web/vercel.json`). When Del asks to see a UI change before it merges, build a preview of that branch by hand and send Del the link. `main` still deploys to production.
+4. Agent branches (`claude/**`) do not build Vercel previews on their own (Del, 2027-01-01, to stay inside the free plan's daily build limit; `apps/web/vercel.json`). When Del asks to see a UI change before it merges, build a preview of that branch by hand (Git deploys are off there, so the dashboard's Redeploy won't work: use `vercel deploy` from a checkout of the branch or the Vercel tool's create_deployment) and send Del the link. Previews share the production database and skip migrations, so first check the branch adds no migration. `main` still deploys to production.
 5. Record architecture decisions as ADRs in `docs/adr/`. Never silently change a decision recorded there.
 
 ## Hard rules
