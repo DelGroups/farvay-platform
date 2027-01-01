@@ -1,12 +1,12 @@
 import { htmlResponse, readDesign, withHead } from '@/lib/design';
+import { RENT_SOON } from '@/lib/rent-soon';
 import { SITE_URL } from '@/lib/site';
 
 export const dynamic = 'force-static';
 
 // Until the rental API is connected, the page runs on its own sample companies and nothing is booked: it says so on the
 // first page, beside the offers and at the payment step. The notes go when the live script arrives (issue 119).
-const NOTE = 'Car rental opens soon. The companies, cars and prices here are samples, and nothing is booked or charged yet.';
-const note = (cls = '') => `<p class="wholeR soonR${cls}" role="note">${NOTE}</p>`;
+const note = (cls = '') => `<p class="wholeR soonR${cls}" role="note">${RENT_SOON}</p>`;
 
 function put(html: string, anchor: string, withNote: string): string {
   if (!html.includes(anchor)) throw new Error(`Rent design has no ${anchor}`);

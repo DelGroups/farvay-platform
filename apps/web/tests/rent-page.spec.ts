@@ -16,7 +16,12 @@ test('the rental page is served whole, says it is not open yet and stays out of 
   expect(html).toMatch(/from <span class="az" data-azn="32">32 AZN<\/span> a day/);
   const md = await request.get('/baku/rent.md');
   expect(md.status()).toBe(200);
-  expect(await md.text()).toContain('# Car rental in Baku');
+  const text = await md.text();
+  expect(text).toMatch(/^# Car rental in Baku\n\n> \*\*Not open yet\.\*\* Car rental opens soon\./);
+  expect(text).toContain(SOON);
+  // The design files are drawn as "Farvay"; served, they carry the brand (ADR 0013).
+  expect(text).not.toContain('Farvay');
+  expect(md.headers()['x-robots-tag']).toBe('noindex');
 });
 
 test('an agent asks, compares, chooses one of a company’s cars and reaches the hand-over check', async ({ page }) => {
