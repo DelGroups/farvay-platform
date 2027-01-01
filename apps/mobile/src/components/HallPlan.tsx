@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { T } from '@/components/ui';
 import { BAND_COLOUR, hallParts, type EventPrice, type Seat } from '@/lib/events';
 import { C, R } from '@/lib/theme';
@@ -15,11 +15,28 @@ const GAP = 5;
 export function HallPlan({ seats, prices, chosen, onToggle }: { seats: Seat[]; prices: EventPrice[]; chosen: string[]; onToggle: (s: Seat) => void }) {
   const parts = hallParts(seats);
   const [part, setPart] = useState(parts[0]?.part ?? '');
+  const scroller = useRef<ScrollViewInstance>(null);
   const p = parts.find((x) => x.part === part) ?? parts[0];
+  const first = seats.find((x) => x.id === chosen[0]);
+  const widest = p ? Math.max(...p.rows.map((r) => r.seats.length)) : 0;
+  const width = 2 * (18 + GAP) + widest * (SEAT + GAP) - GAP;
+  const view = useRef(0);
+  // Your seats if they are in this part, else the middle of the hall in front of the stage.
+  const aim = () => {
+    const x = first && first.part === p?.part ? (first.seat - 3) * (SEAT + GAP) : (width + 28 - view.current) / 2;
+    scroller.current?.scrollTo({ x: Math.max(0, x), animated: false });
+  };
+  // After "Let us choose", show the part with your seats and bring them into view.
+  const firstId = first?.id;
+  const firstPart = first?.part;
+  useEffect(() => {
+    if (!firstPart) return;
+    const t = setTimeout(() => (firstPart === part ? aim() : setPart(firstPart)), 30);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstId]);
   if (!p) return null;
   const mine = (id: string) => chosen.includes(id);
-  const widest = Math.max(...p.rows.map((r) => r.seats.length));
-  const width = 2 * (18 + GAP) + widest * (SEAT + GAP) - GAP;
   return (
     <View style={{ backgroundColor: C.ink, borderRadius: R.panel, paddingVertical: 18, gap: 14 }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 14 }}>
@@ -32,7 +49,17 @@ export function HallPlan({ seats, prices, chosen, onToggle }: { seats: Seat[]; p
           );
         })}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14 }}>
+      <ScrollView
+        ref={scroller}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 14 }}
+        key={p.part}
+        onLayout={(ev) => {
+          view.current = ev.nativeEvent.layout.width;
+          setTimeout(aim, 0);
+        }}
+      >
         <View style={{ gap: GAP, width }}>
           <View style={{ alignSelf: 'center', width: Math.round(width * 0.66), paddingVertical: 6, borderTopLeftRadius: 6, borderTopRightRadius: 6, borderBottomLeftRadius: 40, borderBottomRightRadius: 40, backgroundColor: '#DCE3F2', marginBottom: 14 }}>
             <T size={11} w={600} color={C.ink} center style={{ letterSpacing: 2 }}>STAGE</T>
