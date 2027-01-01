@@ -172,6 +172,14 @@ export async function tourBookingsFor(db: Db, p: Partner, now = new Date()) {
         ).map((x) => x.b)
       : [],
   );
+  // What the company promised in its chosen offer (tickets, lunch, car year, languages), shown on its booking.
+  const offerIds = rows.map((r) => r.offerId).filter((x): x is string => !!x);
+  const offers = offerIds.length
+    ? await db
+        .select()
+        .from(tourOffer)
+        .where(and(inArray(tourOffer.id, offerIds), eq(tourOffer.providerId, p.company.id)))
+    : [];
   return {
     bookings: rows
       .filter((b) => b.status === 'paid' || paidOnce.has(b.id))
@@ -185,6 +193,7 @@ export async function tourBookingsFor(db: Db, p: Partner, now = new Date()) {
         total: b.totalMinor === null ? null : b.totalMinor / 100,
         currency: b.currency,
         past: b.day < bakuToday(now),
+        includes: offers.find((o) => o.id === b.offerId)?.detail ?? null,
       })),
   };
 }
