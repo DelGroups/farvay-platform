@@ -49,11 +49,7 @@ function article(p: MapPlace) {
     .filter((w): w is readonly [keyof typeof FROM, NonNullable<typeof r>] => !!w[1]);
   const walk = ways.length
     ? `<details class="dir"><summary>${icon('walk', 18)}Directions</summary><section class="way" aria-labelledby="w-${p.id}"><h3 id="w-${p.id}">The way there, on foot</h3>${
-        ways.length > 1
-          ? `<div class="from" role="radiogroup" aria-label="Start from" hidden>${ways
-              .map(([k], i) => `<button type="button" role="radio" aria-checked="${i === 0}" data-from="${k}">${FROM[k]}</button>`)
-              .join('')}</div>`
-          : ''
+        '<p class="here" role="status" hidden></p>'
       }${ways
         .map(
           ([from, w], i) =>
@@ -61,7 +57,7 @@ function article(p: MapPlace) {
               .map((q) => `<li>${icon(q.kind)}<span>${esc(q.text)}</span><span class="muted">${q.dist}</span></li>`)
               .join('')}</ol></div>`,
         )
-        .join('')}<p class="later">Spoken turn-by-turn on the street comes with the ${BRAND} app. On the website, the map shows the way and the steps.</p></section></details>`
+        .join('')}<p class="later">On the website the map shows the way once; it does not follow you. Your position is asked only when you press Directions and is never sent to ${BRAND}. Spoken turn-by-turn on the street comes with the ${BRAND} app.</p></section></details>`
     : '';
   return `<article class="place" id="place-${p.id}" aria-labelledby="h-${p.id}" data-id="${p.id}"><a class="back" href="#">${icon('left', 18)}All places</a>${
     p.ph ? `<img class="ph" src="${p.ph}" alt="${esc(p.alt ?? '')}" width="900" height="560" loading="lazy">` : ''
@@ -99,7 +95,7 @@ h3{margin:0;font-size:20px;line-height:26px;font-weight:650;letter-spacing:-.015
 .from button{flex:1;min-height:44px;padding:4px 6px;border-radius:20px;font-weight:600;font-size:14px;line-height:18px}.from button[aria-checked=true]{background:#fff;box-shadow:0 1px 2px rgba(11,27,63,.1),0 4px 12px rgba(11,27,63,.1)}
 .walk{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pill{padding:4px 12px;border-radius:14px;background:#FEF1D6;color:#7F5200;font-weight:600}
 .steps{margin:0;padding:0;list-style:none}.steps li{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 0;border-top:1px solid var(--line)}.steps li span:first-of-type{flex:1}
-.later{padding:14px 16px;border-radius:20px;background:var(--sunken)}
+.later{padding:14px 16px;border-radius:20px;background:var(--sunken)}.here{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.here .small{flex-basis:100%;font-size:14px}
 footer{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;line-height:19px}footer p+p{margin-top:6px}
 #map{flex:1;position:relative;overflow:hidden;background:#EDF0F4}
 .stage{position:absolute;inset:0;touch-action:none;user-select:none;cursor:grab}.stage.drag{cursor:grabbing}

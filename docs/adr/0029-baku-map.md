@@ -40,3 +40,13 @@ map.
 ## Change, 2027-01-01 (Del)
 
 A place shows only its pin and short facts. The way on foot (steps and the line on the map, or Google's walking route when the key is set) appears only after the visitor presses **Directions**, a native disclosure; closing it takes the line away. The steps stay in the page's HTML, so agents still read them.
+
+## Change, 2027-01-01 (Del): the way starts where the visitor is
+
+Del: pressing Directions should find where the visitor is and show the way from there, with no start to choose.
+
+- The browser is asked for the position only when Directions is pressed, once per press (`getCurrentPosition`, never `watchPosition`). Nothing follows the visitor and nothing navigates live.
+- The position stays in the page. It is never sent to Ride2Room, stored or logged. With the Google key set, the browser sends it to Google's directions service to draw the walking route.
+- The OpenStreetMap stand-in has no street router for an arbitrary start, so it draws a dashed straight line from "You" to the place, with the straight distance and a walking time estimate (distance × 1.3 at 80 m a minute), and says to follow the streets. Google, once its key is set, draws the real walking route from the visitor's position.
+- Refused, unavailable, or more than 25 km from the old city: the way from Fountains Square, as before, with one line saying why.
+- The "Start from" choice (Fountains Square or Icherisheher metro) is gone from the page. Both walks stay in the page text and in `/baku/map.md` for agents and readers without scripts.
