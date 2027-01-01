@@ -7,6 +7,9 @@ import path from 'node:path';
  */
 export const BRAND = 'Ride2Room';
 
+/** The social part's name (Del, 2027-01-01: "Lobby"). Its address stays /community. */
+export const SOCIAL = 'Lobby';
+
 let logo: string | null = null;
 /** The logo as inline SVG markup, without its comment, ready for a class, role and label. */
 // Only plain drawing elements: the file is placed inline in every page.

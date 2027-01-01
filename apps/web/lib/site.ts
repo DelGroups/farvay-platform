@@ -87,7 +87,7 @@ export const PAGES = [
   {
     path: '/community',
     markdown: '/community.md',
-    title: 'Community: travellers in Azerbaijan',
+    title: 'Lobby: travellers in Azerbaijan (the social part)',
     summary: 'Photos, trip plans and tips from travellers; make the same trip as a post in one tap. Read without an account.',
   },
   {

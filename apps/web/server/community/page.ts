@@ -7,6 +7,7 @@ import { activity, messagesOf, threads, type ThreadView } from './messages';
 import * as R from './render';
 import { townOf } from './chista';
 import * as RS from './render-sharing';
+import { SOCIAL } from '@/lib/brand';
 import { asksForMe, groupOf, mySharing } from './sharing';
 
 /*
@@ -239,6 +240,32 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
         ? '<a class="meb pub" href="#me" aria-label="Your public profile"><span class="fv-avatar fv-avatar--sm" data-c="1" aria-hidden="true">+</span></a>'
         : '<a class="fv-btn fv-btn--outline fv-btn--sm pub" href="/account#sign-in">Sign in</a>',
   );
+
+  // The same header as every other page (Home, Baku, the planner): logo, "What do you need?", the five menu items, then
+  // the bell, the traveller's avatar or "Sign in", and the phone menu, so nothing moves between pages.
+  html = html.replace(/<header class="bar fv-topbar" id="bar">([^]*?)<\/header>/, (_m, inner: string) => {
+    const logo = /<a class="home"[^]*?<\/a>/.exec(inner)?.[0] ?? '';
+    const bell = /<a [^>]*id="bell"[^]*?<\/a>/.exec(inner)?.[0].replace(' pub"', '"') ?? '';
+    const me = (/<a class="meb pub"[^]*?<\/a>|<a class="fv-btn fv-btn--outline fv-btn--sm pub" href="\/account#sign-in">Sign in<\/a>/.exec(inner)?.[0] ?? '')
+      .replace('class="meb pub"', 'class="meb"')
+      .replace('class="fv-btn fv-btn--outline fv-btn--sm pub"', 'class="fv-btn fv-btn--ghost fv-btn--sm wide"');
+    const menu = /<button class="fv-btn fv-btn--icon narrow pub"[^]*?<\/button>/.exec(inner)?.[0].replace(' pub"', '"') ?? '';
+    return (
+      `<header class="bar fv-topbar" id="bar">\n ${logo}\n` +
+      ` <a class="find" href="/"><svg class="fv-icon fv-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4 A6.5 6.5 0 1 1 10.5 17 A6.5 6.5 0 1 1 10.5 4 Z"/><path class="b" d="M15.3 15.3 L20 20"/></svg><span>What do you need?</span></a>\n` +
+      ` <nav aria-label="Main"><a href="/#places">Destinations</a><a href="/plan">Trip planner</a><a href="#community" data-nav aria-current="page">${SOCIAL}</a><a href="/account#trips">My trips</a><a href="/account#partners">Partner with us</a></nav>\n` +
+      ` <div class="fv-topbar__end">${bell}${me}${menu}</div>\n</header>`
+    );
+  });
+  // The header's layout as on the other pages (their bundle's rules; this page's own stylesheet drew it differently).
+  html = html.replace(
+    '</head>',
+    '<style>.bar{padding:0 20px}.bar .find,.bar .wide{display:none}.bar a.home{margin-right:0}.bar nav+.fv-topbar__end{display:flex;align-items:center;justify-content:flex-end;gap:0;margin:0 -10px 0 auto}' +
+      '@media(min-width:1024px){.bar{gap:16px;height:60px;padding:0 44px}.bar a.home{margin-right:0}.bar nav{display:flex;align-items:center;gap:0;margin:0 0 0 auto}' +
+      '.bar nav a{padding:0 16px!important}.bar .wide{display:inline-flex}.bar nav+.fv-topbar__end{margin:0 -14px 0 12px;min-width:164px}}</style></head>',
+  );
+  // The social part's name, set in one place (lib/brand.ts): every "Community" a visitor reads says it.
+  html = html.replace(/\bCommunity\b/g, SOCIAL);
 
   // The design's scripts read names and follower counts from window.R2R.people, keyed by the screen slot.
   const peopleData: Record<string, { n: string; fol: number }> = {};

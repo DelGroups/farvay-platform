@@ -429,6 +429,18 @@ test.describe('page', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the top menu is the same as on the other pages, and the social part is called Lobby', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'the top menu shows on wide screens');
+    const bar = async (path: string) => {
+      await page.goto(path);
+      return page.locator('#bar nav a:visible, #bar nav button:visible').evaluateAll((xs) => xs.map((x) => `${x.textContent!.trim()}@${Math.round(x.getBoundingClientRect().x / 4)}`)); // to 4 px
+    };
+    const plan = await bar('/plan');
+    expect(plan.join(' ')).toContain('Lobby');
+    expect(await bar('/community')).toEqual(plan);
+    await expect(page.locator('#community h1')).toHaveText('Lobby');
+  });
+
   test('Trip sharing on the page: the form shows who goes that way, and its screens are real', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));

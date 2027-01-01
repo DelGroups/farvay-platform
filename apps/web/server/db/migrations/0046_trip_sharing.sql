@@ -66,4 +66,6 @@ CREATE INDEX "share_ask_target" ON "share_ask" USING btree ("target_id");--> sta
 CREATE INDEX "share_ask_intent" ON "share_ask" USING btree ("intent_id");--> statement-breakpoint
 CREATE INDEX "share_intent_match" ON "share_intent" USING btree ("to_place","day","status");--> statement-breakpoint
 CREATE INDEX "share_intent_user" ON "share_intent" USING btree ("user_id");--> statement-breakpoint
-CREATE INDEX "share_message_group" ON "share_message" USING btree ("group_id","created_at");
+CREATE INDEX "share_message_group" ON "share_message" USING btree ("group_id","created_at");--> statement-breakpoint
+-- Sample people said nothing was checked: they show the age answer, never "Identity checked".
+UPDATE "community_profile" SET "adult_confirmed_at" = "id_checked_at", "id_checked_at" = NULL WHERE "sample" = true AND "id_checked_at" IS NOT NULL;

@@ -32,7 +32,7 @@ export async function seedCommunitySamples(db: Db, now = new Date()) {
       await db.insert(user).values({ id: uid(k), name: p.name, email: `${k}@${DOMAIN}`, emailVerified: false }).onConflictDoNothing();
       await db
         .insert(communityProfile)
-        .values({ userId: uid(k), handle: k, name: p.name, home: p.home, languages: p.languages, about: p.about, colour: p.colour, sample: true, idCheckedAt: p.ok ? now : null })
+        .values({ userId: uid(k), handle: k, name: p.name, home: p.home, languages: p.languages, about: p.about, colour: p.colour, sample: true, adultConfirmedAt: p.ok ? now : null })
         .onConflictDoNothing();
     }
     const people = Object.keys(SAMPLE_PEOPLE);

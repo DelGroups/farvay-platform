@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { withBrand } from './brand';
+import { SOCIAL, withBrand } from './brand';
 import { withOwnAddress } from './site';
 import { TOURS } from './tours';
 
@@ -101,11 +101,11 @@ export function withLiveMenu(html: string): string {
   // Community (ADR 0041): after the planner in the top menu and the phone menu, in the order the approved community design uses.
   if (!out.includes('href="/community"') && !out.includes('href="#community" data-nav')) {
     out = out
-      .replaceAll('<li><a href="/plan">Trip planner</a></li>', '<li><a href="/plan">Trip planner</a></li><li><a href="/community">Community</a></li>')
-      .replace(/(?<!<li>)<a href="\/plan">Trip planner<\/a>/g, '<a href="/plan">Trip planner</a><a href="/community">Community</a>')
+      .replaceAll('<li><a href="/plan">Trip planner</a></li>', `<li><a href="/plan">Trip planner</a></li><li><a href="/community">${SOCIAL}</a></li>`)
+      .replace(/(?<!<li>)<a href="\/plan">Trip planner<\/a>/g, `<a href="/plan">Trip planner</a><a href="/community">${SOCIAL}</a>`)
       // The planner's own page
-      .replaceAll('<li><a href="#start" aria-current="page">Trip planner</a></li>', '<li><a href="#start" aria-current="page">Trip planner</a></li><li><a href="/community">Community</a></li>')
-      .replace(/(?<!<li>)<a href="#start" aria-current="page">Trip planner<\/a>/g, '<a href="#start" aria-current="page">Trip planner</a><a href="/community">Community</a>');
+      .replaceAll('<li><a href="#start" aria-current="page">Trip planner</a></li>', `<li><a href="#start" aria-current="page">Trip planner</a></li><li><a href="/community">${SOCIAL}</a></li>`)
+      .replace(/(?<!<li>)<a href="#start" aria-current="page">Trip planner<\/a>/g, `<a href="#start" aria-current="page">Trip planner</a><a href="/community">${SOCIAL}</a>`);
   }
   return out;
 }
