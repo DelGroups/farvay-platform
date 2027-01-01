@@ -22,6 +22,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId, newRef } from '../ids';
 import { getSetting } from '../settings';
+import { sellerById, soldFor, type SellerLine } from './sellers';
 
 /*
  * Fixed-price tickets (ADR 0011). Booked at once at the published price, paid on the payment provider's page.
@@ -46,29 +47,13 @@ function placeView(p: Place) {
     combos: COMBOS.filter((c) => c.places.includes(p.id)).map((c) => ({ id: c.id, name: c.name, price: c.price, save: c.save, places: c.places })),
     currency: 'AZN',
     cancelRule: cancelRule(p),
+    seller: { id: p.seller, name: sellerById(p.seller).name, entry: sellerById(p.seller).entry },
     links: { self: `/api/v1/tickets/${p.id}`, page: `/baku/tickets#ticket-${p.id}` },
   };
 }
 
 export function listPlaces() {
   return { places: PLACES.map(placeView), currency: 'AZN', sample: true };
-}
-
-/** Sold tickets (people) for a boat departure, paid or still waiting for payment. */
-async function soldFor(db: Db, placeId: string, day: string, slot: string, now = new Date()) {
-  const [row] = await db
-    .select({ n: sql<number>`coalesce(sum(${ticketItem.people}), 0)` })
-    .from(ticketItem)
-    .innerJoin(ticketOrder, eq(ticketItem.orderId, ticketOrder.id))
-    .where(
-      and(
-        eq(ticketItem.placeId, placeId),
-        eq(ticketItem.day, day),
-        eq(ticketItem.slot, slot),
-        sql`(${ticketOrder.status} = 'paid' or (${ticketOrder.status} = 'awaiting_payment' and ${ticketOrder.dueAt} > ${now.toISOString()}))`,
-      ),
-    );
-  return Number(row?.n ?? 0);
 }
 
 export async function placeOnDay(db: Db, id: string, day: string | null, now = new Date()) {
@@ -151,16 +136,12 @@ export function orderView(o: typeof ticketOrder.$inferSelect, items: (typeof tic
         price: i.priceMinor / 100,
         /** Shown at the door. Only once paid. */
         code: o.status === 'paid' ? i.code : null,
+        seller: { id: i.seller, name: sellerById(i.seller).name, entry: sellerById(i.seller).entry },
         freeCancelUntil: i.freeCancelUntil,
       };
     }),
     links: { self: `/api/v1/tickets/orders/${o.id}`, cancel: `/api/v1/tickets/orders/${o.id}/cancel` },
   };
-}
-
-/** A short code for the door: easy to read aloud, no 0/O or 1/I. */
-function doorCode() {
-  return newRef('T').slice(2);
 }
 
 export async function createOrder(db: Db, userId: string, input: z.infer<typeof OrderInput>, idemKey: string, now = new Date()) {
@@ -174,6 +155,8 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
     const combo = it.combo ? comboById(it.combo) : undefined;
     if (it.combo && (!combo || !combo.places.includes(p.id)))
       throw new ApiError(422, 'combo_not_for_place', 'This combo ticket does not include that place.');
+    if (combo && combo.places.some((id) => placeById(id)?.seller !== p.seller))
+      throw new ApiError(422, 'combo_mixed_sellers', 'This combo ticket cannot be sold: its places have different sellers.');
     // A combo ticket is good for 72 hours from the first gate: the day is checked for the place it was bought at.
     const why = closedReason(p, it.day, it.slot, now);
     if (why) throw new ApiError(422, 'not_bookable', why, { place: p.id, day: it.day });
@@ -194,11 +177,12 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
 
   const payMinutes = await getSetting<number>(db, 'ticket.pay_minutes');
   return db.transaction(async (tx) => {
-    // The boat: seats are checked under a lock, so two people cannot take the last seat.
-    for (const l of lines.filter((x) => x.p.slots)) {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ticket:${l.p.id}:${l.it.day}:${l.it.slot}`}))`);
-      const left = sampleSeats(l.it.day, l.it.slot!) - (await soldFor(tx as unknown as Db, l.p.id, l.it.day, l.it.slot!, now));
-      if (left < l.people) throw new ApiError(409, 'not_enough_seats', left > 0 ? `Only ${left} seats are left at ${l.it.slot}.` : `The ${l.it.slot} boat is full.`, { left: Math.max(0, left) });
+    // Each seller keeps its tickets while the traveller pays (the boat's seats are counted under a lock).
+    const dueAt = new Date(now.getTime() + payMinutes * 60_000);
+    const holds = new Map<string, string>();
+    for (const sid of [...new Set(lines.map((l) => l.p.seller))]) {
+      const sl: SellerLine[] = lines.filter((l) => l.p.seller === sid).map((l) => ({ place: l.p, day: l.it.day, slot: l.it.slot, people: l.people, quantities: l.it.quantities, comboId: l.combo?.id }));
+      holds.set(sid, await sellerById(sid).hold(tx as unknown as Db, sl, dueAt, now));
     }
     const id = newId();
     const totalMinor = Math.round(total * 100);
@@ -214,7 +198,7 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
         guestEmail: input.email.toLowerCase(),
         guestPhone: input.phone,
         status: 'awaiting_payment',
-        dueAt: new Date(now.getTime() + payMinutes * 60_000),
+        dueAt,
       })
       .returning();
     const items = [];
@@ -232,11 +216,14 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
           people: l.people,
           priceMinor: Math.round(l.price * 100),
           freeCancelUntil: l.combo ? comboCancelUntil(l.combo, l.it.day, now) : freeCancelUntil(l.p, l.it.day, now),
+          seller: l.p.seller,
+          sellerHold: holds.get(l.p.seller),
         })
         .returning();
       items.push(row!);
     }
     await record(tx, 'ticket_order', id, 'order.created', actor(userId), { totalMinor, currency: 'AZN', items: lines.length });
+    for (const [seller, hold] of holds) await record(tx, 'ticket_order', id, 'seller.held', 'system', { seller, hold, until: dueAt.toISOString() });
     const pid = newId();
     const [p] = await tx
       .insert(ticketPayment)
@@ -245,6 +232,17 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
     await record(tx, 'ticket_payment', pid, 'payment.started', actor(userId), { amountMinor: totalMinor });
     return { order: orderView(o!, items), payment: p! };
   });
+}
+
+/** An unpaid order ended: each seller may sell its held tickets again. */
+async function releaseHolds(tx: Db, orderId: string, reason: string) {
+  const items = await tx.select().from(ticketItem).where(eq(ticketItem.orderId, orderId));
+  for (const sid of [...new Set(items.map((i) => i.seller))]) {
+    const hold = items.find((i) => i.seller === sid)?.sellerHold;
+    if (!hold) continue;
+    await sellerById(sid).release(tx, hold);
+    await record(tx, 'ticket_order', orderId, 'seller.released', 'system', { seller: sid, hold, reason });
+  }
 }
 
 /** An unpaid order ends when its time to pay runs out; its seats go back. */
@@ -259,6 +257,7 @@ async function refresh(db: Db, o: typeof ticketOrder.$inferSelect, now = new Dat
       .returning();
     if (!no) return (await tx.select().from(ticketOrder).where(eq(ticketOrder.id, o.id)))[0]!;
     await record(tx, 'ticket_order', o.id, 'order.expired', 'system');
+    await releaseHolds(tx as unknown as Db, o.id, 'expired');
     const open = await tx
       .select()
       .from(ticketPayment)
@@ -357,15 +356,13 @@ export async function settleTicketPayment(db: Db, paymentId: string, outcome: 's
       .update(ticketOrder)
       .set({ status: 'paid' })
       .where(and(eq(ticketOrder.id, o.id), eq(ticketOrder.status, 'awaiting_payment')));
-    for (const i of await tx.select().from(ticketItem).where(eq(ticketItem.orderId, o.id))) {
-      // Unique among the place's tickets, so the door check finds exactly one.
-      let code = doorCode();
-      for (let n = 0; n < 5; n++) {
-        const [taken] = await tx.select({ id: ticketItem.id }).from(ticketItem).where(and(eq(ticketItem.placeId, i.placeId), eq(ticketItem.code, code)));
-        if (!taken) break;
-        code = doorCode();
-      }
-      await tx.update(ticketItem).set({ code }).where(eq(ticketItem.id, i.id));
+    // Each seller issues its tickets' entry codes.
+    const paidItems = await tx.select().from(ticketItem).where(eq(ticketItem.orderId, o.id));
+    for (const sid of [...new Set(paidItems.map((i) => i.seller))]) {
+      const mine = paidItems.filter((i) => i.seller === sid);
+      const codes = await sellerById(sid).issue(tx as unknown as Db, mine[0]!.sellerHold ?? '', mine.map((i) => ({ id: i.id, placeId: i.placeId })));
+      for (const [n, i] of mine.entries()) await tx.update(ticketItem).set({ code: codes[n] }).where(eq(ticketItem.id, i.id));
+      await record(tx, 'ticket_order', o.id, 'seller.issued', 'system', { seller: sid, tickets: mine.length });
     }
     await record(tx, 'ticket_order', o.id, 'order.paid', 'system', { paymentId: p.id });
     return np!;
@@ -392,6 +389,14 @@ export async function cancelOrder(db: Db, userId: string, id: string, now = new 
     if (items.some((i) => i.usedAt)) throw new ApiError(409, 'ticket_used', 'A ticket in this order was already used at the door.');
     if (o.status === 'paid' && items.some((i) => i.freeCancelUntil === null || i.freeCancelUntil < today))
       throw new ApiError(409, 'too_late_to_cancel', 'At least one ticket in this order is past its own free cancellation day.');
+    if (o.status === 'paid') {
+      for (const sid of [...new Set(items.map((i) => i.seller))]) {
+        const mine = items.filter((i) => i.seller === sid);
+        if (!(await sellerById(sid).cancel(tx as unknown as Db, mine[0]!.sellerHold ?? '', mine.map((i) => i.code))))
+          throw new ApiError(409, 'seller_refused_cancel', 'The ticket seller did not take these tickets back. Ask us for help.', { seller: sid });
+      }
+      await record(tx, 'ticket_order', o.id, 'seller.cancelled', 'system', { sellers: [...new Set(items.map((i) => i.seller))] });
+    } else await releaseHolds(tx as unknown as Db, o.id, 'cancelled');
     const [no] = await tx
       .update(ticketOrder)
       .set({ status: 'cancelled' })
