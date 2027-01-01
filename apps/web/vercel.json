@@ -1,3 +1,4 @@
 {
-  "crons": [{ "path": "/api/cron/purge", "schedule": "30 2 * * *" }]
+  "crons": [{ "path": "/api/cron/purge", "schedule": "30 2 * * *" }],
+  "git": { "deploymentEnabled": { "claude/**": false } }
 }
