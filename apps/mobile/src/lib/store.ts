@@ -88,5 +88,5 @@ export async function setFlag(f: Flag): Promise<void> {
 
 /** On sign-out, a lapsed session or another person signing in, the phone forgets the traveller's tickets, trips and name. */
 export async function forgetAll(): Promise<void> {
-  await AsyncStorage.multiRemove([TICKETS_KEY, ME_KEY, TRIPS_KEY, 'r2r.tickets.v1']);
+  await AsyncStorage.multiRemove([TICKETS_KEY, ME_KEY, TRIPS_KEY, 'r2r.tickets.v1', 'r2r.driver.online', 'r2r.driver.passed']);
 }

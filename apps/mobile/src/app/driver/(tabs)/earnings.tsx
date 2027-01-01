@@ -30,6 +30,7 @@ export default function DriverEarnings() {
             <T size={15} w={500} color="#B9C5DE">Paid out so far</T>
             <T size={44} w={700} color={C.white} style={{ letterSpacing: -1.5 }}>{azn(data.paid.yours)}</T>
             <T size={15} color="#B9C5DE">{`${data.waiting.rides} rides done and waiting for payout · ${yours(data.waiting)}`}</T>
+            {data.sharePercent !== null ? <T size={13} color="#B9C5DE">Amounts after the fee are an estimate from your partner terms.</T> : null}
           </View>
           <View style={[s.row, { gap: 12 }]}>
             <View style={{ flex: 1, backgroundColor: C.sunk, borderRadius: R.card, padding: 14 }}>

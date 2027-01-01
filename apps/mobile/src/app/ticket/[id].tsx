@@ -42,7 +42,7 @@ export default function TicketScreen() {
         await saveTickets(list);
         offer();
         // A "time to leave" reminder an hour before each timed entry (Baku time).
-        for (const t of list) if (t.time) await remindAt(`ticket-${t.orderId}-${t.code}`, new Date(new Date(`${t.day}T${t.time}:00+04:00`).getTime() - 3_600_000), `${t.place} at ${t.time}`, 'Your ticket is saved on this phone and opens without internet.').catch(() => {});
+        for (const t of list) if (t.time) await remindAt(`ticket-${t.orderId}-${t.code}`, new Date(new Date(`${t.day}T${t.time}:00+04:00`).getTime() - 3_600_000), `Your entry at ${t.time}`, 'Your ticket is saved on this phone and opens without internet.').catch(() => {});
       }
       setSaved(list);
     } catch (e) {

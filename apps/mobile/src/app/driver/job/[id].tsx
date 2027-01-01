@@ -42,16 +42,23 @@ export default function DriverJob() {
   useEffect(() => {
     if (!sharing || Platform.OS === 'web') return;
     let sub: Location.LocationSubscription | null = null;
+    let cancelled = false;
     let last = 0;
     ask().then(async (ok) => {
-      if (!ok) return;
-      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 10_000, distanceInterval: 20 }, (p) => {
+      if (!ok || cancelled) return;
+      const w = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 10_000, distanceInterval: 20 }, (p) => {
         if (Date.now() - last < 9_000) return;
         last = Date.now();
         api(`/api/v1/partner/bookings/${id}/ride/position`, { method: 'POST', body: { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.min(100_000, p.coords.accuracy ?? 50) } }).catch(() => {});
       });
+      // The screen may have closed while the watch was starting: stop it at once.
+      if (cancelled) w.remove();
+      else sub = w;
     });
-    return () => sub?.remove();
+    return () => {
+      cancelled = true;
+      sub?.remove();
+    };
   }, [sharing, id, ask]);
 
   async function call(path: string, body: unknown) {

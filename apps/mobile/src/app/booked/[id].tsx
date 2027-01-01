@@ -23,7 +23,7 @@ export default function Booked() {
   useEffect(() => {
     if (b?.status !== 'paid') return;
     offer();
-    if (pickup && r) remindAt(`ride-${b.id}`, new Date(new Date(pickup).getTime() - 30 * 60_000), 'Your ride in 30 minutes', `${r.trip}, pickup at ${bakuTime(pickup)}. Booking ${b.ref}.`);
+    if (pickup && r) remindAt(`ride-${b.id}`, new Date(new Date(pickup).getTime() - 30 * 60_000), 'Your ride in 30 minutes', `Pickup at ${bakuTime(pickup)}. Open Ride2Room to follow your driver.`);
   }, [b?.status, b?.id, b?.ref, pickup, r, offer]);
 
   const head = ride ? (ride.step === 'assigned' ? `Booked. ${ride.driver} will drive you.` : `Booked. ${ride.driver} is on the way.`) : 'Booked.';
