@@ -57,6 +57,19 @@ test('ride now goes at the fixed price to the first company that takes it', asyn
   expect(await db.select().from(event).where(and(eq(event.entityId, sample[0]!.id), eq(event.type, 'offer.withdrawn')))).toHaveLength(1);
   // Only one company gets the ride.
   await expect(sendOffer(db, two, r.id, { ...car, total: fixed! }, later)).rejects.toMatchObject({ status: 409, code: 'ride_now_taken' });
+  // The page may still show the sample's withdrawn yes: holding it is refused.
+  await expect(holdOffer(db, rider, sample[0]!.id, {}, later)).rejects.toMatchObject({ status: 409, code: 'offer_taken' });
+
+  // The traveller held the sample's yes first: a real company can no longer take the ride.
+  const r3 = await createRequest(db, rider, ask(), now);
+  const [s3] = await db.select().from(offer).where(eq(offer.requestId, r3.id));
+  await holdOffer(db, rider, s3!.id, {}, later);
+  await expect(sendOffer(db, two, r3.id, { ...car, total: fixed! }, later)).rejects.toMatchObject({ status: 409, code: 'ride_now_taken' });
+  // A stop and a hold at the same moment: only one of them wins.
+  const r4 = await createRequest(db, rider, ask(), now);
+  const [s4] = await db.select().from(offer).where(eq(offer.requestId, r4.id));
+  const both = await Promise.allSettled([cancelRequest(db, rider, r4.id), holdOffer(db, rider, s4!.id, {}, later)]);
+  expect(both.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
   // After the 2 minutes of asking nobody can take it.
   const r2 = await createRequest(db, rider, ask(), now);
   await expect(sendOffer(db, two, r2.id, { ...car, total: fixed! }, new Date(now.getTime() + NOW_ASK_MS + 1))).rejects.toMatchObject({ code: 'request_closed' });
@@ -67,6 +80,7 @@ test('ride now goes at the fixed price to the first company that takes it', asyn
   expect((await cancelRequest(db, rider, r2.id)).status).toBe('cancelled');
   expect((await cancelRequest(db, rider, r2.id)).status).toBe('cancelled'); // again: the same answer
   const [o2] = await db.select().from(offer).where(eq(offer.requestId, r2.id));
+  expect(o2!.status).toBe('withdrawn'); // its offers close with it
   await expect(holdOffer(db, rider, o2!.id, {}, later)).rejects.toMatchObject({ status: 409, code: 'request_not_open' });
   // A request with a booking is cancelled through the booking.
   await holdOffer(db, rider, took.id, {}, later);

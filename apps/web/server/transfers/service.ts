@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { capacityOf, CARS, CLASSES, findRoad, LEVELS, luggagePieces, overCapacity, price as fixedPrice, SPECIAL_ITEMS, type CapacityTable, type CarType, type Level, type SpecialItem } from '@/lib/transfers';
 import type { Db } from '../db';
 import { plainTrip, tripName } from '@/lib/trip';
+import { sendNotice } from '../email';
+import { quietly, teamEmails } from '../tours';
 import { townRoadByName } from '@/lib/towns';
 import { sendAutoOffers } from '../partner/auto';
 import { booking, hotelBooking, offer, payment, provider, transferRequest, ride } from '../db/schema';
@@ -351,21 +353,36 @@ export async function getRequest(db: Db, userId: string, requestId: string) {
  */
 export async function cancelRequest(db: Db, userId: string, requestId: string) {
   await ownRequest(db, userId, requestId); // 404 for anyone else
-  return db.transaction(async (tx) => {
+  const out = await db.transaction(async (tx) => {
     const [r] = await tx
       .select()
       .from(transferRequest)
       .where(and(eq(transferRequest.id, requestId), eq(transferRequest.customerId, userId)))
       .for('update');
     if (!r) throw notFound('request');
-    if (r.status === 'cancelled') return r;
+    if (r.status === 'cancelled') return { r, closed: [] as { id: string; providerId: string }[] };
     if (r.status !== 'open') throw new ApiError(409, 'request_not_open', `This request is ${r.status}. A booked ride is cancelled from its booking.`);
     const [held] = await tx.select({ id: booking.id }).from(booking).where(and(eq(booking.requestId, r.id), inArray(booking.status, ['held', 'paid'])));
     if (held) throw new ApiError(409, 'request_not_open', 'This request has a booking. Cancel the booking instead.');
     const [nr] = await tx.update(transferRequest).set({ status: 'cancelled' }).where(eq(transferRequest.id, r.id)).returning();
     await record(tx, 'request', r.id, 'request.cancelled', actor(userId), {});
-    return nr!;
+    // Its offers close too, so no company sees a live price on a stopped request.
+    const closed = await tx
+      .update(offer)
+      .set({ status: 'withdrawn' })
+      .where(and(eq(offer.requestId, r.id), eq(offer.status, 'active')))
+      .returning({ id: offer.id, providerId: offer.providerId });
+    for (const o of closed) await record(tx, 'offer', o.id, 'offer.withdrawn', actor(userId), { reason: 'request_cancelled' });
+    return { r: nr!, closed };
   });
+  // A real company that took a Ride now hears at once: its driver may already be on the way. A failed email changes nothing.
+  if (out.r.mode === 'now')
+    for (const providerId of new Set(out.closed.map((o) => o.providerId)))
+      await quietly(async () => {
+        for (const to of await teamEmails(db, providerId, 'transfer'))
+          await sendNotice(to, `Ride now called off: ${tripName(out.r)}`, `The traveller called off Ride now ${out.r.ref} before paying. Nothing to do; if your driver set off, they can stop.`);
+      });
+  return out.r;
 }
 
 export async function listOffers(db: Db, userId: string, requestId: string, now = new Date()) {
@@ -396,8 +413,13 @@ export async function holdOffer(db: Db, userId: string, offerId: string, input: 
       .innerJoin(transferRequest, eq(offer.requestId, transferRequest.id))
       .where(and(eq(offer.id, offerId), eq(transferRequest.customerId, userId), lte(offer.visibleAt, now)));
     if (!row) throw notFound('offer');
-    const { o, r } = row;
+    // The request's row lock first, as cancelling a request and a company taking a Ride now do (ADR 0032): only one of
+    // them wins. Both rows are read again under it.
+    const [r] = await tx.select().from(transferRequest).where(eq(transferRequest.id, row.r.id)).for('update');
+    const [o] = await tx.select().from(offer).where(eq(offer.id, row.o.id));
+    if (!r || !o) throw notFound('offer');
     if (r.status !== 'open') throw new ApiError(409, 'request_not_open', `This request is ${r.status}.`);
+    if (o.status !== 'active') throw new ApiError(409, 'offer_taken', 'This offer is no longer free. Choose another one.');
     if (o.expiresAt <= now) throw new ApiError(409, 'offer_expired', 'This offer has expired. Choose another one.');
 
     // Free an earlier hold on this offer that ran out.

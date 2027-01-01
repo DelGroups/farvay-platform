@@ -18,6 +18,9 @@ the Google Maps key and drivers' phones reporting where they are), so "nearest" 
 - The price is the site's fixed price. A company takes the ride by sending exactly that price with the luggage
   confirmed (the driver sees every bag by size first, Del 2026-12-28); another price is 422 `ride_now_fixed_price`.
   Only the first company gets it: decided under the request's row lock, a second gets 409 `ride_now_taken`.
+- One lock decides: holding an offer, a company taking a Ride now and stopping a request all take the request's row
+  lock first. A hold needs the request open and the offer still active (a withdrawn offer cannot be held or paid);
+  a company cannot take a ride whose traveller already holds (in time) or paid a yes.
 - Automatic prices do not answer Ride now, because nobody would have looked at the bags.
 - Sample companies stand in for "the nearest driver": the first sample company that meets the needs says yes after
   3 seconds, like the fixed price does today. A real company that takes the ride before the traveller chooses replaces
@@ -25,8 +28,8 @@ the Google Maps key and drivers' phones reporting where they are), so "nearest" 
 - Free to cancel for 5 minutes from the yes (2 minutes of asking plus time to pay), then the driver is on the way.
   The page's note says "2 minutes"; we give a little more because a real booking is paid first. Easy to change.
 - New `POST /api/v1/transfers/requests/{id}/cancel`: the traveller stops a request still waiting ("Cancel, free").
-  Only the sender (404 for anyone else), nothing owed, offers on it can no longer be held; a booked request is
-  cancelled through its booking.
+  Only the sender (404 for anyone else), nothing owed; its offers are withdrawn (with events) and a real company that
+  had taken a Ride now is emailed at once; a booked request is cancelled through its booking.
 - The page: "Request this car" checks the luggage (the design's own check), signs in with the request card's email
   code if needed, sends the request, follows the offers and, on the first yes, goes to the payment; after paying the
   trip page follows the ride. With no yes in 2 minutes it shows "No car is near you right now".

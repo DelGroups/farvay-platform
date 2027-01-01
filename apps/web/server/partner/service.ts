@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, like } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, like, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { findRoad, price, type CarType, type Level } from '@/lib/transfers';
 import { plainTrip, tripName } from '@/lib/trip';
@@ -217,6 +217,12 @@ async function takeRideNow(
   return db.transaction(async (tx) => {
     const [locked] = await tx.select().from(transferRequest).where(eq(transferRequest.id, r.id)).for('update');
     if (!locked || locked.status !== 'open' || locked.offersCloseAt <= now) throw new ApiError(409, 'request_closed', 'This request is not taking offers any more.');
+    // The traveller already chose a yes (a hold still in its time, or paid): the ride is theirs with that company.
+    const [chosen] = await tx
+      .select({ id: booking.id })
+      .from(booking)
+      .where(and(eq(booking.requestId, r.id), or(eq(booking.status, 'paid'), and(eq(booking.status, 'held'), gt(booking.holdUntil, now)))));
+    if (chosen) throw new ApiError(409, 'ride_now_taken', 'Another driver already took this ride.');
     const others = await tx
       .select({ id: offer.id, status: offer.status, sample: provider.sample })
       .from(offer)
@@ -225,7 +231,13 @@ async function takeRideNow(
     // A sample company's yes gives way to a real company that has not been chosen yet (sample companies are stand-ins).
     if (others.some((o) => !o.sample || o.status !== 'active')) throw new ApiError(409, 'ride_now_taken', 'Another driver already took this ride.');
     for (const o of others) {
-      await tx.update(offer).set({ status: 'withdrawn' }).where(and(eq(offer.id, o.id), eq(offer.status, 'active')));
+      // The traveller may be holding this sample offer at this very moment: if it is no longer active, they chose it.
+      const gone = await tx
+        .update(offer)
+        .set({ status: 'withdrawn' })
+        .where(and(eq(offer.id, o.id), eq(offer.status, 'active')))
+        .returning({ id: offer.id });
+      if (!gone.length) throw new ApiError(409, 'ride_now_taken', 'Another driver already took this ride.');
       await record(tx, 'offer', o.id, 'offer.withdrawn', 'system', { reason: 'ride_now_taken_by_real_company' });
     }
     return insertOffer(tx as unknown as Db, locked, p.company.id, input, `user:${p.userId}`, now, { ...extra, rideNow: true });

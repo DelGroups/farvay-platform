@@ -324,8 +324,8 @@ export async function quietly(send: () => Promise<unknown>) {
   }
 }
 
-/** The owners and office staff of a company, or of every real tour company. Never a sample company's. */
-async function teamEmails(db: Db, providerId?: string) {
+/** The owners and office staff of a company, or of every real company of a service. Never a sample company's. */
+export async function teamEmails(db: Db, providerId?: string, service: 'tour' | 'transfer' = 'tour') {
   const rows = await db
     .select({ email: partnerMember.email })
     .from(partnerMember)
@@ -334,7 +334,7 @@ async function teamEmails(db: Db, providerId?: string) {
       and(
         isNull(partnerMember.removedAt),
         inArray(partnerMember.role, ['owner', 'staff']),
-        eq(provider.service, 'tour'),
+        eq(provider.service, service),
         eq(provider.sample, false),
         providerId ? eq(provider.id, providerId) : undefined,
       ),
