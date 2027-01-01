@@ -1604,7 +1604,7 @@
         if (!F.az) return bad('#o-az', '#e-az', 'Type a price.');
         const car = CARS.find((c) => c.id === F.car) || CARS[0];
         const id = arg;
-        call('POST', `/api/v1/partner/requests/${id}/offers`, { total: Number(F.az), carModel: car.t.split(',')[0], carYear: car.y, luggageChecked: !!(document.getElementById('lg-ok') || {}).checked }, key()).then(
+        call('POST', `/api/v1/partner/requests/${id}/offers`, { total: Number(F.az), carModel: car.t.split(',')[0], carYear: car.y, ...(car.realId ? { carId: car.realId } : {}), luggageChecked: !!(document.getElementById('lg-ok') || {}).checked }, key()).then(
           (res) => {
             S.sent[id] = { az: F.az, car: car.id, at: new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 16), oid: res && res.offer && res.offer.id };
             F = {};

@@ -174,6 +174,8 @@ export const offer = pgTable(
     /** Sent by the company's automatic price rules, without a person looking at the luggage first. */
     auto: boolean('auto').notNull().default(false),
     /** This part's share of one company's price for the whole trip (ADR 0040): taken only together with the way's other parts. */
+    /** The company's own listed car behind the price (ADR 0048): its checked photos show to the traveller. */
+    carId: text('car_id'),
     wayOfferId: text('way_offer_id'),
     createdAt: created(),
   },

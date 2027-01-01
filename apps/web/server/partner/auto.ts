@@ -175,7 +175,7 @@ export async function sendAutoOffers(db: Db, r: typeof transferRequest.$inferSel
           sp as unknown as Db,
           r,
           p.id,
-          { total: d.total, carModel: d.car.model, carYear: d.car.year, payOnSite: false },
+          { total: d.total, carModel: d.car.model, carYear: d.car.year, payOnSite: false, carId: 'id' in d.car ? (d.car as { id: string }).id : null },
           `auto:${p.id}`,
           now,
           { km: d.km, carLevel: d.car.level, luggageToConfirm: !!r.luggage },

@@ -53,6 +53,18 @@ test('a company’s real offer shows on the page and is booked', async ({ page, 
   });
   expect(offer.status(), await offer.text()).toBe(201);
 
+  // A listed, checked car (ADR 0048): the server's photo links stand in here, as the test company's car is not checked.
+  const pic = await (await page.request.get('/assets/transfers/p/out-corolla.avif')).body();
+  await page.route('**/api/v1/transfers/offers/*/photos/*', (r) => r.fulfill({ body: pic, contentType: 'image/avif' }));
+  await page.route(`**/api/v1/transfers/requests/${request}/offers`, async (r) => {
+    const res = await r.fetch();
+    const j = await res.json();
+    for (const o of j.offers)
+      if (o.company.name === 'Demo Transfers (sample)')
+        o.car.photos = ['Front corner', 'Back corner'].map((name, i) => ({ name, url: `/api/v1/transfers/offers/${o.id}/photos/p${i}`, width: 900, height: 675 }));
+    await r.fulfill({ response: res, json: j });
+  });
+
   // It appears in the list beside the sample companies, with no sample story.
   await ln('Demo Transfers (sample)').waitFor({ timeout: 8000 });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/\d offers for you/);
@@ -66,6 +78,9 @@ test('a company’s real offer shows on the page and is booked', async ({ page, 
   await expect(page.locator('#rev18')).not.toContainText('sample review');
   await expect(page.locator('#rev18')).toHaveText(/No reviews yet|Traveller, /);
   await expect(page.locator('#offer')).not.toContainText('On time in 98');
+  // Its own photos, not the sample car's.
+  await expect(page.locator('#out18 img').first()).toHaveAttribute('src', /\/api\/v1\/transfers\/offers\/.+\/photos\/p0$/);
+  await expect(page.locator('#out18')).toContainText('Front corner');
 
   await ln('Choose for 24 AZN').click();
   await at(page, '#review');
