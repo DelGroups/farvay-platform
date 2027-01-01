@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { Avatar } from '@/components/lobby/Avatar';
+import { Sheet } from '@/components/lobby/Sheet';
 import { Card, Icon, Loading, MainButton, Note, SoftButton, T, TopBar, Screen, s } from '@/components/ui';
 import { api, ApiError, uuid } from '@/lib/api';
 import { bakuTime, dayLabel } from '@/lib/format';
@@ -30,6 +31,7 @@ export default function GroupScreen() {
   const draft = useRef<{ text: string; key: string } | null>(null);
 
   async function run(fn: () => Promise<unknown>) {
+    if (busy) return;
     setBusy(true);
     setErr(null);
     try {
@@ -48,10 +50,12 @@ export default function GroupScreen() {
       const r = await api<{ continueUrl: string }>(`${path}/pay`, { method: 'POST' });
       await openPayment(r.continueUrl);
     });
-  const leave = () => run(async () => {
-    await api(path, { method: 'DELETE' });
-    router.back();
-  });
+  const leave = () =>
+    run(async () => {
+      setSure(false);
+      await api(path, { method: 'DELETE' });
+      router.back();
+    });
   async function say() {
     const clean = text.trim().slice(0, 500);
     if (!clean) return;
@@ -143,13 +147,20 @@ export default function GroupScreen() {
           </View>
 
           {err ? <Note tone="bad">{err}</Note> : null}
-          {g.status !== 'booking' && g.status !== 'ended' ? (
-            sure ? (
-              <Note action={{ label: 'Leave the group', onPress: leave }}>{g.status === 'booked' ? 'The car is booked: leaving gives nothing back for now, and the others never pay more.' : 'Leaving is free until the car is booked. Any hold on your card is let go.'}</Note>
-            ) : (
-              <SoftButton label="Leave the group" onPress={() => setSure(true)} />
-            )
-          ) : null}
+          {g.status !== 'booking' && g.status !== 'ended' ? <SoftButton label="Leave the group" onPress={() => setSure(true)} /> : null}
+          <Sheet open={sure} title="Leave this group?" onClose={() => setSure(false)}>
+            <View style={{ paddingHorizontal: 20, gap: 12, paddingBottom: 8 }}>
+              <T size={15}>
+                {g.status === 'booked'
+                  ? 'The car is booked. Your part is not paid back for now (money back when another traveller takes your seat comes in a later step). The others never pay more.'
+                  : g.status === 'picked'
+                    ? 'Any hold on your card is let go, and the others pick again at a new price or leave for free.'
+                    : 'Leaving is free before the car is booked. The others go on without you.'}
+              </T>
+              <SoftButton label="Stay in the group" primary onPress={() => setSure(false)} />
+              <SoftButton label={busy ? '…' : 'Leave'} danger onPress={leave} />
+            </View>
+          </Sheet>
         </>
       ) : null}
     </Screen>
