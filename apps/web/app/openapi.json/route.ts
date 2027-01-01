@@ -80,6 +80,15 @@ const COMMUNITY = {
     post: { operationId: 'reportInCommunity', summary: '{ kind: post|story|comment|profile, id, reason, note, alsoBlock }. Our team decides; three reports hide it until then.', security: me, parameters: [idem], responses: { '201': ok, '404': err, '422': err } },
   },
   '/api/v1/community/photos/{id}': { get: { operationId: 'communityPhoto', summary: 'A photo (WebP); ?size=small for 640 px.', parameters: [pid], responses: { '200': ok, '404': err } } },
+  '/api/v1/community/posts/{id}/plan': {
+    get: {
+      operationId: 'planFromCommunityPost',
+      summary:
+        'Plan this with Chista: a draft trip from Baku to the post’s town. Query: day (YYYY-MM-DD), adults (1-7), kids, nights (1-7), cheaper, extra (adds the next town), share (car shared with 2 more). Returns towns, rows, total and perPerson in AZN (an estimate with the trip planner’s prices) and planUrl, which opens the trip planner with that route. Nothing is stored, booked or paid. 404 when the post has its own button (a trip plan, sharing, tickets) or no town.',
+      parameters: [pid],
+      responses: { '200': ok, '404': err, '422': err },
+    },
+  },
   '/api/v1/community/threads': {
     get: { operationId: 'communityThreads', summary: 'Your conversations, newest first, with state (open, request = to you and not yet accepted, sent = yours not yet accepted) and unread counts.', security: me, responses: { '200': ok, '401': err } },
     post: {

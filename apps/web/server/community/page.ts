@@ -5,6 +5,7 @@ import { blockedBetween, counts, following, iBlocked, profileOf, type Profile } 
 import { listPosts, type Card } from './posts';
 import { activity, messagesOf, threads, type ThreadView } from './messages';
 import * as R from './render';
+import { townOf } from './chista';
 
 /*
  * The /community page (ADR 0041): the approved design, with its sample feed, posts, stories and profiles taken out and
@@ -14,7 +15,7 @@ import * as R from './render';
  */
 
 /** Screens this page makes from data; the design's sample copies of them are removed. */
-const MADE = [/^community$/, /^post-/, /^story-/, /^discover$/, /^profile-/, /^me$/, /^edit-profile$/, /^new-post$/, /^following$/, /^messages$/, /^chat-/, /^activity$/];
+const MADE = [/^community$/, /^post-/, /^story-/, /^discover$/, /^profile-/, /^me$/, /^edit-profile$/, /^new-post$/, /^following$/, /^messages$/, /^chat-/, /^activity$/, /^chista-/];
 /** Design screens that are only for the design review. */
 const DROP = [/^admin-/, /^pages$/];
 
@@ -124,7 +125,11 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
 
   let out: string[] = [];
   out.push(R.feedSection(viewer, { posts: feed.items, rings: rings.map((r) => ({ author: r.author, newest: r.newest })), suggest, ownStory }, now));
-  for (const c of allPosts) out.push(R.postSection(viewer, c, cms.get(c.post.id) ?? [], now));
+  for (const c of allPosts) {
+    out.push(R.postSection(viewer, c, cms.get(c.post.id) ?? [], now));
+    const town = townOf(c);
+    if (town) out.push(R.chistaSection(c, town, now));
+  }
   const ringOrder = rings.filter((r) => r.author.userId !== who?.id);
   rings.forEach((r) => {
     const own = r.author.userId === who?.id;

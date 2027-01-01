@@ -29,3 +29,10 @@ Lists answer `{ items, nextCursor }`. Posts carry ready display fields (author n
 ## Consequences
 
 Migration 0041: `community_profile`, `community_post`, `community_photo`, `community_like`, `community_save`, `community_comment`, `community_follow`, `community_block`, `community_report`. Messages and activity came in ADR 0044. Trip sharing (matching, groups, split payments on the sandbox), the identity check and "who sees" settings are not built yet. Reporting and blocking exist before anyone outside the team can post.
+
+## Part 3: Chista from a post (2027-01-01)
+
+- A post whose place is one of the planner's towns (or a sight in one: Old City and Gobustan are Baku, Shahdag and Khinalig are Quba) and that carries no button of its own gets "Plan this with Chista" and an "Ask Chista about <town>" box with two short answers (how to get there, what it costs).
+- `#chista-<post>` asks three things (day, who, how long) and shows Chista's draft: the car each way, the nights, the first paid sights, a total and the price a person. The chips make it cheaper (simple hotels), add the next town, or share the car with two more. "Open this plan" opens the trip planner with the same route (`/plan#plan--<day>--<a>a<k>k--baku0m-<town><nights>m-baku0m`).
+- The numbers follow the trip planner's own estimate (car = max(28, km x 0.18 rounded to 5) AZN, x1.42 above 4 people; a night = the town's hotel price x level x rooms; sights per person, children half), taken from the planner design, in `lib/chista-trip.ts`. The server works out the draft (`GET /api/v1/community/posts/{id}/plan`) so the page, the apps and agents get the same answer. Nothing is stored, booked or paid; the planner's request and the customer's yes still come before any booking.
+- This is the rule-based stand-in for Chista (as in ADR 0022); the Claude model answers only once its key is set.

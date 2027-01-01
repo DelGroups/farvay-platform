@@ -8,6 +8,7 @@ import { decideReport, photoForTeam, reportQueue } from '@/server/community/mode
 import { block, follow, join, shownName } from '@/server/community/people';
 import { comment, commentsOf, createPost, deleteComment, deletePost, getPost, listPosts, PostInput, report, ReportInput, showNow } from '@/server/community/posts';
 import { scrub } from '@/server/community/text';
+import { draft, townOfPlace } from '@/lib/chista-trip';
 import { accept, activity, decline, messagesOf, reply, send, threads } from '@/server/community/messages';
 import { getDb } from '@/server/db';
 import { communityPost, event, user } from '@/server/db/schema';
@@ -185,6 +186,23 @@ async function signIn(request: APIRequestContext, email: string) {
 }
 const key = () => `cm-${Math.random().toString(36).slice(2)}-${Date.now()}`;
 
+test('Chista builds a trip from a post with the planner’s prices', () => {
+  expect(townOfPlace('Gabala')).toBe('gabala');
+  expect(townOfPlace('Khinalig, Quba')).toBe('quba');
+  expect(townOfPlace('No place')).toBeNull();
+  const d = draft({ town: 'gabala', day: '2027-02-06', adults: 2, kids: 0, nights: 1 });
+  // Car 211 km -> max(28, round(211 x 0.18) x 5) = 190 each way; comfortable room 150; cable cars 20 x 2.
+  expect(d.rows.map((r) => r.amount)).toEqual([190, 150, 40, 190]);
+  expect(d.total).toBe(570);
+  expect(d.planUrl).toBe('/plan#plan--2027-02-06--2a0k--baku0m-gabala1m-baku0m');
+  const more = draft({ town: 'gabala', day: '2027-02-06', adults: 2, kids: 2, nights: 1, extra: true, cheaper: true, share: true });
+  expect(more.towns).toEqual(['Baku', 'Gabala', 'Sheki', 'Baku']);
+  expect(more.planUrl).toContain('--2a2k--baku0l-gabala1l-sheki1l-baku0l');
+  expect(more.rows[0]!.amount).toBe(Math.round((190 * 4) / 6)); // shared with 2 more
+  const baku = draft({ town: 'baku', day: '2027-02-06', adults: 1, kids: 0, nights: 2 });
+  expect(baku.rows.some((r) => r.what.startsWith('Car'))).toBe(false);
+});
+
 test.describe('API', () => {
   test.skip(({ isMobile }) => isMobile, 'API tests run once');
   test.use({ extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.140' } });
@@ -218,6 +236,13 @@ test.describe('API', () => {
     expect((await playwright.request.newContext({ baseURL })).get(`/api/v1/community/posts/${post.id}`).then((r) => r.status())).resolves.toBe(404);
     // The team's queue is not for travellers.
     expect((await other.get('/api/v1/admin/community/reports')).status()).toBeGreaterThanOrEqual(401);
+
+    // Chista's draft from a post: anyone who may see the post; nothing for posts with their own button or hidden from you.
+    const plan = await request.get('/api/v1/community/posts/p-gabala/plan?adults=2&nights=2');
+    expect(plan.status(), await plan.text()).toBe(200);
+    expect(await plan.json()).toMatchObject({ town: 'gabala', days: 3, estimate: true, planUrl: expect.stringContaining('/plan#plan--') });
+    expect((await request.get('/api/v1/community/posts/p-sheki/plan')).status()).toBe(404);
+    expect((await request.get('/api/v1/community/posts/p-gabala/plan?adults=9')).status()).toBe(422);
 
     // A conversation is only for its two people.
     const bob = (await (await other.get('/api/v1/community/me')).json()).person.handle;
@@ -256,6 +281,21 @@ test.describe('page', () => {
     expect(md.headers()['content-type']).toContain('text/markdown');
     expect(await md.text()).toContain('Make the same plan');
     expect(errors).toEqual([]);
+  });
+
+  test('Plan this with Chista: three questions, a draft with an estimate, and the plan it opens', async ({ page }) => {
+    await page.goto('/community#post-p-gabala');
+    await page.locator('#chista-ask-p-gabala').getByRole('button', { name: 'What does it cost?' }).click();
+    await expect(page.locator('#chista-ask-p-gabala [data-ans="1"]')).toContainText('AZN');
+    await page.locator('#post-p-gabala').getByRole('link', { name: 'Plan this with Chista' }).click();
+    await expect(page.locator('#chista-p-gabala h1')).toHaveText('Your trip to Gabala');
+    await page.locator('#chista-p-gabala').getByLabel('Who is going?').selectOption('2a2k');
+    await page.locator('#chista-p-gabala').getByRole('button', { name: 'Build my trip' }).click();
+    const out = page.locator('#cho-p-gabala');
+    await expect(out.locator('[data-chtot]')).toContainText('AZN');
+    await out.getByRole('button', { name: 'Add Sheki' }).click();
+    await expect(out.locator('[data-chway]')).toContainText('Sheki');
+    await expect(out.getByRole('link', { name: 'Open this plan' })).toHaveAttribute('href', /\/plan#plan--\d{4}-\d{2}-\d{2}--2a2k--baku0m-gabala1m-sheki1m-baku0m/);
   });
 
   test('a traveller signs in on the page, joins, likes and comments', async ({ page }, info) => {
