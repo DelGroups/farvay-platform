@@ -1,0 +1,51 @@
+name: Publish the apps to Expo Go
+
+# After a merge to main that touches the app, both apps (traveller and driver) are published as EAS Updates that
+# open in Expo Go on a phone. Needs the EXPO_TOKEN secret (a robot user's token); without it the job does nothing.
+on:
+  push:
+    branches: [main]
+    paths: ['apps/mobile/**', '.github/workflows/expo-publish.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expo-publish
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: Publish to Expo Go
+    runs-on: ubuntu-latest
+    if: github.repository == 'DelGroups/farvay-platform'
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - name: Stop when the Expo key is not set yet
+        id: key
+        working-directory: .
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "EXPO_TOKEN is not set; nothing to publish." >> "$GITHUB_STEP_SUMMARY"; echo "ok=0" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ok == '1'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.ok == '1'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+        if: steps.key.outputs.ok == '1'
+      - name: Traveller app
+        if: steps.key.outputs.ok == '1'
+        run: node scripts/publish-expo-go.mjs
+      - name: Driver app
+        if: steps.key.outputs.ok == '1'
+        run: node scripts/publish-expo-go.mjs
+        env:
+          APP_VARIANT: driver
