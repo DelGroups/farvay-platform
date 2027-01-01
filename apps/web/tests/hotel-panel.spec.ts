@@ -35,6 +35,10 @@ test('a hotel confirms a booking and gives a lower price from its panel', async 
   await expect.poll(() => view(page), { timeout: 10000 }).toBe('today');
   await expect(page.locator('body')).toContainText('North Wind Hotel (sample)');
   await expect(page.locator('body')).not.toContainText('Anna Weber'); // the design's sample guests are gone
+  // No sample left on Today: the real clock runs (not the design's 14:20) and the week's sum is not the sample 1,284 AZN.
+  const now = new Date(Date.now() + 4 * 36e5).toISOString().slice(11, 13);
+  await expect(page.locator('#main')).toContainText(new RegExp(`${now}:\\d\\d in Baku`));
+  await expect(page.locator('#main')).not.toContainText('1,284 AZN');
 
   // The booking waits for the hotel: confirm it.
   await page.goto(`/partner#booking-${made.booking.id}`);
