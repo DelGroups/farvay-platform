@@ -57,16 +57,18 @@ test('an offer shows its listed car’s checked photos to the traveller it answe
   expect(row).toMatchObject({ carId: car.id, carModel: 'Kia K5', carYear: 2023 });
   expect((await listOffers(db, rider, r1.id)).offers[0]!.car).toEqual({ model: 'Kia K5', year: 2023, photos: [] });
 
-  // Checked and ready: outside and inside, in shot order; never the charger close-up or the papers.
+  // Checked and ready: the side and the seats, in shot order; never a shot with the plate, the charger or the papers.
   await markReady(db, staff, car.id);
   const photos = (await listOffers(db, rider, r1.id)).offers[0]!.car.photos;
-  expect(photos.map((p) => p.name)).toEqual(['Front corner', 'Back corner', 'Whole side', 'Straight front', 'Front seats', 'Back seat', 'Boot']);
+  expect(photos.map((p) => p.name)).toEqual(['Whole side', 'Front seats', 'Back seat']);
   expect(photos[0]!.url).toMatch(new RegExp(`^/api/v1/transfers/offers/${o.id}/photos/[\\w-]+$`));
   const first = photos[0]!.url.split('/').pop()!;
   expect((await offerPhotoFile(db, rider, o.id, first)).type).toBe('image/webp');
   await expect(offerPhotoFile(db, stranger, o.id, first)).rejects.toMatchObject({ status: 404 });
   const papers = sent.find((x) => x.shot === 9)!;
   await expect(offerPhotoFile(db, rider, o.id, papers.id)).rejects.toMatchObject({ status: 404 });
+  const front = sent.find((x) => x.shot === 0)!; // shows the number plate
+  await expect(offerPhotoFile(db, rider, o.id, front.id)).rejects.toMatchObject({ status: 404 });
 
   // A new photo that the team asks again for sends the car back to the check: no photo shows until it is ready again.
   const swap = await addPhoto(db, owner, car.id, 0, await jpeg());

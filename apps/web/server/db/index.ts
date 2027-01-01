@@ -34,8 +34,19 @@ async function open(): Promise<Db> {
       // Tables are created or updated on first use. A direct (unpooled) address is better for this when there is one.
       const direct = process.env.DATABASE_URL_UNPOOLED;
       const mClient = direct ? postgres(direct, { max: 1, prepare: false }) : client;
-      await migratePg(drizzlePg(mClient, { schema }), { migrationsFolder });
-      if (direct) await mClient.end();
+      const mDb = drizzlePg(mClient, { schema });
+      try {
+        await migratePg(mDb, { migrationsFolder });
+      } catch (e) {
+        // After a deploy several servers can start at once and update the tables together. Each update runs in one
+        // transaction, so the one that loses is rolled back whole ("already exists"); by now the winner has recorded it,
+        // so a second run finds nothing left to do. Any other error stays an error.
+        if (!alreadyThere(e)) throw e;
+        await new Promise((r) => setTimeout(r, 500));
+        await migratePg(mDb, { migrationsFolder });
+      } finally {
+        if (direct) await mClient.end();
+      }
     }
     // Default settings and, until launch, the sample companies. Never overwrites what is already there.
     const { seedSamples } = await import('./seed');
@@ -52,6 +63,13 @@ async function open(): Promise<Db> {
   const { seedSamples } = await import('./seed');
   await seedSamples(db as unknown as Db);
   return db as unknown as Db;
+}
+
+/** Postgres "duplicate column / table / object" codes, anywhere in the error's cause chain. */
+function alreadyThere(e: unknown): boolean {
+  for (let x = e as { code?: string; cause?: unknown } | undefined, i = 0; x && i < 5; x = x.cause as typeof x, i++)
+    if (x.code === '42701' || x.code === '42P07' || x.code === '42710') return true;
+  return false;
 }
 
 export class DatabaseMissing extends Error {

@@ -233,12 +233,15 @@ export async function dropPapers(db: Db, carId: string) {
 
 /* ---------- The traveller's view of an offer's car (ADR 0048) ---------- */
 
-/** What a traveller may see: outside and inside, never the charger close-up or the car papers. */
-const FOR_TRAVELLERS = new Set([0, 1, 2, 3, 4, 5, 6]);
+/**
+ * What a traveller may see before booking: the whole side and the seats. Shots that show a number plate (front and back
+ * corners, straight front, the open boot) and the charger close-up or the car papers stay out (ADR 0048).
+ */
+const FOR_TRAVELLERS = new Set([2, 4, 5]);
 
 /**
  * The checked photos of the cars behind these offers: only a car the team marked ready, only photos the team passed,
- * only outside and inside shots. Each link works only for the traveller whose request the offer answers.
+ * only the side and the seats. Each link works only for the traveller whose request the offer answers.
  */
 export async function offerCarPhotos(db: Db, offers: { id: string; carId: string | null }[]) {
   const carIds = [...new Set(offers.map((o) => o.carId).filter((x): x is string => !!x))];

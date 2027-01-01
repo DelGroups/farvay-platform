@@ -243,6 +243,9 @@
     if (kind === 'room') await loadHotel();
     if (kind === 'tick') await loadTickets();
     if (kind === 'tour') await loadTour();
+    // Hotel, ticket and tour companies: their lists are already real, and an empty PANEL_LIVE tells the approved page to
+    // drop what is still sample there (the clock fixed at 14:20, the chat badge, the week's sum).
+    if (kind !== 'car') window.PANEL_LIVE = { chats: [] };
     draw();
   }
 

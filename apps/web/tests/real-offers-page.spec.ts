@@ -61,7 +61,7 @@ test('a company’s real offer shows on the page and is booked', async ({ page, 
     const j = await res.json();
     for (const o of j.offers)
       if (o.company.name === 'Demo Transfers (sample)')
-        o.car.photos = ['Front corner', 'Back corner'].map((name, i) => ({ name, url: `/api/v1/transfers/offers/${o.id}/photos/p${i}`, width: 900, height: 675 }));
+        o.car.photos = ['Whole side', 'Front seats'].map((name, i) => ({ name, url: `/api/v1/transfers/offers/${o.id}/photos/p${i}`, width: 900, height: 675 }));
     await r.fulfill({ response: res, json: j });
   });
 
@@ -80,7 +80,7 @@ test('a company’s real offer shows on the page and is booked', async ({ page, 
   await expect(page.locator('#offer')).not.toContainText('On time in 98');
   // Its own photos, not the sample car's.
   await expect(page.locator('#out18 img').first()).toHaveAttribute('src', /\/api\/v1\/transfers\/offers\/.+\/photos\/p0$/);
-  await expect(page.locator('#out18')).toContainText('Front corner');
+  await expect(page.locator('#out18')).toContainText('Whole side');
 
   await ln('Choose for 24 AZN').click();
   await at(page, '#review');

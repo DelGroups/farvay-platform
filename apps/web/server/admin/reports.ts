@@ -51,7 +51,7 @@ export async function reports(db: Db, now = new Date()) {
     .innerJoin(offer, sql`${offer.id} = ${booking.offerId}`)
     .where(and(gte(booking.createdAt, since), inArray(booking.status, ['paid', 'completed']), ...notDemo(booking.customerId)));
   const stays = await db
-    .select({ id: hotelBooking.id, total: hotelBooking.totalMinor, car: hotelBooking.carMinor, hotelId: hotelBooking.hotelId, payAtHotel: hotelBooking.payAtHotel })
+    .select({ id: hotelBooking.id, total: hotelBooking.totalMinor, car: hotelBooking.carMinor, hotelId: hotelBooking.hotelId, providerId: hotelBooking.providerId, payAtHotel: hotelBooking.payAtHotel })
     .from(hotelBooking)
     .where(and(gte(hotelBooking.createdAt, since), inArray(hotelBooking.status, ['confirmed'])));
   const orders = await db
@@ -106,7 +106,7 @@ export async function reports(db: Db, now = new Date()) {
           if (caseIds.has(`transfer:${r.id}`)) complaints++;
         }
       if (p.service === 'hotel' && p.listing)
-        for (const h of stays.filter((h) => h.hotelId === p.listing)) {
+        for (const h of stays.filter((h) => h.providerId === p.id)) {
           won++;
           if (caseIds.has(`hotel:${h.id}`)) complaints++;
         }
