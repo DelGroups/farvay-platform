@@ -1,7 +1,7 @@
 import { and, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { HOTELS } from '@/lib/hotels';
-import { PLACES, TOWNS, townRoad } from '@/lib/towns';
+import { HOTEL_LEVELS, PLACES, TOWNS, townRoad } from '@/lib/towns';
 import type { Db } from './db';
 import { offer, priceOffer, priceRequest, transferRequest, trip } from './db/schema';
 import { ApiError, notFound } from './errors';
@@ -87,7 +87,7 @@ export const TripInput = z
 export type TripInput = z.infer<typeof TripInput>;
 
 const bakuPickup = (d: string, t: string) => `${d}T${t}:00+04:00`;
-const HOTEL_STARS = { low: [1, 2, 3], mid: [3, 4], top: [4, 5] } as const;
+const HOTEL_STARS = { low: HOTEL_LEVELS.low.stars, mid: HOTEL_LEVELS.mid.stars, top: HOTEL_LEVELS.top.stars } as const;
 
 export async function createTrip(db: Db, userId: string, input: TripInput, now = new Date()) {
   const people = input.adults + input.children;

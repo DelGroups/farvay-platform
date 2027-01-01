@@ -76,6 +76,15 @@ test('a company signs in, prices a request and sees the booking', async ({ page,
   await page.goto('/partner#stock');
   await expect.poll(() => view(page)).toBe('stock');
   await expect(page.locator('#main')).toContainText('99-CD-518');
+  // Search in the top bar (laptop; the phone layout has none) finds the company's own cars from the server's data.
+  if (info.project.name !== 'phone') {
+    await page.locator('#g3').fill('99-CD');
+    await page.locator('#g3').dispatchEvent('input');
+    await expect(page.locator('#g3r')).toBeVisible();
+    await expect(page.locator('#g3r')).toContainText('99-CD-518');
+    await page.locator('#g3').fill('');
+    await page.locator('#g3').dispatchEvent('input');
+  }
   await page.getByRole('button', { name: 'Add a car' }).first().click();
   const plate = `${info.project.name === 'phone' ? 'PH' : 'LT'}-${Date.now() % 100000}`;
   await page.locator('#n-car').fill('Hyundai Sonata, blue');

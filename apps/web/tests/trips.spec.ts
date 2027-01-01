@@ -120,3 +120,17 @@ test('one cap on open requests covers the transfer page and the planner; a purge
   expect((kept!.plan as { dayTrips: { what: string; town: string }[] }).dayTrips[0]).toMatchObject({ town: 'sheki', what: '' });
   expect((await db.select().from(transferRequest).where(eq(transferRequest.id, r!.id)))[0]!.note).toBeNull();
 });
+
+test('the planner places, roads and hotel kinds are public, with the ids a trip takes', async ({ request }) => {
+  const res = await request.get('/api/v1/trips/places');
+  expect(res.status()).toBe(200);
+  const { places, roads, hotelLevels } = await res.json();
+  expect(places).toContainEqual({ id: 'gyd', name: 'Baku airport', kind: 'airport' });
+  expect(places).toContainEqual({ id: 'sheki', name: 'Sheki', kind: 'town' });
+  expect(roads).toContainEqual({ from: 'baku', to: 'sheki', km: 291, minutes: 250 });
+  // Every town is reachable from Baku and from the airport.
+  for (const p of places.filter((x: { id: string }) => x.id !== 'baku' && x.id !== 'gyd'))
+    for (const a of ['baku', 'gyd']) expect(roads.some((r: { from: string; to: string }) => (r.from === a && r.to === p.id) || (r.to === a && r.from === p.id)), `${a}-${p.id}`).toBe(true);
+  expect(hotelLevels.map((l: { id: string }) => l.id)).toEqual(['low', 'mid', 'top']);
+  expect(hotelLevels[1]).toMatchObject({ name: 'Comfortable', stars: [3, 4] });
+});

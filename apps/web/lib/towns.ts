@@ -92,3 +92,18 @@ export function townRoadByName(from: string, to: string) {
   const b = BY_NAME.get(to.trim().toLowerCase());
   return a && b && a !== b ? townRoad(a, b) : null;
 }
+
+/** Every road the planner knows, once each (for the public places read). */
+export function allRoads(): { from: string; to: string; km: number; minutes: number }[] {
+  return Object.entries(ROADS).map(([k, [km, minutes]]) => {
+    const [from, to] = k.split('-') as [string, string];
+    return { from, to, km, minutes };
+  });
+}
+
+/** The planner's hotel kinds (W35, the page's own words) and the stars each asks hotels for (ADR 0026). */
+export const HOTEL_LEVELS = {
+  low: { name: 'Simple', words: 'A clean room with its own bathroom', stars: [1, 2, 3] },
+  mid: { name: 'Comfortable', words: 'A good three or four star hotel', stars: [3, 4] },
+  top: { name: 'The best in town', words: 'The best hotel we find there', stars: [4, 5] },
+} as const;
