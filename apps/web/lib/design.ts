@@ -63,6 +63,20 @@ export function withLiveMenu(html: string): string {
       '<p class="hint"><svg class="fv-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 C12 21 19 15 19 10 A7 7 0 0 0 5 10 C5 15 12 21 12 21 Z"/><path class="b" d="M12 7.5 A2.5 2.5 0 1 0 12 12.5 A2.5 2.5 0 1 0 12 7.5"/></svg><span>Walking around the Old City? See sights, food and metro on one map, with the way to each place. <a href="/baku/map">Open the Baku map</a></span></p>' +
       out.slice(end);
   }
+  // Home and Baku: Tours as a fourth choice in the search bar (Del 2027-01-01: "the bar has no tours"). No JavaScript needed:
+  // the form sends tour, day and people to /baku/tours, which opens that tour; /live/tourbar.js adds the small touches.
+  const tab = '<button type="button" role="tab" data-t="ticket" aria-selected="false">Tickets</button>';
+  const tf = out.indexOf('<form class="form" data-f="ticket"');
+  if (out.includes(tab) && tf !== -1) {
+    out = out.replace(tab, tab + '<button type="button" role="tab" data-t="tour" aria-selected="false" tabindex="-1">Tours</button>');
+    const end = out.indexOf('</form>', out.indexOf('<form class="form" data-f="ticket"')) + 7;
+    out = out.slice(0, end) + TOUR_FORM + out.slice(end);
+    out = withHead(
+      out,
+      '<style>.form .f select{display:block;width:100%;height:25px;margin:0;padding:0;border:0;outline:0;background:none;color:inherit;font:inherit;text-overflow:ellipsis;appearance:none;-webkit-appearance:none;cursor:pointer}' +
+        '@media(min-width:1100px){#panel{max-width:1090px}.form .f select{height:20px}}@media(max-width:759px){.form .f select{height:22px}}</style><script src="/live/tourbar.js" defer></script>',
+    );
+  }
   // Home: a fourth way to start, beside transfers, hotels and tickets
   const ticket = out.indexOf('<button class="lnk" type="button" data-svc="ticket">');
   if (ticket !== -1) {
@@ -76,6 +90,22 @@ export function withLiveMenu(html: string): string {
   }
   return out;
 }
+
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const TOUR_FORM =
+  '<form class="form" data-f="tour" novalidate method="get" action="/baku/tours" toolname="search_baku_tours" tooldescription="Open guided tours from Baku with the price per person in AZN. Nothing is booked or paid." hidden>' +
+  `<label class="f w"><small>Tour</small><select name="tour" aria-label="Tour"><option value="">All tours from Baku</option>${TOURS.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label>` +
+  '<label class="f"><small>Day</small><span>Any day</span><input class="when" name="day" type="date" aria-label="Day"></label>' +
+  `<label class="f"><small>People</small><select name="people" aria-label="People">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i === 1 ? ' selected' : ''}>${i + 1} ${i ? 'people' : 'person'}</option>`).join('')}</select></label>` +
+  '<div class="w"><button class="btn" type="submit">See tours</button></div></form>';
+
+/**
+ * /baku/tours?tour=&day=&people= (the search bar's Tours form) opens that tour's page, as the tour pages' own address does:
+ * #tour-ID--group|private--DAY--Na0k, or the start page when no tour is chosen. Runs before the page's own script.
+ */
+export const TOUR_QUERY = `<script>(()=>{const q=new URLSearchParams(location.search);if(location.hash||!q.has('tour'))return;const M=${JSON.stringify(
+  Object.fromEntries(TOURS.map((t) => [t.id, t.group ? 'group' : 'private'])),
+)},t=q.get('tour')||'',d=/^\\d{4}-\\d\\d-\\d\\d$/.test(q.get('day')||'')?q.get('day'):'',n=Math.min(12,Math.max(1,parseInt(q.get('people'),10)||2));history.replaceState(null,'',location.pathname+'#'+(M[t]?'tour-'+t+'--'+M[t]+'--'+d+'--'+n+'a0k':'start'))})()</script>`;
 
 export function readContent(file: string): string {
   return fs.readFileSync(path.join(process.cwd(), 'content', file), 'utf8');
