@@ -13,6 +13,7 @@ export default function Account() {
   const [err, setErr] = useState<string | null>(null);
   const rows: [Parameters<typeof ListRow>[0]['icon'], string, string | undefined, (() => void) | undefined][] = [
     ['user', 'Personal details', me?.email, () => router.push('/account-pages/details')],
+    ['users', 'Your Lobby profile', 'The name and words other travellers see', () => router.push('/lobby/me')],
     ['card', 'Payment methods and vouchers', 'Cards stay with the payment provider', () => router.push('/account-pages/payments')],
     ['bell', 'Notifications', 'Push and SMS on service day', () => router.push('/notifications')],
     ['spark', 'What Chista remembers about you', 'View, export or delete', () => router.push('/account-pages/privacy')],

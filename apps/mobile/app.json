@@ -23,7 +23,10 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -41,9 +44,19 @@
         {
           "locationWhenInUsePermission": "Ride2Room uses your location as the pickup point and to show where you are on the map. It is not stored."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Ride2Room opens your photos only when you choose some for a Lobby post. It never reads them on its own.",
+          "cameraPermission": "Ride2Room uses the camera only when you take a photo for a Lobby post.",
+          "microphonePermission": false
+        }
       ]
     ],
-    "experiments": { "typedRoutes": false },
+    "experiments": {
+      "typedRoutes": false
+    },
     "extra": {
       "apiBase": "https://ride2room.com"
     }
