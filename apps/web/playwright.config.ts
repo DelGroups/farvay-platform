@@ -17,8 +17,10 @@ export default defineConfig({
   projects: [
     // Del's real laptop window, and a common phone
     // Each device gets its own address, as two real visitors would: sign-in tries are limited per address.
-    { name: 'laptop', use: { viewport: { width: 1361, height: 585 }, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.1' } } },
-    { name: 'phone', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.2' } } },
+    { name: 'laptop', testIgnore: /admin-timing/, use: { viewport: { width: 1361, height: 585 }, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.1' } } },
+    { name: 'phone', testIgnore: /admin-timing/, use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.2' } } },
+    // Tests that shorten the shared admin session limits run alone, after every other test (they would close other panels).
+    { name: 'timing', testMatch: /admin-timing/, dependencies: ['laptop', 'phone'], use: { viewport: { width: 1361, height: 585 }, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.3' } } },
   ],
   webServer: process.env.BASE_URL
     ? undefined
