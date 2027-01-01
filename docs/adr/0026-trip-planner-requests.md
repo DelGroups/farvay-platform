@@ -24,3 +24,19 @@ Status: accepted, 2026-12-31. The planner page (W35) was agreed by Del on 2026-1
 - **Choosing offers on the page.** The sent page shows offers and hotel answers as they come; choosing and paying for a real company's offer on the page comes with showing real companies' offers on the transfer page (next piece). Until then the account and the API show them.
 - Offers by email: the design says offers also come by email; there is no offer email yet.
 - Children's ages: the planner does not ask them; for hotels each child counts as 8 until the page asks.
+
+## Change, 1 January 2027: a plan for each day inside a town
+
+Del approved the planner's "day by day" pages (design thread "Design day planning inside the city"). They replace the
+one-stop page: each stop opens day by day (`#days--<stop>.<day>--<plan>`, shared `#shared-days--`), and old plan
+addresses still open. The design is served as it is.
+
+- For each planned day that needs a driver (the design's "Driver for the day", not "I go on my own"), "Get offers for
+  all" now sends one more request by the hour. It goes from that town on that day, starting when the day starts, for the
+  hours the day takes rounded up to 2, 4, 8 or 10. The note lists the day's places. `dayTrips[].hours` is new (default 8,
+  as a day out was before), and a trip may hold up to 20 of them.
+- The page's own count of what it will ask for is the count that is sent (a test checks this).
+- Samples, as the design says: sights, opening hours and prices outside Baku, and the day driver's estimate. Town maps
+  are an OpenStreetMap stand-in until the Google key.
+- Not yet: the town data loads with the page (about 96 KB gzipped). Loading one town's data only when it is opened can
+  come later, when a real phone check asks for it.

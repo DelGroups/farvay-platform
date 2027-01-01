@@ -28,7 +28,7 @@ test('a planned trip asks drivers for every ride and Baku hotels for its nights,
       { from: 'gabala', to: 'sheki', day: day(8) },
       { from: 'sheki', to: 'gyd', day: day(9) },
     ],
-    dayTrips: [{ town: 'gabala', day: day(8), what: 'Tufandag cable cars', at: '09:00' }],
+    dayTrips: [{ town: 'gabala', day: day(8), what: 'Tufandag cable cars', at: '09:00', hours: 4 }],
     stays: [
       { town: 'baku', checkIn: day(5), checkOut: day(7), level: 'mid' },
       { town: 'gabala', checkIn: day(7), checkOut: day(9), level: 'top' },
@@ -43,6 +43,7 @@ test('a planned trip asks drivers for every ride and Baku hotels for its nights,
   expect(why({ rides: [{ from: 'baku', to: 'tbilisi', day: day(5) }] })).toBe('rides.0.to');
   expect(why({ adults: 5, children: 3 })).toBe('children');
   expect(why({ rides: [], dayTrips: [], stays: [] })).toBe('rides');
+  expect(why({ dayTrips: [{ town: 'gabala', day: day(8), hours: 3 }] })).toBe('dayTrips.0.hours'); // 2, 4, 8 or 10 hours
 
   // Too many people for a sedan: refused, and nothing at all is sent.
   await expect(createTrip(db, me, TripInput.parse({ ...plan, adults: 5, children: 2 }))).rejects.toMatchObject({ status: 422, code: 'over_capacity' });
@@ -58,6 +59,8 @@ test('a planned trip asks drivers for every ride and Baku hotels for its nights,
   const reqs = await db.select().from(transferRequest).where(eq(transferRequest.tripId, t.id));
   expect(reqs).toHaveLength(5);
   expect(reqs.every((r) => r.people === 3 && r.luggage && r.car === 'sedan' && r.level === 'comfort')).toBe(true);
+  expect(reqs.find((r) => r.kind === 'hourly')!.hours).toBe(4); // the hours the planned day takes
+  expect(reqs.find((r) => r.kind === 'hourly')!.outsideCity).toBe(true); // a day out leaves the town unless it says not
   // A long road gets a fair sample price from the planner's own formula (211 km Baku to Gabala), not the city estimate.
   const gab = reqs.find((r) => r.toPlace === 'Gabala')!;
   const prices = (await db.select().from(offer).where(eq(offer.requestId, gab.id))).map((o) => o.totalMinor / 100);
@@ -93,9 +96,10 @@ test('one cap on open requests covers the transfer page and the planner; a purge
   const t = await createTrip(
     db,
     me,
-    TripInput.parse({ adults: 2, luggage: lug, dayTrips: [{ town: 'sheki', day: day(4), what: 'Palace, call +994 50 111 22 33' }] }),
+    TripInput.parse({ adults: 2, luggage: lug, dayTrips: [{ town: 'sheki', day: day(4), what: 'Palace, call +994 50 111 22 33', outsideCity: false, hours: 2 }] }),
   );
   const [r] = await db.select().from(transferRequest).where(eq(transferRequest.tripId, t.id));
+  expect(r).toMatchObject({ outsideCity: false, hours: 2 }); // a driver for a day inside the town stays in it
   expect(r!.note).toContain('[removed]');
   expect(r!.note).not.toContain('111 22 33');
 
@@ -103,7 +107,8 @@ test('one cap on open requests covers the transfer page and the planner; a purge
   for (let i = 0; i < 29; i++)
     await createRequest(db, me, RequestInput.parse({ from: 'Baku airport', to: 'Old City', pickupAt: `${day(3)}T10:00:00+04:00`, people: 1 }));
   await expect(createRequest(db, me, RequestInput.parse({ from: 'Baku airport', to: 'Old City', pickupAt: `${day(3)}T10:00:00+04:00`, people: 1 }))).rejects.toMatchObject({ status: 429, code: 'too_many_requests' });
-  // A trip with a ride is refused whole: no trip is written.
+  // A trip with a ride is refused whole, with a message that says how many it asks for: no trip is written.
+  await expect(createTrip(db, me, TripInput.parse({ adults: 1, luggage: lug, rides: [{ from: 'gyd', to: 'baku', day: day(3) }] }))).rejects.toThrow(/asks drivers for 1 rides and days.*30 now/);
   const before = (await db.select().from(trip).where(eq(trip.customerId, me))).length;
   await expect(createTrip(db, me, TripInput.parse({ adults: 1, luggage: lug, rides: [{ from: 'gyd', to: 'baku', day: day(3) }] }))).rejects.toMatchObject({ status: 429 });
   expect(await db.select().from(trip).where(eq(trip.customerId, me))).toHaveLength(before);
