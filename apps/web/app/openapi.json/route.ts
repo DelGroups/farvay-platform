@@ -515,6 +515,13 @@ const spec = {
         },
       },
     },
+    '/api/v1/destinations': {
+      get: {
+        operationId: 'listDestinations',
+        summary: 'Countries and cities served, with airports, time zone, currency and service addresses',
+        responses: { '200': { description: 'Live countries and cities' } },
+      },
+    },
     '/api/v1/transfers/prices': {
       get: {
         operationId: 'getTransferPrices',

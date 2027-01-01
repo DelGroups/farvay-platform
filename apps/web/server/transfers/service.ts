@@ -60,7 +60,7 @@ export const RequestInput = z
       .array(z.object({ at: place, minutes: z.union([z.literal(15), z.literal(30), z.literal(60)]) }).strict())
       .max(2, 'Up to 2 stops.')
       .default([]),
-    /** Pickup in Baku time, ISO 8601 with offset, e.g. 2027-02-06T09:30:00+04:00. Left out for Ride now (mode "now"). */
+    /** Pickup in the city's local time (lib/destinations zone), ISO 8601 with offset, e.g. 2027-02-06T09:30:00+04:00 in Baku. Left out for Ride now (mode "now"). */
     pickupAt: z.iso.datetime({ offset: true }).optional(),
     car: z.enum(['sedan', 'suv', 'van']).default('sedan'),
     level: z.enum(['economy', 'comfort', 'premium']).default('economy'),

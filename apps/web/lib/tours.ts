@@ -1,3 +1,4 @@
+import { cityMoment } from './destinations';
 /*
  * Tours from Baku with a guide (ADR 0027), as the approved tour pages (W13) show them.
  * Prices, companies, group days and seats are the page's samples until real tour companies join.
@@ -81,7 +82,7 @@ export function startAt(t: Tour, shiftMinutes: number) {
 }
 
 /** Baku is UTC+4 all year. The moment the tour starts, as a Date. */
-export const startMoment = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00+04:00`);
+export const startMoment = (day: string, hhmm: string) => cityMoment(null, day, hhmm);
 
 /** Free to cancel until 24 hours before a day tour starts, 3 days before a tour with a night. */
 export const freeCancelUntil = (t: Tour, day: string, hhmm: string) => new Date(startMoment(day, hhmm).getTime() - (t.days === 2 ? 72 : 24) * 3600e3);

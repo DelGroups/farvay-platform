@@ -9,6 +9,7 @@ import { pushTo } from './push';
 import { CONTACT } from './reviews';
 import { chatBookingIds, myDriverId } from './partner/driver';
 import { partnerOf, type Partner } from './partner/service';
+import { inCity } from '@/lib/destinations';
 
 /*
  * Ride chat (ADR 0042): the traveller and the company (the driver on the ride, or the office) write about one paid
@@ -154,7 +155,7 @@ export async function partnerChats(db: Db, p: Partner, now = new Date()) {
   const msgs = await db.select().from(bookingMessage).where(inArray(bookingMessage.bookingId, ids)).orderBy(asc(bookingMessage.at), asc(bookingMessage.id));
   const by = new Map<string, (typeof msgs)[number][]>();
   for (const m of msgs) by.set(m.bookingId, [...(by.get(m.bookingId) ?? []), m]);
-  const hm = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Baku' });
+  const hm = (d: Date) => inCity(null, d, { hour: '2-digit', minute: '2-digit' });
   return rows
     .filter((x) => by.has(x.b.id))
     .map(({ b, r }) => {

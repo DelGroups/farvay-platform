@@ -1,0 +1,57 @@
+# ADR 0052: One structure for every country and city
+
+Status: accepted (2027-01-01)
+
+## Context
+
+Del (2027-01-01, marked very important): the site and apps must follow one uniform structure from now, so new
+countries and cities can be added without anything breaking.
+
+An audit the same day found everything built around Baku, not around "a city":
+
+- Addresses: every page is its own route file under `/baku/...`.
+- Approved designs (`apps/web/designs/*.html`) carry about 1,300 literal mentions of Baku; they cannot be reused for
+  another city as they are.
+- Catalogues (`lib/hotels.ts`, `lib/ticket-data.ts`, `lib/tours.ts`, `lib/event-data.ts`, transfer roads in
+  `lib/transfers.ts`) have no city field.
+- Database: transfer requests, offers, bookings, hotel and ticket bookings, companies and community posts have no city
+  or country column, so requests cannot be sent only to the companies of one city.
+- The Baku time zone was written as `Asia/Baku` or `+04:00` in 17 places, the currency `AZN` in about 40.
+- The mobile app hard-codes Baku (`apps/mobile/src/lib/places.ts` and others).
+
+## Decision
+
+1. **One list.** `apps/web/lib/destinations.ts` holds every country (id, currency, calling code) and city (id, name,
+   country, IANA time zone, centre, airports, services, live). Pages, the API, Chista, the partner and admin panels
+   and the apps take a city's facts from it. `GET /api/v1/destinations` publishes the live ones for the apps and AI
+   agents.
+2. **Time and money come from the city.** Wall-clock times are turned into moments with `cityIso` / `cityMoment`,
+   shown with `inCity`, and today is `cityDay`; prices use the currency of the city's country (`currencyOf`). A record
+   made before this ADR carries no city and means the launch city (`DEFAULT_CITY`, Baku).
+3. **Addresses:** every city page is `/{city}` and every service `/{city}/{service}` (transfers, hotels, tickets,
+   events, tours, map, rent). Today's `/baku/...` addresses are exactly this pattern and keep working; new services
+   (rent a car) start at `/baku/rent`.
+4. **Every record knows its city.** New tables and new catalogue entries carry a city id from the start. Existing
+   tables get a `city` column (default `baku`) in one migration; companies get the cities they work in, and requests go
+   only to companies of that city.
+5. **Rule for new code:** no literal `Baku`, `GYD`, `Asia/Baku`, `+04:00` or `AZN` outside `lib/destinations.ts`,
+   catalogue data and approved design files.
+
+## Steps
+
+1. This ADR, the list, the public endpoint, and the 17 time-zone literals moved to the city helpers (no behaviour
+   change for Baku, no migration).
+2. `city` column on requests, bookings, companies and posts (migration, default `baku`); matching and company routing
+   by city; currency from the city instead of literal `AZN`.
+3. Routes `app/[city]/...`: an unknown or not-live city, or a service the city does not offer, is a 404; sitemap,
+   `llms.txt` and the page list come from the destinations.
+4. The apps read `/api/v1/destinations` and keep the chosen city id.
+5. The city page becomes one template fed by the list (approved Baku look unchanged); each new city needs its own
+   photos in the approved city image style and its own catalogue data.
+
+## Consequences
+
+- Adding a city is: its entry in the list, its catalogue data and photos, its companies; then `live: true`.
+- Cities with summer time are handled by the helpers (the offset is read for that day).
+- The approved design files stay Baku-specific until step 5; a design thread making a page for a second city makes it
+  from the same template, not a copy.

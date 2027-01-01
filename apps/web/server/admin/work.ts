@@ -4,6 +4,7 @@ import { HOTELS } from '@/lib/hotels';
 import { CARS, LEVELS, luggagePieces, type CarType, type Level } from '@/lib/transfers';
 import type { Db } from '../db';
 import { booking, event, hotelBooking, offer, partnerApplication, provider, transferRequest, user } from '../db/schema';
+import { cityMoment } from '@/lib/destinations';
 
 /**
  * What the team works on, read only (ADR 0010): open transfer requests with their offers, recent bookings and the
@@ -131,7 +132,7 @@ export async function teamWork(db: Db) {
       title: `${h.guestName}, ${nights(h.checkIn, h.checkOut)}`,
       traveller: h.guestName,
       partner: `hotel-${h.hotelId}`,
-      at: new Date(`${h.checkIn}T14:00:00+04:00`),
+      at: cityMoment(null, h.checkIn, '14:00'),
       amount: az(h.totalMinor),
       status: h.status,
       payment: h.status === 'cancelled' || h.status === 'declined' ? 'cancelled' : h.payAtHotel ? 'at_hotel' : 'card',

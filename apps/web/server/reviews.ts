@@ -9,6 +9,7 @@ import { getSetting } from './settings';
 import { ApiError, notFound } from './errors';
 import { record } from './events';
 import type { Partner } from './partner/service';
+import { inCity } from '@/lib/destinations';
 
 /*
  * Reviews after a ride (ADR 0009): only the traveller who took the ride writes one, once, after the ride is done. The
@@ -182,7 +183,7 @@ export async function answerReview(db: Db, p: Partner, bookingId: string, input:
 /* ---------- What travellers and their agents see (ADR 0025) ---------- */
 
 /** The month a review was written, as the approved pages show it ("December 2026"). */
-const monthOf = (d: Date) => d.toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'Asia/Baku' });
+const monthOf = (d: Date) => inCity(null, d, { month: 'long', year: 'numeric' });
 
 /** Phone numbers, email addresses and links in a review: the review check holds these back until the team decides. */
 export const CONTACT = /(\+?\d[\d\s().-]{7,}\d)|([\w.+-]+@[\w-]+\.[\w.]+)|(https?:\/\/|www\.)/i;

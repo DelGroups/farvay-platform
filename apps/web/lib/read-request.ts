@@ -1,3 +1,4 @@
+import { cityDay } from './destinations';
 // Reads one sentence ("Airport to Fairmont Baku tomorrow, 9 pm, 3 people") into a request draft. This is the server copy of
 // the small reader in the approved Home design, so the site and any AI agent get the same reading from the same words.
 // It is Chista's stand-in until the Claude key is set (ADR 0022); it never books, pays or sends anything.
@@ -27,7 +28,7 @@ export const OTHER_CITIES = [
 
 /** Today in Baku as a UTC-midnight Date, so day sums never cross a time-zone edge. */
 export function bakuToday(now = new Date()): Date {
-  const s = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baku' }).format(now);
+  const s = cityDay(null, now);
   return new Date(`${s}T00:00:00Z`);
 }
 const iso = (d: Date) => d.toISOString().slice(0, 10);

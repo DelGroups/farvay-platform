@@ -9,6 +9,7 @@ import { settlePayment, startPayment } from '../payments';
 import { cancelBooking, createRequest, holdOffer } from '../transfers/service';
 import type { Profile } from './people';
 import { clockOf, FROM, groupOf, TO } from './sharing';
+import { cityIso, cityMoment } from '@/lib/destinations';
 
 /*
  * Trip sharing part 4b (ADR 0041): booking a shared car, as Del agreed (2027-01-01).
@@ -32,7 +33,7 @@ const STUCK_MS = 5 * 60_000;
 const lockTrip = (db: Db, groupId: string) => db.execute(sql`select pg_advisory_xact_lock(hashtext(${'share-trip:' + groupId}))`);
 
 /** Baku time (UTC+4, no summer time) for a day and minutes after midnight. */
-export const bakuAt = (day: string, minutes: number) => new Date(`${day}T${clockOf(minutes)}:00+04:00`);
+export const bakuAt = (day: string, minutes: number) => cityMoment(null, day, clockOf(minutes));
 
 /** Parts by seats, in whole manat; what is left after rounding goes to the one who opened the trip (index `opener`). */
 export function partsBySeats(totalMinor: number, seats: number[], opener = 0) {
@@ -151,7 +152,7 @@ export async function askDrivers(db: Db, me: Profile, groupId: string, now = new
     kind: 'transfer',
     from: FROM[g.group.fromPlace] ?? g.group.fromPlace,
     to: TO[g.group.toPlace] ?? g.group.toPlace,
-    pickupAt: `${g.group.day}T${clockOf(g.leave.from)}:00+04:00`,
+    pickupAt: cityIso(null, g.group.day, clockOf(g.leave.from)),
     car: g.car,
     level: 'economy',
     people: g.people,

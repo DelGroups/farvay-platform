@@ -6,6 +6,7 @@ import { IC } from './icons';
 import { initials, type Profile } from './people';
 import { PLACES, STORY_HOURS, type Attach, type Card, type Photo } from './posts';
 import { esc as e } from './text';
+import { inCity } from '@/lib/destinations';
 
 /*
  * The community screens made on the server from real data, in the approved design's own markup (ADR 0041): the same
@@ -65,7 +66,7 @@ export function ago(d: Date, now = new Date()): string {
   if (days === 1) return 'Yesterday';
   if (days < 7) return `${days} days ago`;
   if (days < 14) return 'Last week';
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Baku' });
+  return inCity(null, d, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 const shortAgo = (d: Date, now = new Date()) => {
   const h = Math.max(1, Math.round((now.getTime() - d.getTime()) / 3600_000));

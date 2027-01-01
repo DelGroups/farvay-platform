@@ -6,6 +6,7 @@ import { booking, driverAtWork, offer, partnerDriver, ride, ridePosition, transf
 import { ApiError, notFound } from '../errors';
 import { myDriverId, onlyOwnRide } from './driver';
 import type { Partner } from './service';
+import { inCity } from '@/lib/destinations';
 
 /*
  * The driver's position for the traveller (ADR 0021), until a maps account exists: the driver's phone sends where it
@@ -114,7 +115,7 @@ export async function forgetDriverPosition(db: Db, driverId: string) {
   await db.delete(driverAtWork).where(eq(driverAtWork.driverId, driverId));
 }
 
-const hhmm = (d: Date) => d.toLocaleTimeString('en-GB', { timeZone: 'Asia/Baku', hour: '2-digit', minute: '2-digit' });
+const hhmm = (d: Date) => inCity(null, d, { hour: '2-digit', minute: '2-digit' });
 
 /** The owner's and office's map: each of their drivers at work, what they are doing now and their next ride. */
 export async function companyPositions(db: Db, p: Partner, now = new Date()) {
