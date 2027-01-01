@@ -1,4 +1,4 @@
-# ADR 0033: Tickets come from a seller, behind one replaceable connection
+# ADR 0034: Tickets come from a seller, behind one replaceable connection
 
 Status: proposed, 2027-01-01
 
@@ -21,7 +21,7 @@ issues the entry code once paid, checks it at the entrance, and decides refunds 
 - `own` keeps today's behaviour: the boat's seats counted under a lock, our short door code, checked in the partner panel.
 - `city-seller` is a stand-in: no stock limit, its own code form, never refuses a cancel within the rule, no calls outside Ride2Room.
   Its tickets say "not valid at the gate yet".
-- `ticket_item` keeps `seller` and `seller_hold` (migration 0032). Each step is an event: `seller.held`, `seller.issued`,
+- `ticket_item` keeps `seller` and `seller_hold` (migration 0033). Each step is an event: `seller.held`, `seller.issued`,
   `seller.cancelled`, `seller.released`.
 - The API shows each place's and each ticket's seller (`seller.id`, `seller.name`, `seller.entry`: how the ticket is shown at the entrance).
 - A combo ticket is sold only when all its places have the same seller.

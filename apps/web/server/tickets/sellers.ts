@@ -7,7 +7,7 @@ import { ApiError } from '../errors';
 import { newRef } from '../ids';
 
 /*
- * Who sells the ticket (ADR 0033). Tickets are fixed price, with no offers: the seller's price is the price.
+ * Who sells the ticket (ADR 0034). Tickets are fixed price, with no offers: the seller's price is the price.
  * The order flow is the same for every seller:
  *   hold   when the order is made: the seller keeps the tickets while the traveller pays (the order's time to pay);
  *   issue  once paid: the seller gives each ticket its entry code;

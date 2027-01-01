@@ -29,7 +29,7 @@ export type Place = {
    */
   cancel: { freeDaysBefore: number } | null;
   /**
-   * Who sells and issues this ticket (ADR 0033). "own": a company in our partner panel, with our door code (the boat).
+   * Who sells and issues this ticket (ADR 0034). "own": a company in our partner panel, with our door code (the boat).
    * "city-seller": the city's ticket seller, reached through server/tickets/sellers.ts; a stand-in until a contract is signed.
    */
   seller: SellerId;

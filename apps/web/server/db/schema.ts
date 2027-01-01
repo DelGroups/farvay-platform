@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { boolean, customType, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { Luggage } from '@/lib/transfers';
+import type { Wants } from '../hotels/wants';
 
 const id = () => text('id').primaryKey();
 const created = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -287,6 +288,8 @@ export const priceRequest = pgTable('price_request', {
   adults: integer('adults').notNull(),
   childAges: jsonb('child_ages').$type<number[]>().notNull(),
   rooms: integer('rooms').notNull(),
+  /** The traveller's optional wishes (ADR 0033): stars, room size, beds, breakfast, facilities...; null: none. */
+  wants: jsonb('wants').$type<Wants>(),
   createdAt: created(),
 });
 
@@ -509,7 +512,7 @@ export const ticketItem = pgTable(
     freeCancelUntil: text('free_cancel_until'),
     /** Checked at the door by the seller (ADR 0014): once only. The check is also an event. */
     usedAt: timestamp('used_at', { withTimezone: true }),
-    /** Who sells and issues this ticket (ADR 0033): own | city-seller. */
+    /** Who sells and issues this ticket (ADR 0034): own | city-seller. */
     seller: text('seller').notNull().default('own'),
     /** The seller's reference for the tickets it keeps while the traveller pays. */
     sellerHold: text('seller_hold'),

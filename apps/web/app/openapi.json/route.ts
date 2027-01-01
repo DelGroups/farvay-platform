@@ -191,7 +191,8 @@ const spec = {
     '/api/v1/hotels/price-requests': {
       post: {
         operationId: 'askHotelsForBetterPrice',
-        summary: 'Ask hotels for a lower price for the same stay. Body: { stay, hotelIds? | area? }. Hotels see dates and guests, not who asks.',
+        summary:
+          'Ask hotels for a price for a stay. Body: { stay, hotelIds? | area? | items?, wants? }. wants (all optional): stars e.g. [4,5], minRoomM2, beds big|twin, breakfast, freeCancellation, seaView, facilities (ids from GET /api/v1/hotels), areas. With wants alone, every hotel that meets them all is asked about its cheapest fitting room. Hotels see dates, guests and wishes, not who asks.',
         security: [{ session: [] }],
         parameters: [idem],
         responses: { '201': ok, '401': err, '422': err },

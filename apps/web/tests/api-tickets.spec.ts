@@ -37,7 +37,7 @@ test('places, hours and prices are public', async ({ request }) => {
   expect(boat.slots[0].seatsLeft).toBe(sampleSeats(day(30), '16:30'));
   expect(boat.freeCancelUntil).toBe(day(29));
   expect(boat.place.cancelRule).toBe('Free to cancel until the end of the day before the visit.');
-  // each place says who sells it (ADR 0033): the boat is our partner's, the sights come from the city seller (a stand-in)
+  // each place says who sells it (ADR 0034): the boat is our partner's, the sights come from the city seller (a stand-in)
   expect(boat.place.seller.id).toBe('own');
   expect(tower.seller).toMatchObject({ id: 'city-seller', name: 'City ticket seller (sample)' });
   expect((await request.get('/api/v1/tickets/nowhere')).status()).toBe(404);

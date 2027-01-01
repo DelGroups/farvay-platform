@@ -1,0 +1,1 @@
+ALTER TABLE "price_request" ADD COLUMN "wants" jsonb;
