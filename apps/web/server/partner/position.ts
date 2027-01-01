@@ -92,7 +92,8 @@ export async function shareAtWork(db: Db, p: Partner, input: z.infer<typeof Posi
   if (!driverId) throw new ApiError(403, 'drivers_only', 'Only a driver’s own sign-in shares where the driver is.');
   const [last] = await db.select({ at: driverAtWork.at }).from(driverAtWork).where(eq(driverAtWork.driverId, driverId));
   if (last && now.getTime() - last.at.getTime() < MIN_GAP_MS) return { shared: true, at: last.at.toISOString() };
-  const v = { lat: Math.round(input.lat * 1e5) / 1e5, lng: Math.round(input.lng * 1e5) / 1e5, accuracy: Math.round(input.accuracy), at: now };
+  // About 10 m is enough for a fleet map; the exact place is not kept.
+  const v = { lat: Math.round(input.lat * 1e4) / 1e4, lng: Math.round(input.lng * 1e4) / 1e4, accuracy: Math.round(input.accuracy), at: now };
   await db
     .insert(driverAtWork)
     .values({ driverId, providerId: p.company.id, ...v })
@@ -118,6 +119,8 @@ const hhmm = (d: Date) => d.toLocaleTimeString('en-GB', { timeZone: 'Asia/Baku',
 /** The owner's and office's map: each of their drivers at work, what they are doing now and their next ride. */
 export async function companyPositions(db: Db, p: Partner, now = new Date()) {
   if (p.role !== 'owner' && p.role !== 'staff') throw new ApiError(403, 'role_cannot_manage', 'Only the owner or office staff see the live map.');
+  // The one-hour promise holds without the daily cron: the company's old places go whenever its map is read.
+  await db.delete(driverAtWork).where(and(eq(driverAtWork.providerId, p.company.id), lt(driverAtWork.at, new Date(now.getTime() - 60 * 60_000))));
   const rows = await db
     .select({ id: driverAtWork.driverId, lat: driverAtWork.lat, lng: driverAtWork.lng, at: driverAtWork.at })
     .from(driverAtWork)

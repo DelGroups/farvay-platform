@@ -1,8 +1,8 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { sandboxCodes } from '../auth';
 import type { Db } from '../db';
-import { partnerDriver, partnerMember } from '../db/schema';
+import { driverAtWork, partnerDriver, partnerMember } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId } from '../ids';
@@ -86,6 +86,8 @@ export async function removeMember(db: Db, p: Partner, id: string) {
     // Their driver row stays on the company's list, without a sign-in, so it can be given to the next person invited.
     const linked = await tx.update(partnerDriver).set({ memberId: null }).where(eq(partnerDriver.memberId, id)).returning({ id: partnerDriver.id });
     for (const d of linked) await record(tx, 'partner_driver', d.id, 'partner_driver.unlinked', `user:${p.userId}`, { memberId: id, by: 'member_removed' });
+    // Off the team means off the live map at once (ADR 0047).
+    if (linked.length) await tx.delete(driverAtWork).where(inArray(driverAtWork.driverId, linked.map((d) => d.id)));
     return { removed: true };
   });
 }

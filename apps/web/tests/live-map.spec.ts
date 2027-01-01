@@ -4,6 +4,7 @@ import { getDb } from '@/server/db';
 import { driverAtWork, partnerCar, partnerDriver, partnerMember, provider, ride, user } from '@/server/db/schema';
 import { settlePayment, startPayment } from '@/server/payments';
 import { removeDriver } from '@/server/partner/fleet';
+import { removeMember } from '@/server/partner/team';
 import { companyPositions, shareAtWork, stopSharing, sweepPositions } from '@/server/partner/position';
 import { sendOffer, type Partner } from '@/server/partner/service';
 import { createRequest, holdOffer, RequestInput } from '@/server/transfers/service';
@@ -64,7 +65,7 @@ test('drivers at work show on their own company map only, and stop showing when 
   const seen = (await companyPositions(db, office, new Date(t0.getTime() + 2 * 60_000))).positions;
   expect(seen).toHaveLength(2);
   const e = seen.find((x) => x.id === elvin.id)!;
-  expect(e).toMatchObject({ lat: 40.40926, lng: 49.86709, state: 'go' });
+  expect(e).toMatchObject({ lat: 40.4093, lng: 49.8671, state: 'go' }); // about 10 m, never the exact place
   expect(e.text).toMatch(/^On the way to .+, seen 2 min ago$/);
   expect(e.next).toMatch(/^Next: \d\d:\d\d, .+ → .+$/);
   expect(seen.find((x) => x.id === nigar.id)).toMatchObject({ state: 'free', text: 'Free, seen 2 min ago', next: 'No next ride' });
@@ -79,11 +80,20 @@ test('drivers at work show on their own company map only, and stop showing when 
   await removeDriver(db, owner, elvin.id);
   expect(await db.select().from(driverAtWork).where(eq(driverAtWork.driverId, elvin.id))).toEqual([]);
 
-  // The hourly sweep takes places older than an hour.
+  // Places older than an hour go when the company's map is read, and by the sweep.
   const kamran = await driverOf('kamran');
+  await shareAtWork(db, kamran.p, { lat: 40.4, lng: 49.85, accuracy: 20 }, new Date(Date.now() - 2 * 36e5));
+  await companyPositions(db, owner);
+  expect(await db.select().from(driverAtWork).where(eq(driverAtWork.driverId, kamran.id))).toEqual([]);
   await shareAtWork(db, kamran.p, { lat: 40.4, lng: 49.85, accuracy: 20 }, new Date(Date.now() - 2 * 36e5));
   await sweepPositions(db);
   expect(await db.select().from(driverAtWork).where(eq(driverAtWork.driverId, kamran.id))).toEqual([]);
+
+  // Taken off the team: off the map at once.
+  const rauf = await driverOf('rauf');
+  await shareAtWork(db, rauf.p, { lat: 40.4, lng: 49.85, accuracy: 20 });
+  await removeMember(db, owner, rauf.p.memberId!);
+  expect(await db.select().from(driverAtWork).where(eq(driverAtWork.driverId, rauf.id))).toEqual([]);
 });
 
 test('the live map needs a company sign-in', async ({ request }) => {
