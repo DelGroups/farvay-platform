@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/server/db';
-import { event, partnerMember, provider, user } from '@/server/db/schema';
+import { event, partnerDriver, partnerMember, provider, user } from '@/server/db/schema';
+import { addDriver } from '@/server/partner/fleet';
 import { partnerOf, type Partner } from '@/server/partner/service';
 import { invite, removeMember, teamOf } from '@/server/partner/team';
 
@@ -26,6 +27,15 @@ test('an owner keeps the team, and a removed person no longer gets in', async ({
   await expect(invite(db, { ...owner, role: 'staff' }, { name: 'Elvin', email: driverEmail, role: 'driver' })).rejects.toMatchObject({ status: 403 });
   const d = await invite(db, owner, { name: 'Elvin', email: driverEmail.toUpperCase(), role: 'driver' });
   expect(d).toMatchObject({ email: driverEmail, role: 'driver', name: 'Elvin' });
+  // Inviting a driver lists them as a driver with their own sign-in; a listed driver of the same name gets the sign-in.
+  const drivers = () => db.select().from(partnerDriver).where(eq(partnerDriver.providerId, a.id));
+  expect((await drivers()).map((x) => [x.name, x.memberId])).toEqual([['Elvin', d.id]]);
+  const nigar = await addDriver(db, owner, { name: 'Nigar Aliyeva', about: '' });
+  const n = await invite(db, owner, { name: 'nigar aliyeva', email: `nigar-${tag}@team.example`, role: 'driver' });
+  expect((await drivers()).find((x) => x.id === nigar.id)!.memberId).toBe(n.id);
+  expect((await drivers()).length).toBe(2);
+  await removeMember(db, owner, n.id);
+  expect((await drivers()).find((x) => x.id === nigar.id)!.memberId).toBeNull(); // still listed, sign-in gone
   await expect(invite(db, owner, { name: 'Elvin', email: driverEmail, role: 'staff' })).rejects.toMatchObject({ code: 'already_on_team' });
   await expect(invite(db, otherOwner, { name: 'Elvin', email: driverEmail, role: 'driver' })).rejects.toMatchObject({ status: 409, code: 'email_not_free' });
 

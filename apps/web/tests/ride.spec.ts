@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/server/db';
-import { booking, event, partnerCar, provider, ride, ridePosition, user } from '@/server/db/schema';
+import { booking, event, partnerCar, partnerDriver, partnerMember, provider, ride, ridePosition, user } from '@/server/db/schema';
 import { settlePayment, startPayment } from '@/server/payments';
 import { addCar, addDriver } from '@/server/partner/fleet';
 import { sendPosition } from '@/server/partner/position';
@@ -81,7 +81,12 @@ test('a paid ride gets a driver and car, and the driver moves it on with the tra
   // The driver's page: one step at a time; a driver login may do it; another company may not.
   await expect(moveRide(db, p, held.id, { step: 'arrived' })).rejects.toMatchObject({ code: 'wrong_step' });
   await expect(moveRide(db, other, held.id, { step: 'on_way' })).rejects.toMatchObject({ status: 404 });
-  const driver = { ...p, role: 'driver' as const };
+  // A driver sign-in moves only rides given to its own driver row; without a linked row it is refused.
+  await expect(moveRide(db, { ...p, role: 'driver' }, held.id, { step: 'on_way' })).rejects.toMatchObject({ status: 403, code: 'no_driver_profile' });
+  const memberId = `m-elvin-${tag}`;
+  await db.insert(partnerMember).values({ id: memberId, providerId: co.id, email: `elvin-${tag}@ride.example`, role: 'driver', name: 'Elvin', addedBy: 'system' });
+  await db.update(partnerDriver).set({ memberId }).where(eq(partnerDriver.id, elvin.id));
+  const driver: Partner = { ...p, role: 'driver', memberId };
   const here = { lat: 40.4093, lng: 49.8671, accuracy: 12 };
   await expect(sendPosition(db, driver, held.id, here)).rejects.toMatchObject({ code: 'not_sharing_now' }); // not on the way yet
   expect(await moveRide(db, driver, held.id, { step: 'on_way' })).toMatchObject({ step: 'on_way' });
