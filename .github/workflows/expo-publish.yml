@@ -1,10 +1,10 @@
 name: Publish the apps to Expo Go
 
-# After a merge to main that touches the app, both apps (traveller and driver) are published as EAS Updates that
+# After a merge to main (or a push to the app branch, for a preview) that touches the app, both apps (traveller and driver) are published as EAS Updates that
 # open in Expo Go on a phone. Needs the EXPO_TOKEN secret (a robot user's token); without it the job does nothing.
 on:
   push:
-    branches: [main]
+    branches: [main, claude/project-thread-9w8msf]
     paths: ['apps/mobile/**', '.github/workflows/expo-publish.yml']
   workflow_dispatch:
 
