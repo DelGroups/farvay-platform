@@ -9,7 +9,7 @@ import { TOURS } from './tours';
  * They are served as finished HTML so the approved look, speed and behaviour stay exactly the same.
  * They become React components screen by screen when the backend connects to them.
  */
-export type DesignName = 'home' | 'baku' | 'transfers' | 'hotels' | 'tickets' | 'account' | 'partner' | 'admin' | 'planner' | 'tours' | 'events' | 'community';
+export type DesignName = 'home' | 'baku' | 'transfers' | 'hotels' | 'tickets' | 'account' | 'partner' | 'admin' | 'planner' | 'tours' | 'events' | 'community' | 'rent';
 
 const dir = path.join(process.cwd(), 'designs');
 

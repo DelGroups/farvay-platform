@@ -8,7 +8,7 @@
 //   - relative picture and font paths become absolute paths under /assets
 //   - preview-only tags are removed
 //
-// Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours|events|community> <path to the design's dist folder>
+// Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours|events|community|rent> <path to the design's dist folder>
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +49,7 @@ const PAGES = {
   tours: { route: '/baku/tours', markdown: 'tours.md' },
   events: { route: '/baku/events', markdown: 'events.md' },
   community: { route: '/community', markdown: null, title: 'Community | Ride2Room' },
+  rent: { route: '/baku/rent', markdown: 'rent.md' }, // Car rental, approved by Del 2027-01-01
 };
 
 const FONTS = ['onest.woff2', 'onest-ext.woff2'];
@@ -60,7 +61,7 @@ function fail(msg) {
 
 const [name, distArg] = process.argv.slice(2);
 const page = PAGES[name];
-if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours|events|community> <dist folder>');
+if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours|events|community|rent> <dist folder>');
 const dist = path.resolve(distArg);
 if (!fs.existsSync(path.join(dist, 'index.html'))) fail(`No index.html in ${dist}`);
 
