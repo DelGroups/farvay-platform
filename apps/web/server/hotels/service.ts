@@ -65,6 +65,9 @@ export const Stay = z
   });
 export type Stay = z.infer<typeof Stay>;
 
+/** Child ages in one order, so the same children match whatever order they were typed in. */
+const ages = (list: number[] | null | undefined) => JSON.stringify([...(list ?? [])].sort((x, y) => x - y));
+
 /** Reads a stay from an address: ?checkIn=2027-03-12&checkOut=2027-03-15&adults=2&children=8,5&rooms=1 */
 export function stayFromQuery(q: URLSearchParams): Stay {
   const today = bakuToday();
@@ -239,8 +242,18 @@ export async function createBooking(db: Db, userId: string, input: z.infer<typeo
     const { o, r } = row;
     if (o.expiresAt <= now) throw new ApiError(409, 'offer_expired', 'This lower price has expired.');
     if (o.status !== 'open') throw new ApiError(409, 'offer_taken', 'This lower price was already used.');
-    if (o.hotelId !== h.id || o.roomId !== q.room.id || o.rate !== q.rate.kind || r.checkIn !== s.checkIn || r.checkOut !== s.checkOut)
-      throw new ApiError(422, 'offer_does_not_match', 'The lower price is for the room and dates it was asked for.');
+    if (
+      o.hotelId !== h.id ||
+      o.roomId !== q.room.id ||
+      o.rate !== q.rate.kind ||
+      r.checkIn !== s.checkIn ||
+      r.checkOut !== s.checkOut ||
+      // The price was given for these guests: other guests or rooms would get it for a different stay.
+      r.adults !== s.adults ||
+      r.rooms !== s.rooms ||
+      ages(r.childAges) !== ages(s.childAges)
+    )
+      throw new ApiError(422, 'offer_does_not_match', 'The lower price is for the room, dates and guests it was asked for.');
     total = o.totalMinor! / 100;
     rate = 'offer';
   }
