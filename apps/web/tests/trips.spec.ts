@@ -132,5 +132,8 @@ test('the planner places, roads and hotel kinds are public, with the ids a trip 
   for (const p of places.filter((x: { id: string }) => x.id !== 'baku' && x.id !== 'gyd'))
     for (const a of ['baku', 'gyd']) expect(roads.some((r: { from: string; to: string }) => (r.from === a && r.to === p.id) || (r.to === a && r.from === p.id)), `${a}-${p.id}`).toBe(true);
   expect(hotelLevels.map((l: { id: string }) => l.id)).toEqual(['low', 'mid', 'top']);
+  // The served ids are the ones a trip takes, so the two cannot drift apart.
+  for (const p of places) expect(TripInput.shape.rides.unwrap().element.shape.from.safeParse(p.id).success, p.id).toBe(true);
+  for (const l of hotelLevels) expect(TripInput.shape.stays.unwrap().element.shape.level.safeParse(l.id).success, l.id).toBe(true);
   expect(hotelLevels[1]).toMatchObject({ name: 'Comfortable', stars: [3, 4] });
 });

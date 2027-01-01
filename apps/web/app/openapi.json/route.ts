@@ -314,6 +314,13 @@ const spec = {
       },
       get: { operationId: 'listTrips', summary: 'Your trips from the planner, with offers so far.', security: [{ session: [] }], responses: { '200': ok } },
     },
+    '/api/v1/trips/places': {
+      get: {
+        operationId: 'getTripPlaces',
+        summary: 'The planner places (towns and Baku airport), the roads between them (km, minutes) and the hotel kinds (low, mid, top with their stars): the ids POST /api/v1/trips takes. No sign-in.',
+        responses: { '200': ok },
+      },
+    },
     '/api/v1/trips/{id}': { get: { operationId: 'getTrip', security: [{ session: [] }], parameters: [pid], responses: { '200': ok, '404': err } } },
     '/api/v1/tours': { get: { operationId: 'listTours', summary: 'Tours from Baku with a guide: days, small-group price per seat (children up to 11 half), usual private price. No sign-in. Prices are samples.', responses: { '200': ok } } },
     '/api/v1/tours/{id}': {
