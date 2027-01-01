@@ -495,6 +495,33 @@ test.describe('API', () => {
     expect((await request.get(`/api/v1/community/posts/${post.id}`)).status()).toBe(404);
     await other.dispose();
   });
+  test('a photo with its place in it (GPS) is stored with nothing but the picture', async ({ playwright, baseURL }) => {
+    const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.160' } });
+    await signIn(ctx, `gps-${Date.now()}@example.com`);
+    await ctx.patch('/api/v1/community/me', { data: { name: 'Gus Pine', home: '', languages: '', about: '' } });
+    // A phone photo: camera and the spot where it was taken, in its EXIF.
+    const jpeg = await sharp({ create: { width: 900, height: 700, channels: 3, background: '#58a' } })
+      .withExif({ IFD0: { Make: 'PhoneMaker', Model: 'Phone 15' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '40/1 22/1 0/1', GPSLongitudeRef: 'E', GPSLongitude: '49/1 50/1 0/1' } })
+      .jpeg()
+      .toBuffer();
+    const before = await sharp(jpeg).metadata();
+    expect(before.exif?.toString('latin1')).toContain('PhoneMaker');
+    const made = await ctx.post('/api/v1/community/posts', {
+      headers: { 'Idempotency-Key': key() },
+      multipart: { kind: 'post', caption: 'Morning light', place: 'Sheki', photos: { name: 'p.jpg', mimeType: 'image/jpeg', buffer: jpeg } },
+    });
+    expect(made.status(), await made.text()).toBe(201);
+    const got = await (await ctx.get(`/api/v1/community/posts/${(await made.json()).post.id}`)).json();
+    for (const url of [got.post.photos[0].url, got.post.photos[0].small ?? got.post.photos[0].url]) {
+      const bytes = await (await ctx.get(url)).body();
+      const meta = await sharp(bytes).metadata();
+      expect(meta.format).toBe('webp');
+      expect(meta.exif).toBeUndefined();
+      expect(bytes.toString('latin1')).not.toMatch(/PhoneMaker|GPS/);
+    }
+    await ctx.dispose();
+  });
+
   test('trip sharing: a public look with no names; only the group’s own people read its chat', async ({ request, playwright, baseURL }) => {
     const day = '2027-02-06';
     const look = await request.get(`/api/v1/community/sharing/find?from=baku&to=shahdag&day=${day}&people=1`);

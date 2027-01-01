@@ -23,6 +23,17 @@ const MADE = [/^community$/, /^post-/, /^story-/, /^discover$/, /^profile-/, /^m
 /** Design screens that are only for the design review. */
 const DROP = [/^admin-/, /^pages$/];
 
+/** The towns the Lobby's stage rotates through, one per visit. */
+const STAGE_TOWNS = [
+  { file: 'hero', name: 'Baku' },
+  { file: 'sheki', name: 'Sheki' },
+  { file: 'gabala', name: 'Gabala' },
+  { file: 'quba', name: 'Quba' },
+  { file: 'shamakhi', name: 'Shamakhi' },
+  { file: 'lankaran', name: 'Lankaran' },
+  { file: 'ganja', name: 'Ganja' },
+];
+
 export function cutSections(html: string, drop: (id: string) => boolean): { html: string; at: number } {
   let out = '';
   let i = 0;
@@ -256,6 +267,14 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
 
   // The approved Lobby look (Del, 2027-01-01) carries the site's own header; the design opens Home in a new tab as a
   // preview, the site in the same one.
+  // Lobby is shared by every place (Del 2027-01-01: "not only Baku"): the stage shows a different town on each visit,
+  // named in its corner. The photos are the design's own, credited in the footer.
+  const town = STAGE_TOWNS[Math.floor(Math.random() * STAGE_TOWNS.length)]!;
+  html = html.replace(
+    /(<div class="hero" id="hero">\s*)<img src="\/assets\/community\/p\/[a-z-]+\.webp" alt="" width="16" height="9">/,
+    `$1<img src="/assets/community/p/${town.file}.webp" alt="" width="16" height="9" data-town="${town.file}"><span class="town">${town.name}</span>`,
+  );
+  html = html.replace('</head>', '<style>.hero .town{position:absolute;z-index:2;right:max(20px,calc(50% - 600px));top:72px;color:#fff;font-size:12px;font-weight:600;opacity:.85;text-shadow:0 1px 2px #0008}@media(max-width:759px){.hero .town{display:none}}</style></head>');
   // Signed out, the other pages show no bell either.
   html = html.replace(/<header class="bar fv-topbar" id="bar">([^]*?)<\/header>/, (m) => {
     const h = m.replace(/ target="_blank" rel="noopener"/g, '');
@@ -285,7 +304,7 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
 
   // What the traveller has done, as the design's scripts keep it in the browser, taken from the server on every load.
   const state = {
-    v1: { follow: Object.fromEntries([...people.values()].filter((p) => follows.has(p.userId)).map((p) => [p.handle, 1])), blocked: [] as string[] },
+    v1: { follow: Object.fromEntries([...people.values()].filter((p) => follows.has(p.userId)).map((p) => [p.handle, 1])), blocked: [] as string[], ok: Boolean(profile?.idCheckedAt) },
     v2: {
       like: Object.fromEntries([...extra.values(), ...stories.items].filter((c) => c.likedByMe).map((c) => [c.post.id, 1])),
       save: Object.fromEntries([...extra.values()].filter((c) => c.savedByMe).map((c) => [c.post.id, 1])),
@@ -296,7 +315,7 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
     handle: profile?.handle ?? null,
     blockedHandles: who ? (await handles(db, await iBlocked(db, who.id))) : [],
   };
-  const head = `<script>window.R2R_LIVE=${safeJson(state)};(function(s){try{var a=JSON.parse(localStorage.getItem('r2r-social-v1')||'{}'),b=JSON.parse(localStorage.getItem('r2r-social-v2')||'{}');a.follow=s.v1.follow;a.blocked=[];b.like=s.v2.like;b.save=s.v2.save;b.story=s.v2.story;b.cm={};b.posted=null;b.dm={sofia:'no'};b.sent={};localStorage.setItem('r2r-social-v1',JSON.stringify(a));localStorage.setItem('r2r-social-v2',JSON.stringify(b))}catch(e){}})(window.R2R_LIVE)</script>`;
+  const head = `<script>window.R2R_LIVE=${safeJson(state)};(function(s){try{var a=JSON.parse(localStorage.getItem('r2r-social-v1')||'{}'),b=JSON.parse(localStorage.getItem('r2r-social-v2')||'{}');a.follow=s.v1.follow;a.blocked=[];a.ok=s.v1.ok;b.like=s.v2.like;b.save=s.v2.save;b.story=s.v2.story;b.cm={};b.posted=null;b.dm={sofia:'no'};b.sent={};localStorage.setItem('r2r-social-v1',JSON.stringify(a));localStorage.setItem('r2r-social-v2',JSON.stringify(b))}catch(e){}})(window.R2R_LIVE)</script>`;
   const at = html.indexOf('</head>');
   html = html.slice(0, at) + head + html.slice(at);
 
