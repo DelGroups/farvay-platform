@@ -7,3 +7,6 @@ import { Platform } from 'react-native';
  */
 const configured = String((Constants.expoConfig?.extra as { apiBase?: string } | undefined)?.apiBase ?? 'https://ride2room.com').replace(/\/$/, '');
 export const API_BASE: string = Platform.OS === 'web' ? '' : configured;
+
+/** Which of the two apps this build is (app.config.ts): the traveller app or the driver app. */
+export const IS_DRIVER = (Constants.expoConfig?.extra as { variant?: string } | undefined)?.variant === 'driver';
