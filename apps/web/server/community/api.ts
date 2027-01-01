@@ -96,6 +96,7 @@ export async function readPostInput(request: Request) {
     };
     const input = PostInput.parse({
       kind: str('kind') || undefined,
+      city: str('city') || undefined,
       caption: str('caption') ?? '',
       place: str('place') || undefined,
       audience: str('audience') || undefined,

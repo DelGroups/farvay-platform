@@ -1,4 +1,4 @@
-import { cityDay } from '@/lib/destinations';
+import { cityDay, servedCity } from '@/lib/destinations';
 import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { carPrice } from '@/lib/chista-trip';
@@ -54,6 +54,8 @@ const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${S
 export const IntentInput = z
   .object({
     what: z.literal('car').default('car'),
+    /** The city the trip starts in (GET /api/v1/destinations). Left out, the launch city. Shared only within one city. */
+    city: z.string().max(40).optional(),
     from: z.enum(Object.keys(FROM) as [string, ...string[]]),
     to: z.enum(Object.keys(TO) as [string, ...string[]]),
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -82,8 +84,8 @@ export function carFor(people: number, bags: number): 'sedan' | 'van' | null {
   return null;
 }
 
-function bakuToday(now: Date) {
-  return cityDay(null, now);
+function cityToday(now: Date, city: string | null = null) {
+  return cityDay(city, now);
 }
 
 /** Days between two YYYY-MM-DD dates. */
@@ -95,10 +97,12 @@ async function profileOf(db: Db, userId: string) {
 }
 
 export async function turnOn(db: Db, me: Profile, input: z.infer<typeof IntentInput>, now = new Date()) {
+  const city = servedCity(input.city, 'transfers');
+  if (!city) throw new ApiError(422, 'city_not_served', 'Shared cars are not offered in this city yet. See GET /api/v1/destinations.');
   if (input.to === input.from) throw new ApiError(422, 'same_place', 'From and to are the same place.');
   if (!shareRoad(input.from, input.to)) throw new ApiError(422, 'no_road', 'We do not go that way yet. Choose another place.');
-  if (input.day <= bakuToday(now)) throw new ApiError(422, 'day_passed', 'Choose a day from tomorrow on.');
-  if (dayGap(input.day, bakuToday(now)) > 180) throw new ApiError(422, 'day_far', 'Choose a day in the next six months.');
+  if (input.day <= cityToday(now, city.id)) throw new ApiError(422, 'day_passed', 'Choose a day from tomorrow on.');
+  if (dayGap(input.day, cityToday(now, city.id)) > 180) throw new ApiError(422, 'day_far', 'Choose a day in the next six months.');
   const from = minutes(input.leaveFrom);
   const to = minutes(input.leaveTo);
   if (to <= from) throw new ApiError(422, 'bad_window', 'The latest time to leave must be after the earliest.');
@@ -112,6 +116,7 @@ export async function turnOn(db: Db, me: Profile, input: z.infer<typeof IntentIn
     id: newId(),
     userId: me.userId,
     what: 'car',
+    city: city.id,
     fromPlace: input.from,
     toPlace: input.to,
     day: input.day,
@@ -204,6 +209,7 @@ export async function matchesFor(db: Db, me: Profile, id: string): Promise<Match
     .where(
       and(
         eq(shareIntent.status, 'on'),
+        eq(shareIntent.city, i.city),
         eq(shareIntent.toPlace, i.toPlace),
         eq(shareIntent.fromPlace, i.fromPlace),
         inArray(shareIntent.day, days),
@@ -312,7 +318,7 @@ async function decide(db: Db, askId: string, now: Date) {
     let groupId = target.groupId;
     if (!groupId) {
       groupId = newId();
-      await tx.insert(shareGroup).values({ id: groupId, toPlace: target.toPlace, fromPlace: target.fromPlace, day: target.day, createdAt: now });
+      await tx.insert(shareGroup).values({ id: groupId, city: target.city, toPlace: target.toPlace, fromPlace: target.fromPlace, day: target.day, createdAt: now });
       await tx.update(shareIntent).set({ groupId }).where(eq(shareIntent.id, target.id));
       await record(tx, 'share_group', groupId, 'share_group.started', 'system', { members: [target.id, asker.id] });
     }
@@ -367,7 +373,7 @@ export async function mySharing(db: Db, me: Profile, now = new Date()) {
   const rows = await db
     .select()
     .from(shareIntent)
-    .where(and(eq(shareIntent.userId, me.userId), eq(shareIntent.status, 'on'), gt(shareIntent.day, bakuToday(new Date(now.getTime() - 864e5)))))
+    .where(and(eq(shareIntent.userId, me.userId), eq(shareIntent.status, 'on'), gt(shareIntent.day, cityToday(new Date(now.getTime() - 864e5)))))
     .orderBy(asc(shareIntent.day));
   const out = [];
   for (const i of rows) {
@@ -455,7 +461,9 @@ export const clockOf = clock;
  * For anyone, no sign-in (the page's form and agents): how many travellers share that road on that day, and today's
  * estimate per seat. No names: those show only to a signed-in traveller who turned sharing on too.
  */
-export async function lookAround(db: Db, q: { from: string; to: string; day: string; people: number }) {
+export async function lookAround(db: Db, q: { from: string; to: string; day: string; people: number; city?: string }) {
+  const city = servedCity(q.city, 'transfers')?.id;
+  if (!city) throw new ApiError(422, 'city_not_served', 'Shared cars are not offered in this city yet. See GET /api/v1/destinations.');
   if (!FROM[q.from] || !TO[q.to]) throw new ApiError(422, 'bad_place', 'Choose from and to from the list.');
   const r = shareRoad(q.from, q.to);
   if (!r) throw new ApiError(422, 'no_road', 'We do not go that way yet. Choose another place.');
@@ -465,7 +473,7 @@ export async function lookAround(db: Db, q: { from: string; to: string; day: str
     .innerJoin(user, eq(user.id, shareIntent.userId))
     .leftJoin(shareGroup, eq(shareGroup.id, shareIntent.groupId))
     // Only those one could still share with: a group that asked drivers takes nobody new.
-    .where(and(eq(shareIntent.status, 'on'), eq(shareIntent.fromPlace, q.from), eq(shareIntent.toPlace, q.to), eq(shareIntent.day, q.day), isNull(user.deletedAt), or(isNull(shareIntent.groupId), eq(shareGroup.status, 'open'))));
+    .where(and(eq(shareIntent.status, 'on'), eq(shareIntent.city, city), eq(shareIntent.fromPlace, q.from), eq(shareIntent.toPlace, q.to), eq(shareIntent.day, q.day), isNull(user.deletedAt), or(isNull(shareIntent.groupId), eq(shareGroup.status, 'open'))));
   const others = rows.reduce((a, x) => a + x.people, 0);
   const total = Math.min(7, others + q.people);
   return { travellers: rows.length, people: others, estimate: estimate(q.from, q.to, q.people, others ? total : q.people) };

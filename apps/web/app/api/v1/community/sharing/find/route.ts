@@ -6,7 +6,7 @@ import { lookAround } from '@/server/community/sharing';
 export function GET(request: Request) {
   return readApi(request, async ({ db }) => {
     const q = z
-      .object({ from: z.string().max(20), to: z.string().max(20), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), people: z.coerce.number().int().min(1).max(7).default(1) })
+      .object({ from: z.string().max(20), to: z.string().max(20), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), people: z.coerce.number().int().min(1).max(7).default(1), city: z.string().max(40).optional() })
       .parse(Object.fromEntries(new URL(request.url).searchParams));
     return json(await lookAround(db, q));
   });

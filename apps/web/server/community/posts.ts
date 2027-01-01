@@ -7,6 +7,7 @@ import { record } from '../events';
 import { newId } from '../ids';
 import { fileStore } from '../storage';
 import { TOWNS } from '@/lib/towns';
+import { DEFAULT_CITY, findCity, liveCities } from '@/lib/destinations';
 import { blockedBetween, following, type Profile } from './people';
 import { line, lines, scrub } from './text';
 
@@ -41,6 +42,8 @@ export const PLACES = [
 export const PostInput = z
   .object({
     kind: z.enum(['post', 'story']).default('post'),
+    /** The city the post belongs to (GET /api/v1/destinations). Left out, the launch city. */
+    city: z.string().max(40).optional(),
     caption: z.string().max(600).default(''),
     place: z.enum(PLACES as [string, ...string[]]).default('No place'),
     audience: z.enum(['everyone', 'followers', 'me']).default('everyone'),
@@ -251,6 +254,8 @@ export async function createPost(db: Db, me: Profile, input: z.infer<typeof Post
       .limit(1);
     booked = Boolean(b);
   }
+  const cityId = input.city ? liveCities().find((c) => c.id === findCity(input.city)?.id)?.id : DEFAULT_CITY;
+  if (!cityId) throw new ApiError(422, 'bad_city', 'Unknown city, or not open yet. See GET /api/v1/destinations.');
   const id = newId();
   await db.transaction(async (tx) => {
     // Files go in through the same transaction: the local database has one connection, so a second one would wait forever.
@@ -259,6 +264,7 @@ export async function createPost(db: Db, me: Profile, input: z.infer<typeof Post
       id,
       authorId: me.userId,
       kind: input.kind,
+      city: cityId,
       caption: caption.text,
       place: input.place === 'No place' ? '' : input.place,
       audience: input.audience,

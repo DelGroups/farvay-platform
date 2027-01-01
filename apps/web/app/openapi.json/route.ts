@@ -36,7 +36,7 @@ const COMMUNITY = {
     post: {
       operationId: 'createCommunityPost',
       summary:
-        'A post or a story (kind). JSON, or multipart/form-data with up to 6 "photos" (JPEG, PNG or WebP, 4 MB each; re-saved without location data). Fields: caption (600), place, audience (everyone, followers, me), showAfterLeaving, tripId (one of your planner trips: the post carries its route as "Make this trip mine"). A story needs a photo and lasts 24 hours. Needs an email sign-in and a name (PATCH /api/v1/community/me).',
+        'A post or a story (kind). JSON, or multipart/form-data with up to 6 "photos" (JPEG, PNG or WebP, 4 MB each; re-saved without location data). Fields: caption (600), city (GET /api/v1/destinations; left out, the launch city), place, audience (everyone, followers, me), showAfterLeaving, tripId (one of your planner trips: the post carries its route as "Make this trip mine"). A story needs a photo and lasts 24 hours. Needs an email sign-in and a name (PATCH /api/v1/community/me).',
       security: me,
       parameters: [idem],
       responses: { '201': ok, '401': err, '403': err, '422': err, '429': err },
@@ -94,7 +94,7 @@ const COMMUNITY = {
     post: {
       operationId: 'turnSharingOn',
       summary:
-        'Turn sharing on for a road and a day, before booking: { from (baku, gyd, gabala, sheki, quba), to (shahdag, gabala, sheki, quba, lankaran, gobustan, baku), day YYYY-MM-DD (tomorrow to 180 days), flexible (a day either side, matches only others who are flexible too), people (1-7), bags { small, medium, large }, area (a town area, never an address), leaveFrom, leaveTo (HH:MM), language? }. Up to 10 at a time.',
+        'Turn sharing on for a road and a day, before booking: { city? (GET /api/v1/destinations; left out, the launch city; travellers match only within one city), from (baku, gyd, gabala, sheki, quba), to (shahdag, gabala, sheki, quba, lankaran, gobustan, baku), day YYYY-MM-DD (tomorrow to 180 days), flexible (a day either side, matches only others who are flexible too), people (1-7), bags { small, medium, large }, area (a town area, never an address), leaveFrom, leaveTo (HH:MM), language? }. Up to 10 at a time.',
       security: me,
       parameters: [idem],
       responses: { '201': ok, '401': err, '422': err, '429': err },

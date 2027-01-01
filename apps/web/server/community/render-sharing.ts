@@ -137,7 +137,7 @@ export function matchSection(v: Viewer, me: Profile, x: MySharing) {
           );
         })
         .join('')
-    : cityMoment(null, i.day).getTime() - Date.now() < 3 * 864e5
+    : cityMoment(i.city, i.day).getTime() - Date.now() < 3 * 864e5
       ? `<p class="lead">Nobody goes your way yet, and the day is close. Other ways to keep it cheap:</p><ul class="acts-list"><li><a href="/baku/tours">A seat in a group tour</a><small>A fixed price for each seat, with a guide.</small></li><li><a href="/baku/transfers">A car of your own</a><small>Drivers send offers; you choose.</small></li>${i.flexible ? '' : '<li><span>Say you are flexible by a day</span><small>Turn sharing off and on again with “A day before or after is fine” ticked.</small></li>'}</ul>`
       : '<p class="lead">Nobody goes your way yet. We tell you as soon as someone does.</p>';
   const est = x.matches[0]?.est;
