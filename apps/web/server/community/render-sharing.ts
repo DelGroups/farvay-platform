@@ -50,7 +50,7 @@ ${counter('l-lsh-bl', 'Large', 'Up to 80 cm, skis, a pushchair', 'large', 0, 0, 
 <div class="fv-control"><label class="fv-label" for="lsh-area">Pick-up area</label><select class="fv-input" id="lsh-area" name="area">${AREAS.map((a) => `<option${a === 'City centre area' ? ' selected' : ''}>${e(a)}</option>`).join('')}</select></div>
 <div class="fv-control"><label class="fv-label" for="lsh-lf">Leave from</label><input class="fv-input" id="lsh-lf" name="leaveFrom" type="time" value="08:00" step="900"></div>
 <div class="fv-control"><label class="fv-label" for="lsh-lt">Leave by</label><input class="fv-input" id="lsh-lt" name="leaveTo" type="time" value="10:00" step="900"></div>
-<div class="fv-control"><label class="fv-label" for="lsh-who">Share with</label><select class="fv-input" id="lsh-who" name="with"><option>All checked travellers</option><option disabled>Women only (comes with the identity company)</option></select></div>
+<div class="fv-control"><label class="fv-label" for="lsh-who">Share with</label><select class="fv-input" id="lsh-who" name="with"><option>All travellers of 18 or older</option><option disabled>Women only (comes with the identity company)</option></select></div>
 <div class="fv-control"><label class="fv-label" for="lsh-lang">A language you share</label><select class="fv-input" id="lsh-lang" name="language"><option value="">Any language</option><option>English</option><option>Russian</option><option>Azerbaijani</option><option>German</option></select></div>
 <div class="act one"><button class="fv-btn fv-btn--primary" type="submit">${d.signedIn ? 'Turn sharing on' : 'Sign in and turn sharing on'}</button></div>
 <p class="hint">Others see your first name, the road, the day and how many you are. Never your address, phone or hotel. You can turn it off at any time.</p>
@@ -105,7 +105,7 @@ function partyLi(v: Viewer, x: { intent: Intent; profile: Profile }) {
   const p = x.profile;
   return (
     `<li><div class="hd">${who(v, p, `${e(p.home)}${p.languages ? `. Speaks ${e(p.languages)}` : ''}`)}${dots('traveller', p.name, p.handle)}</div>` +
-    `<p class="meta">${p.idCheckedAt ? '<span class="ok">Identity checked</span>' : ''}</p>` +
+    `<p class="meta">${p.idCheckedAt ? '<span class="ok">Identity checked</span>' : p.adultConfirmedAt ? '<span>Said they are 18 or older</span>' : ''}</p>` +
     `<p class="wh"><span>${plural(x.intent.people, 'person', 'people')}</span><span>${e(bagsText(x.intent.bags))}</span><span>${e(x.intent.area)}</span><span>Can leave ${clockOf(x.intent.leaveFrom)} to ${clockOf(x.intent.leaveTo)}</span></p></li>`
   );
 }
@@ -129,9 +129,9 @@ export function matchSection(v: Viewer, me: Profile, x: MySharing) {
             `<div class="act" style="margin-top:16px"><p class="pr"><b>About ${m.est.part} AZN</b><small>You pay nothing now</small></p>` +
             (asked
               ? '<span class="fv-badge">Request sent. They have 24 hours to answer.</span>'
-              : me.idCheckedAt
+              : me.adultConfirmedAt || me.idCheckedAt
                 ? `<a class="fv-btn fv-btn--primary" href="#ask-${e(i.id)}--${e(m.target.id)}">Ask to share</a>`
-                : `<a class="fv-btn fv-btn--primary" href="#verify">Check your identity to ask</a>`) +
+                : `<a class="fv-btn fv-btn--primary" href="#verify">Confirm your age to ask</a>`) +
             '</div>'
           );
         })
@@ -232,23 +232,22 @@ ${h1(`group-${g.id}`, `To ${e(to)} together`)}
   );
 }
 
-/** #verify: the identity check stand-in. Only the answer is kept. */
+/** #verify: the stand-in before the identity company: the traveller confirms 18+ and their own name. Only the answer is kept. */
 export function verifySection(checked: boolean) {
   return sec(
     'verify',
-    'Check your identity',
+    'Confirm your age',
     `${back('#sharing', 'Trip sharing')}
-<div class="col">${h1('verify', checked ? 'Your identity is checked' : 'Check your identity, once')}
-<p class="lead">Everyone who shares a ride is a real, checked person of 18 or older. ${checked ? 'You have done it: others see a tick beside your name.' : 'You do it one time.'}</p>
+<div class="col">${h1('verify', checked ? 'Your age is confirmed' : 'Confirm your age, once')}
+<p class="lead">Trip sharing is for travellers of 18 or older. ${checked ? 'You have done it. Others see “Said they are 18 or older”, not “Identity checked”.' : 'You do it one time, before your first request.'}</p>
 ${
   checked
     ? '<div class="act one" style="margin-top:24px"><a class="fv-btn fv-btn--primary" href="#sharing">Back to trip sharing</a></div>'
     : `<form data-lverify novalidate><ol class="steps3"><li data-done><span class="no">${I('check')}</span><div><b>Your profile</b><p>First name, country and languages are filled in.</p></div></li>
-<li><span class="no">2</span><div><b>A photo of your passport or identity card</b><p>A licensed identity company will do this step. It is not connected yet, so nothing is asked or uploaded here.</p></div></li>
-<li><span class="no">3</span><div><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" name="adult" required> <span><b>I am 18 or older, and the name on my profile is my own</b></span></label></div></li></ol>
-<div class="fv-banner" style="margin-top:20px"><div><b>What we keep</b>Only the answer: checked, and 18 or older. Not photos, not a document number. Other travellers see a tick, nothing else.</div></div>
-<div class="act one" style="margin-top:24px"><button class="fv-btn fv-btn--primary" type="submit">Finish the check</button></div>
-<p class="fv-note" style="margin-top:12px">Until the identity company is connected, this check is your own word. We will ask for the document check before real trips.</p></form>`
+<li><span class="no">2</span><div><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" name="adult" required> <span><b>I am 18 or older, and the name on my profile is my own</b></span></label></div></li>
+<li><span class="no">3</span><div><b>Later: a real identity check</b><p>A licensed identity company will check a passport or identity card before trip sharing opens to real travellers. It is not connected yet, so nothing is asked or uploaded here.</p></div></li></ol>
+<div class="fv-banner" style="margin-top:20px"><div><b>What we keep</b>Only your answer and its time. Other travellers see “Said they are 18 or older”. This is your own word, not an identity check.</div></div>
+<div class="act one" style="margin-top:24px"><button class="fv-btn fv-btn--primary" type="submit">Confirm</button></div></form>`
 }
 </div>`,
   );

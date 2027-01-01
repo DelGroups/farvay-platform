@@ -243,7 +243,7 @@ const expired = (a: typeof shareAsk.$inferSelect, now: Date) => a.status === 'wa
 
 export async function ask(db: Db, me: Profile, id: string, input: z.infer<typeof AskInput>, now = new Date()) {
   const i = await myIntent(db, me, id);
-  if (!me.idCheckedAt) throw new ApiError(403, 'identity_check_needed', 'Check your identity once before your first request. It takes about two minutes.');
+  if (!me.adultConfirmedAt && !me.idCheckedAt) throw new ApiError(403, 'identity_check_needed', 'Confirm your age once before your first request.');
   if (i.status !== 'on') throw new ApiError(409, 'sharing_off', 'Sharing is off for this trip.');
   if (i.groupId) throw new ApiError(409, 'in_a_group', 'You are already in a group for this trip.');
   const match = (await matchesFor(db, me, id)).find((m) => m.party.some((x) => x.intent.id === input.target));
@@ -268,8 +268,12 @@ export async function ask(db: Db, me: Profile, id: string, input: z.infer<typeof
 
 /** After each answer: a no ends it; a yes from everyone in the trip puts the asker in the group. */
 async function decide(db: Db, askId: string, now: Date) {
+  const [pre] = await db.select().from(shareAsk).where(eq(shareAsk.id, askId));
+  if (!pre) return 'gone';
+  const [preTarget] = await db.select().from(shareIntent).where(eq(shareIntent.id, pre.targetId));
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'share:' + askId}))`);
+    // One join at a time per trip (its group, or the lone sharing), so two askers cannot both fill the last seats.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'share-trip:' + (preTarget?.groupId ?? pre.targetId)}))`);
     const [a] = await tx.select().from(shareAsk).where(eq(shareAsk.id, askId));
     if (!a || a.status !== 'waiting') return a?.status ?? 'gone';
     const [target] = await tx.select().from(shareIntent).where(eq(shareIntent.id, a.targetId));
@@ -281,8 +285,12 @@ async function decide(db: Db, askId: string, now: Date) {
     };
     if (!target || !asker || target.status !== 'on' || asker.status !== 'on' || asker.groupId) return end('withdrawn');
     const party = await partyOf(tx as unknown as Db, target);
+    if ((target.groupId ?? null) !== (preTarget?.groupId ?? null)) return end('withdrawn'); // the trip changed while we waited for the lock
     const votes = await tx.select().from(shareVote).where(eq(shareVote.askId, a.id));
     if (votes.some((v) => !v.yes)) return end('no');
+    // A block made while the request waited ends it.
+    const blocked = await blockedBetween(tx as unknown as Db, asker.userId);
+    if (party.some((x) => blocked.has(x.userId))) return end('no');
     if (!party.every((x) => votes.some((v) => v.userId === x.userId && v.yes))) return 'waiting';
     const s = sum([...party, asker]);
     if (!carFor(s.people, bagPoints(s.bags))) return end('no'); // the trip filled up meanwhile
@@ -376,16 +384,29 @@ export async function groupOf(db: Db, me: Profile, groupId: string, after?: stri
   // Lines from someone who has since left the group keep their name.
   const gone = [...new Set(msgs.map((m) => m.authorId).filter((id) => !names.has(id)))];
   if (gone.length) for (const p of await db.select().from(communityProfile).where(inArray(communityProfile.userId, gone))) names.set(p.userId, p);
-  msgs = msgs.filter((m) => names.has(m.authorId));
+  const blockedMe = await blockedBetween(db, me.userId);
+  msgs = msgs.filter((m) => names.has(m.authorId) && !blockedMe.has(m.authorId));
   return { group: g!, members, mine: meIn.intent, people: s.people, bags: s.bags, car: carFor(s.people, bagPoints(s.bags)), leave: window(members.map((m) => m.intent)), est, messages: msgs, names };
 }
 
+const SAY_PER_10_MIN = 60;
+
 export async function groupSay(db: Db, me: Profile, groupId: string, text: string, now = new Date()) {
-  await groupOf(db, me, groupId);
+  const g = await groupOf(db, me, groupId);
+  const blocked = await blockedBetween(db, me.userId);
+  if (g.members.some((x) => blocked.has(x.intent.userId))) throw new ApiError(403, 'blocked_in_group', 'You blocked someone in this group, or they blocked you. Leave the group to find another trip.');
   const clean = scrub(line(text, 500));
   if (!clean.text) throw new ApiError(422, 'empty_message', 'Write something first.');
   const m = { id: newId(), groupId, authorId: me.userId, text: clean.text, createdAt: now };
-  await db.insert(shareMessage).values(m);
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'share-say:' + me.userId}))`);
+    const [{ n }] = (await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(shareMessage)
+      .where(and(eq(shareMessage.authorId, me.userId), gt(shareMessage.createdAt, new Date(now.getTime() - 600_000))))) as [{ n: number }];
+    if (n >= SAY_PER_10_MIN) throw new ApiError(429, 'too_many_messages', 'You have written a lot just now. Wait a few minutes.');
+    await tx.insert(shareMessage).values(m);
+  });
   return { message: m, removed: clean.removed };
 }
 
@@ -405,10 +426,11 @@ export async function leaveGroup(db: Db, me: Profile, groupId: string, now = new
  */
 export async function checkIdentity(db: Db, me: Profile, adult: boolean, now = new Date()) {
   if (!adult) throw new ApiError(422, 'adult_only', 'Trip sharing is for travellers of 18 or older.');
-  if (me.idCheckedAt) return { checked: true };
-  await db.update(communityProfile).set({ idCheckedAt: now }).where(eq(communityProfile.userId, me.userId));
-  await record(db, 'community_profile', me.userId, 'community_profile.identity_checked', `user:${me.userId}`, { provider: 'stand-in' });
-  return { checked: true };
+  if (me.adultConfirmedAt) return { checked: true, kind: 'age_confirmed' };
+  // Its own field: "Identity checked" (idCheckedAt) stays for the real identity company.
+  await db.update(communityProfile).set({ adultConfirmedAt: now }).where(eq(communityProfile.userId, me.userId));
+  await record(db, 'community_profile', me.userId, 'community_profile.adult_confirmed', `user:${me.userId}`, { provider: 'stand-in' });
+  return { checked: true, kind: 'age_confirmed' };
 }
 
 export const clockOf = clock;

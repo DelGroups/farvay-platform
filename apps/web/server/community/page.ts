@@ -188,7 +188,7 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
   const mine = profile ? await mySharing(db, profile, now) : [];
   const tomorrow = new Date(now.getTime() + 4 * 3600_000 + 864e5).toISOString().slice(0, 10);
   out.push(RS.sharingSection(viewer, { signedIn: Boolean(profile), mine, asks: profile ? await asksForMe(db, profile, now) : [], tomorrow, unread }));
-  out.push(RS.verifySection(Boolean(profile?.idCheckedAt)));
+  out.push(RS.verifySection(Boolean(profile?.adultConfirmedAt || profile?.idCheckedAt)));
   if (profile) {
     const groups = new Set<string>();
     for (const x of mine) {

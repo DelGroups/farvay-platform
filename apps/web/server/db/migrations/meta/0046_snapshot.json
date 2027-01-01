@@ -1,5 +1,5 @@
 {
-  "id": "92a493bf-82c3-4cfe-b6c7-7a862bf96de8",
+  "id": "0981e878-919d-4227-8f26-8d894adc9c42",
   "prevId": "8afe0fd5-a04b-4b66-8064-c147ae92ffdf",
   "version": "7",
   "dialect": "postgresql",
@@ -1536,6 +1536,12 @@
         },
         "id_checked_at": {
           "name": "id_checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "adult_confirmed_at": {
+          "name": "adult_confirmed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

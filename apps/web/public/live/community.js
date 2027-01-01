@@ -647,7 +647,7 @@
         if (f.matches('[data-lverify]')) {
           if (!f.adult.checked) return toast('Tick the box to confirm you are 18 or older.');
           await call('POST', `${API}/me/identity`, { adult: true });
-          sessionStorage.setItem('r2r-c-toast', 'Done. Others see a tick beside your name.');
+          sessionStorage.setItem('r2r-c-toast', 'Done. You can ask to share now.');
           return again('#sharing');
         }
         if (f.matches('[data-lgchat]')) {

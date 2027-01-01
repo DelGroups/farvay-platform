@@ -1035,6 +1035,8 @@ export const communityProfile = pgTable('community_profile', {
   sample: boolean('sample').notNull().default(false),
   /** Shown as "Identity checked". Set only by the identity check (a stand-in until a licensed company is chosen). */
   idCheckedAt: timestamp('id_checked_at', { withTimezone: true }),
+  /** Trip sharing stand-in (ADR 0041 part 4a): they said they are 18+ and the name is theirs. Never shown as "identity checked". */
+  adultConfirmedAt: timestamp('adult_confirmed_at', { withTimezone: true }),
   /** The last time they opened Activity: newer items are marked new. */
   activitySeenAt: timestamp('activity_seen_at', { withTimezone: true }),
   createdAt: created(),

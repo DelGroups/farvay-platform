@@ -239,6 +239,11 @@ test('trip sharing: who matches, the identity check, everyone says yes, leaving'
   await expect(groupOf(db, cy!, mine.groupId!)).rejects.toMatchObject({ status: 404 });
   await expect(groupSay(db, cy!, mine.groupId!, 'hi')).rejects.toMatchObject({ status: 404 });
   expect((await groupSay(db, bo!, mine.groupId!, 'See you at 9, bo@mail.com')).message.text).toBe('See you at 9, [removed]');
+  // A block inside the group stops the chat between them.
+  await block(db, ana!, bo!.handle, true);
+  await expect(groupSay(db, bo!, mine.groupId!, 'hello?')).rejects.toMatchObject({ status: 403 });
+  expect((await groupOf(db, ana!, mine.groupId!)).messages).toHaveLength(0);
+  await block(db, ana!, bo!.handle, false);
 
   // A third traveller needs a yes from both; one no ends it, and the asker is not told who.
   await checkIdentity(db, di!, true);
