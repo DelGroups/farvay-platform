@@ -120,3 +120,15 @@ export async function readPostInput(request: Request) {
 }
 
 export { json };
+
+/** A message as the API gives it: the words are the writer's own, escape them when showing them. */
+export function messageView(m: { id: string; authorId: string; text: string; postId: string | null; createdAt: Date }, me: string, shared?: Map<string, Card | null>, base = '') {
+  const post = m.postId ? (shared?.get(m.postId) ?? null) : null;
+  return {
+    id: m.id,
+    mine: m.authorId === me,
+    text: m.text,
+    post: post ? { id: post.post.id, url: `${base}/community/post/${post.post.id}`, author: authorView(post.author), caption: post.post.caption.slice(0, 120) } : null,
+    createdAt: m.createdAt.toISOString(),
+  };
+}

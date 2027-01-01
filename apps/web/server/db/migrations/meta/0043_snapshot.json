@@ -1,5 +1,5 @@
 {
-  "id": "53d2cd31-55d0-482c-9ffa-ba4b93f1594f",
+  "id": "e1796047-bf38-4499-80da-155d3bb7afc8",
   "prevId": "7864d014-0cc4-4d6d-a635-cc4727ebe461",
   "version": "7",
   "dialect": "postgresql",
@@ -94,15 +94,15 @@
         "account_user_id_user_id_fk": {
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -163,15 +163,15 @@
         "admin_session_session_id_session_id_fk": {
           "name": "admin_session_session_id_session_id_fk",
           "tableFrom": "admin_session",
+          "tableTo": "session",
           "columnsFrom": [
             "session_id"
           ],
-          "tableTo": "session",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -292,15 +292,15 @@
         "auto_price_provider_id_provider_id_fk": {
           "name": "auto_price_provider_id_provider_id_fk",
           "tableFrom": "auto_price",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -357,24 +357,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "backup_code_user_id_user_id_fk": {
           "name": "backup_code_user_id_user_id_fk",
           "tableFrom": "backup_code",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -479,9 +479,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "booking_offer": {
           "name": "booking_offer",
@@ -494,60 +494,60 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "booking_customer_id_user_id_fk": {
           "name": "booking_customer_id_user_id_fk",
           "tableFrom": "booking",
+          "tableTo": "user",
           "columnsFrom": [
             "customer_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "booking_request_id_transfer_request_id_fk": {
           "name": "booking_request_id_transfer_request_id_fk",
           "tableFrom": "booking",
+          "tableTo": "transfer_request",
           "columnsFrom": [
             "request_id"
           ],
-          "tableTo": "transfer_request",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "booking_offer_id_offer_id_fk": {
           "name": "booking_offer_id_offer_id_fk",
           "tableFrom": "booking",
+          "tableTo": "offer",
           "columnsFrom": [
             "offer_id"
           ],
-          "tableTo": "offer",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "booking_ref_unique": {
           "name": "booking_ref_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "ref"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -620,24 +620,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "booking_message_booking_id_booking_id_fk": {
           "name": "booking_message_booking_id_booking_id_fk",
           "tableFrom": "booking_message",
+          "tableTo": "booking",
           "columnsFrom": [
             "booking_id"
           ],
-          "tableTo": "booking",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -748,37 +748,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "car_photo_car_id_partner_car_id_fk": {
           "name": "car_photo_car_id_partner_car_id_fk",
           "tableFrom": "car_photo",
+          "tableTo": "partner_car",
           "columnsFrom": [
             "car_id"
           ],
-          "tableTo": "partner_car",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "car_photo_provider_id_provider_id_fk": {
           "name": "car_photo_provider_id_provider_id_fk",
           "tableFrom": "car_photo",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -823,37 +823,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "community_block_blocker_id_user_id_fk": {
           "name": "community_block_blocker_id_user_id_fk",
           "tableFrom": "community_block",
+          "tableTo": "user",
           "columnsFrom": [
             "blocker_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "community_block_blocked_id_user_id_fk": {
           "name": "community_block_blocked_id_user_id_fk",
           "tableFrom": "community_block",
+          "tableTo": "user",
           "columnsFrom": [
             "blocked_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -943,37 +943,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "community_comment_post_id_community_post_id_fk": {
           "name": "community_comment_post_id_community_post_id_fk",
           "tableFrom": "community_comment",
+          "tableTo": "community_post",
           "columnsFrom": [
             "post_id"
           ],
-          "tableTo": "community_post",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "community_comment_author_id_user_id_fk": {
           "name": "community_comment_author_id_user_id_fk",
           "tableFrom": "community_comment",
+          "tableTo": "user",
           "columnsFrom": [
             "author_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1018,37 +1018,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "community_follow_follower_id_user_id_fk": {
           "name": "community_follow_follower_id_user_id_fk",
           "tableFrom": "community_follow",
+          "tableTo": "user",
           "columnsFrom": [
             "follower_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "community_follow_followee_id_user_id_fk": {
           "name": "community_follow_followee_id_user_id_fk",
           "tableFrom": "community_follow",
+          "tableTo": "user",
           "columnsFrom": [
             "followee_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1094,28 +1094,28 @@
         "community_like_post_id_community_post_id_fk": {
           "name": "community_like_post_id_community_post_id_fk",
           "tableFrom": "community_like",
+          "tableTo": "community_post",
           "columnsFrom": [
             "post_id"
           ],
-          "tableTo": "community_post",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "community_like_user_id_user_id_fk": {
           "name": "community_like_user_id_user_id_fk",
           "tableFrom": "community_like",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1127,6 +1127,105 @@
           ]
         }
       },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.community_message": {
+      "name": "community_message",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "thread_id": {
+          "name": "thread_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "post_id": {
+          "name": "post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "community_message_thread": {
+          "name": "community_message_thread",
+          "columns": [
+            {
+              "expression": "thread_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "community_message_thread_id_community_thread_id_fk": {
+          "name": "community_message_thread_id_community_thread_id_fk",
+          "tableFrom": "community_message",
+          "tableTo": "community_thread",
+          "columnsFrom": [
+            "thread_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "community_message_author_id_user_id_fk": {
+          "name": "community_message_author_id_user_id_fk",
+          "tableFrom": "community_message",
+          "tableTo": "user",
+          "columnsFrom": [
+            "author_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -1204,24 +1303,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "community_photo_post_id_community_post_id_fk": {
           "name": "community_photo_post_id_community_post_id_fk",
           "tableFrom": "community_photo",
+          "tableTo": "community_post",
           "columnsFrom": [
             "post_id"
           ],
-          "tableTo": "community_post",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1337,9 +1436,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "community_post_shown": {
           "name": "community_post_shown",
@@ -1352,24 +1451,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "community_post_author_id_user_id_fk": {
           "name": "community_post_author_id_user_id_fk",
           "tableFrom": "community_post",
+          "tableTo": "user",
           "columnsFrom": [
             "author_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1441,6 +1540,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "activity_seen_at": {
+          "name": "activity_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1461,27 +1566,93 @@
         "community_profile_user_id_user_id_fk": {
           "name": "community_profile_user_id_user_id_fk",
           "tableFrom": "community_profile",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "community_profile_handle_unique": {
           "name": "community_profile_handle_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "handle"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.community_read": {
+      "name": "community_read",
+      "schema": "",
+      "columns": {
+        "thread_id": {
+          "name": "thread_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "community_read_thread_id_community_thread_id_fk": {
+          "name": "community_read_thread_id_community_thread_id_fk",
+          "tableFrom": "community_read",
+          "tableTo": "community_thread",
+          "columnsFrom": [
+            "thread_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "community_read_user_id_user_id_fk": {
+          "name": "community_read_user_id_user_id_fk",
+          "tableFrom": "community_read",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "community_read_thread_id_user_id_pk": {
+          "name": "community_read_thread_id_user_id_pk",
+          "columns": [
+            "thread_id",
+            "user_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1578,9 +1749,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "community_report_once": {
           "name": "community_report_once",
@@ -1605,37 +1776,37 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "community_report_about_user_id_user_id_fk": {
           "name": "community_report_about_user_id_user_id_fk",
           "tableFrom": "community_report",
+          "tableTo": "user",
           "columnsFrom": [
             "about_user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "community_report_by_user_id_user_id_fk": {
           "name": "community_report_by_user_id_user_id_fk",
           "tableFrom": "community_report",
+          "tableTo": "user",
           "columnsFrom": [
             "by_user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1673,28 +1844,28 @@
         "community_save_post_id_community_post_id_fk": {
           "name": "community_save_post_id_community_post_id_fk",
           "tableFrom": "community_save",
+          "tableTo": "community_post",
           "columnsFrom": [
             "post_id"
           ],
-          "tableTo": "community_post",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "community_save_user_id_user_id_fk": {
           "name": "community_save_user_id_user_id_fk",
           "tableFrom": "community_save",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1706,6 +1877,145 @@
           ]
         }
       },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.community_thread": {
+      "name": "community_thread",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "a_id": {
+          "name": "a_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "b_id": {
+          "name": "b_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_by": {
+          "name": "started_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "declined_at": {
+          "name": "declined_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_at": {
+          "name": "last_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "community_thread_pair": {
+          "name": "community_thread_pair",
+          "columns": [
+            {
+              "expression": "a_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "b_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "community_thread_b": {
+          "name": "community_thread_b",
+          "columns": [
+            {
+              "expression": "b_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "last_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "community_thread_a_id_user_id_fk": {
+          "name": "community_thread_a_id_user_id_fk",
+          "tableFrom": "community_thread",
+          "tableTo": "user",
+          "columnsFrom": [
+            "a_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "community_thread_b_id_user_id_fk": {
+          "name": "community_thread_b_id_user_id_fk",
+          "tableFrom": "community_thread",
+          "tableTo": "user",
+          "columnsFrom": [
+            "b_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -1777,9 +2087,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -1982,34 +2292,34 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "hotel_booking_customer_id_user_id_fk": {
           "name": "hotel_booking_customer_id_user_id_fk",
           "tableFrom": "hotel_booking",
+          "tableTo": "user",
           "columnsFrom": [
             "customer_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "hotel_booking_ref_unique": {
           "name": "hotel_booking_ref_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "ref"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2094,25 +2404,25 @@
         "hotel_payment_booking_id_hotel_booking_id_fk": {
           "name": "hotel_payment_booking_id_hotel_booking_id_fk",
           "tableFrom": "hotel_payment",
+          "tableTo": "hotel_booking",
           "columnsFrom": [
             "booking_id"
           ],
-          "tableTo": "hotel_booking",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "hotel_payment_idempotency_key_unique": {
           "name": "hotel_payment_idempotency_key_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "idempotency_key"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2229,9 +2539,9 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -2357,37 +2667,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "offer_request_id_transfer_request_id_fk": {
           "name": "offer_request_id_transfer_request_id_fk",
           "tableFrom": "offer",
+          "tableTo": "transfer_request",
           "columnsFrom": [
             "request_id"
           ],
-          "tableTo": "transfer_request",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "offer_provider_id_provider_id_fk": {
           "name": "offer_provider_id_provider_id_fk",
           "tableFrom": "offer",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2561,24 +2871,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "partner_car_provider_id_provider_id_fk": {
           "name": "partner_car_provider_id_provider_id_fk",
           "tableFrom": "partner_car",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2655,9 +2965,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "partner_driver_member": {
           "name": "partner_driver_member",
@@ -2670,38 +2980,38 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"partner_driver\".\"member_id\" is not null and \"partner_driver\".\"status\" = 'active'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "partner_driver_provider_id_provider_id_fk": {
           "name": "partner_driver_provider_id_provider_id_fk",
           "tableFrom": "partner_driver",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "partner_driver_member_id_partner_member_id_fk": {
           "name": "partner_driver_member_id_partner_member_id_fk",
           "tableFrom": "partner_driver",
+          "tableTo": "partner_member",
           "columnsFrom": [
             "member_id"
           ],
-          "tableTo": "partner_member",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2777,9 +3087,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "partner_member_email_active": {
           "name": "partner_member_email_active",
@@ -2792,25 +3102,25 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"partner_member\".\"removed_at\" is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "partner_member_provider_id_provider_id_fk": {
           "name": "partner_member_provider_id_provider_id_fk",
           "tableFrom": "partner_member",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2860,15 +3170,15 @@
         "partner_pref_provider_id_provider_id_fk": {
           "name": "partner_pref_provider_id_provider_id_fk",
           "tableFrom": "partner_pref",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2970,34 +3280,34 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "passkey_user_id_user_id_fk": {
           "name": "passkey_user_id_user_id_fk",
           "tableFrom": "passkey",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "passkey_credential_id_unique": {
           "name": "passkey_credential_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "credential_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -3069,25 +3379,25 @@
         "payment_booking_id_booking_id_fk": {
           "name": "payment_booking_id_booking_id_fk",
           "tableFrom": "payment",
+          "tableTo": "booking",
           "columnsFrom": [
             "booking_id"
           ],
-          "tableTo": "booking",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "payment_idempotency_key_unique": {
           "name": "payment_idempotency_key_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "idempotency_key"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -3227,24 +3537,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "price_offer_request_id_price_request_id_fk": {
           "name": "price_offer_request_id_price_request_id_fk",
           "tableFrom": "price_offer",
+          "tableTo": "price_request",
           "columnsFrom": [
             "request_id"
           ],
-          "tableTo": "price_request",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3324,28 +3634,28 @@
         "price_request_trip_id_trip_id_fk": {
           "name": "price_request_trip_id_trip_id_fk",
           "tableFrom": "price_request",
+          "tableTo": "trip",
           "columnsFrom": [
             "trip_id"
           ],
-          "tableTo": "trip",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "price_request_customer_id_user_id_fk": {
           "name": "price_request_customer_id_user_id_fk",
           "tableFrom": "price_request",
+          "tableTo": "user",
           "columnsFrom": [
             "customer_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3388,15 +3698,15 @@
         "price_rules_provider_id_provider_id_fk": {
           "name": "price_rules_provider_id_provider_id_fk",
           "tableFrom": "price_rules",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3467,10 +3777,10 @@
       "uniqueConstraints": {
         "provider_listing_unique": {
           "name": "provider_listing_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "listing"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -3581,50 +3891,50 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "review_booking_id_booking_id_fk": {
           "name": "review_booking_id_booking_id_fk",
           "tableFrom": "review",
+          "tableTo": "booking",
           "columnsFrom": [
             "booking_id"
           ],
-          "tableTo": "booking",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "review_provider_id_provider_id_fk": {
           "name": "review_provider_id_provider_id_fk",
           "tableFrom": "review",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "review_customer_id_user_id_fk": {
           "name": "review_customer_id_user_id_fk",
           "tableFrom": "review",
+          "tableTo": "user",
           "columnsFrom": [
             "customer_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3700,54 +4010,54 @@
         "ride_booking_id_booking_id_fk": {
           "name": "ride_booking_id_booking_id_fk",
           "tableFrom": "ride",
+          "tableTo": "booking",
           "columnsFrom": [
             "booking_id"
           ],
-          "tableTo": "booking",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "ride_provider_id_provider_id_fk": {
           "name": "ride_provider_id_provider_id_fk",
           "tableFrom": "ride",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "ride_car_id_partner_car_id_fk": {
           "name": "ride_car_id_partner_car_id_fk",
           "tableFrom": "ride",
+          "tableTo": "partner_car",
           "columnsFrom": [
             "car_id"
           ],
-          "tableTo": "partner_car",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "ride_driver_id_partner_driver_id_fk": {
           "name": "ride_driver_id_partner_driver_id_fk",
           "tableFrom": "ride",
+          "tableTo": "partner_driver",
           "columnsFrom": [
             "driver_id"
           ],
-          "tableTo": "partner_driver",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3796,15 +4106,15 @@
         "ride_position_booking_id_booking_id_fk": {
           "name": "ride_position_booking_id_booking_id_fk",
           "tableFrom": "ride_position",
+          "tableTo": "booking",
           "columnsFrom": [
             "booking_id"
           ],
-          "tableTo": "booking",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3897,24 +4207,24 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "service_text_booking_id_booking_id_fk": {
           "name": "service_text_booking_id_booking_id_fk",
           "tableFrom": "service_text",
+          "tableTo": "booking",
           "columnsFrom": [
             "booking_id"
           ],
-          "tableTo": "booking",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3983,25 +4293,25 @@
         "session_user_id_user_id_fk": {
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "session_token_unique": {
           "name": "session_token_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "token"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -4094,9 +4404,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -4180,34 +4490,34 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "staff_member_user_id_user_id_fk": {
           "name": "staff_member_user_id_user_id_fk",
           "tableFrom": "staff_member",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "staff_member_email_unique": {
           "name": "staff_member_email_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -4350,9 +4660,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "support_case_status": {
           "name": "support_case_status",
@@ -4371,34 +4681,34 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "support_case_customer_id_user_id_fk": {
           "name": "support_case_customer_id_user_id_fk",
           "tableFrom": "support_case",
+          "tableTo": "user",
           "columnsFrom": [
             "customer_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "support_case_ref_unique": {
           "name": "support_case_ref_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "ref"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -4459,24 +4769,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "support_message_case_id_support_case_id_fk": {
           "name": "support_message_case_id_support_case_id_fk",
           "tableFrom": "support_message",
+          "tableTo": "support_case",
           "columnsFrom": [
             "case_id"
           ],
-          "tableTo": "support_case",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4612,9 +4922,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "ticket_item_slot": {
           "name": "ticket_item_slot",
@@ -4639,24 +4949,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ticket_item_order_id_ticket_order_id_fk": {
           "name": "ticket_item_order_id_ticket_order_id_fk",
           "tableFrom": "ticket_item",
+          "tableTo": "ticket_order",
           "columnsFrom": [
             "order_id"
           ],
-          "tableTo": "ticket_order",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4749,34 +5059,34 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ticket_order_customer_id_user_id_fk": {
           "name": "ticket_order_customer_id_user_id_fk",
           "tableFrom": "ticket_order",
+          "tableTo": "user",
           "columnsFrom": [
             "customer_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ticket_order_ref_unique": {
           "name": "ticket_order_ref_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "ref"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -4849,25 +5159,25 @@
         "ticket_payment_order_id_ticket_order_id_fk": {
           "name": "ticket_payment_order_id_ticket_order_id_fk",
           "tableFrom": "ticket_payment",
+          "tableTo": "ticket_order",
           "columnsFrom": [
             "order_id"
           ],
-          "tableTo": "ticket_order",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ticket_payment_idempotency_key_unique": {
           "name": "ticket_payment_idempotency_key_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "idempotency_key"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5043,9 +5353,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "tour_booking_day": {
           "name": "tour_booking_day",
@@ -5064,47 +5374,47 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "tour_booking_customer_id_user_id_fk": {
           "name": "tour_booking_customer_id_user_id_fk",
           "tableFrom": "tour_booking",
+          "tableTo": "user",
           "columnsFrom": [
             "customer_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "tour_booking_provider_id_provider_id_fk": {
           "name": "tour_booking_provider_id_provider_id_fk",
           "tableFrom": "tour_booking",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "tour_booking_ref_unique": {
           "name": "tour_booking_ref_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "ref"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5177,9 +5487,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "tour_offer_once": {
           "name": "tour_offer_once",
@@ -5198,37 +5508,37 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "tour_offer_booking_id_tour_booking_id_fk": {
           "name": "tour_offer_booking_id_tour_booking_id_fk",
           "tableFrom": "tour_offer",
+          "tableTo": "tour_booking",
           "columnsFrom": [
             "booking_id"
           ],
-          "tableTo": "tour_booking",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "tour_offer_provider_id_provider_id_fk": {
           "name": "tour_offer_provider_id_provider_id_fk",
           "tableFrom": "tour_offer",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -5303,25 +5613,25 @@
         "tour_payment_booking_id_tour_booking_id_fk": {
           "name": "tour_payment_booking_id_tour_booking_id_fk",
           "tableFrom": "tour_payment",
+          "tableTo": "tour_booking",
           "columnsFrom": [
             "booking_id"
           ],
-          "tableTo": "tour_booking",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "tour_payment_idempotency_key_unique": {
           "name": "tour_payment_idempotency_key_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "idempotency_key"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5509,47 +5819,47 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "transfer_request_trip_id_trip_id_fk": {
           "name": "transfer_request_trip_id_trip_id_fk",
           "tableFrom": "transfer_request",
+          "tableTo": "trip",
           "columnsFrom": [
             "trip_id"
           ],
-          "tableTo": "trip",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "transfer_request_customer_id_user_id_fk": {
           "name": "transfer_request_customer_id_user_id_fk",
           "tableFrom": "transfer_request",
+          "tableTo": "user",
           "columnsFrom": [
             "customer_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "transfer_request_ref_unique": {
           "name": "transfer_request_ref_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "ref"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5615,25 +5925,25 @@
         "trip_customer_id_user_id_fk": {
           "name": "trip_customer_id_user_id_fk",
           "tableFrom": "trip",
+          "tableTo": "user",
           "columnsFrom": [
             "customer_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "trip_ref_unique": {
           "name": "trip_ref_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "ref"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5722,10 +6032,10 @@
       "uniqueConstraints": {
         "user_email_unique": {
           "name": "user_email_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5793,34 +6103,34 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "user_device_user_id_user_id_fk": {
           "name": "user_device_user_id_user_id_fk",
           "tableFrom": "user_device",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "user_device_token_unique": {
           "name": "user_device_token_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "token"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5976,37 +6286,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "way_offer_trip_id_trip_id_fk": {
           "name": "way_offer_trip_id_trip_id_fk",
           "tableFrom": "way_offer",
+          "tableTo": "trip",
           "columnsFrom": [
             "trip_id"
           ],
-          "tableTo": "trip",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "way_offer_provider_id_provider_id_fk": {
           "name": "way_offer_provider_id_provider_id_fk",
           "tableFrom": "way_offer",
+          "tableTo": "provider",
           "columnsFrom": [
             "provider_id"
           ],
-          "tableTo": "provider",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6018,10 +6328,10 @@
   },
   "enums": {},
   "schemas": {},
-  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
+  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

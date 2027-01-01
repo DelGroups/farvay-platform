@@ -13,6 +13,8 @@ export const IMG = {
   hotel1: require('../../assets/img/hotel1.webp'),
   hotel2: require('../../assets/img/hotel2.webp'),
   sedan: require('../../assets/img/sedan.webp'),
+  suv: require('../../assets/img/suv.webp'),
+  van: require('../../assets/img/van.webp'),
 } as const;
 
 const BY_ID: Record<string, keyof typeof IMG> = {

@@ -80,6 +80,25 @@ const COMMUNITY = {
     post: { operationId: 'reportInCommunity', summary: '{ kind: post|story|comment|profile, id, reason, note, alsoBlock }. Our team decides; three reports hide it until then.', security: me, parameters: [idem], responses: { '201': ok, '404': err, '422': err } },
   },
   '/api/v1/community/photos/{id}': { get: { operationId: 'communityPhoto', summary: 'A photo (WebP); ?size=small for 640 px.', parameters: [pid], responses: { '200': ok, '404': err } } },
+  '/api/v1/community/threads': {
+    get: { operationId: 'communityThreads', summary: 'Your conversations, newest first, with state (open, request = to you and not yet accepted, sent = yours not yet accepted) and unread counts.', security: me, responses: { '200': ok, '401': err } },
+    post: {
+      operationId: 'startCommunityThread',
+      summary:
+        '{ to: handle, text (500), post? }. Opens at once if they follow you; otherwise it is a request: numbers, emails and links are removed and at most 3 messages go until they accept. They never see if you were read.',
+      security: me,
+      parameters: [idem],
+      responses: { '201': ok, '404': err, '422': err, '429': err },
+    },
+  },
+  '/api/v1/community/threads/{id}': {
+    get: { operationId: 'communityThread', summary: 'The messages; ?after=<message id> returns only newer ones (poll every few seconds while open). Marks it read, except a request not yet accepted.', security: me, parameters: [pid], responses: { '200': ok, '404': err } },
+    delete: { operationId: 'deleteCommunityRequest', summary: 'Delete a request to you. The sender is not told.', security: me, parameters: [pid], responses: { '200': ok, '404': err, '409': err } },
+  },
+  '/api/v1/community/threads/{id}/messages': { post: { operationId: 'sendCommunityMessage', summary: '{ text (500), post? }. Replying to a request accepts it.', security: me, parameters: [pid, idem], responses: { '201': ok, '404': err, '429': err } } },
+  '/api/v1/community/threads/{id}/accept': { post: { operationId: 'acceptCommunityRequest', security: me, parameters: [pid], responses: { '200': ok, '404': err, '409': err } } },
+  '/api/v1/community/activity': { get: { operationId: 'communityActivity', summary: 'Likes and comments on your posts, new followers and message requests, last 30 days.', security: me, responses: { '200': ok, '401': err } } },
+  '/api/v1/community/activity/seen': { post: { operationId: 'communityActivitySeen', security: me, responses: { '200': ok, '401': err } } },
 };
 
 const spec = {

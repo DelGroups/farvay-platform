@@ -1031,6 +1031,8 @@ export const communityProfile = pgTable('community_profile', {
   sample: boolean('sample').notNull().default(false),
   /** Shown as "Identity checked". Set only by the identity check (a stand-in until a licensed company is chosen). */
   idCheckedAt: timestamp('id_checked_at', { withTimezone: true }),
+  /** The last time they opened Activity: newer items are marked new. */
+  activitySeenAt: timestamp('activity_seen_at', { withTimezone: true }),
   createdAt: created(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -1218,4 +1220,66 @@ export const userDevice = pgTable(
     removedAt: timestamp('removed_at', { withTimezone: true }),
   },
   (t) => [index('user_device_user').on(t.userId)],
+);
+
+/* ---------- Community, part 2: messages between travellers (ADR 0041). Owned by the community thread; append below. ---------- */
+
+/**
+ * A conversation between two travellers (a = the smaller user id, b = the other). It starts as a request when the
+ * receiver does not follow the sender: until accepted, contact details are removed and the sender is not told if it was read.
+ */
+export const communityThread = pgTable(
+  'community_thread',
+  {
+    id: id(),
+    aId: text('a_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    bId: text('b_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    startedBy: text('started_by').notNull(),
+    /** request | open */
+    status: text('status').notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    /** The receiver deleted the request: it is gone for them; the sender is not told. */
+    declinedAt: timestamp('declined_at', { withTimezone: true }),
+    lastAt: timestamp('last_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('community_thread_pair').on(t.aId, t.bId), index('community_thread_b').on(t.bId, t.lastAt)],
+);
+
+/** One message. Append-only: never changed; gone only with the account (purge) or the thread. */
+export const communityMessage = pgTable(
+  'community_message',
+  {
+    id: id(),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => communityThread.id, { onDelete: 'cascade' }),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    /** A shared post, shown only to a reader who may see that post. */
+    postId: text('post_id'),
+    createdAt: created(),
+  },
+  (t) => [index('community_message_thread').on(t.threadId, t.createdAt)],
+);
+
+/** How far each of the two has read. */
+export const communityRead = pgTable(
+  'community_read',
+  {
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => communityThread.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.threadId, t.userId] })],
 );

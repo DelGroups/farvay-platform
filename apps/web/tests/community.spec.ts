@@ -8,6 +8,7 @@ import { decideReport, photoForTeam, reportQueue } from '@/server/community/mode
 import { block, follow, join, shownName } from '@/server/community/people';
 import { comment, commentsOf, createPost, deleteComment, deletePost, getPost, listPosts, PostInput, report, ReportInput, showNow } from '@/server/community/posts';
 import { scrub } from '@/server/community/text';
+import { accept, activity, decline, messagesOf, reply, send, threads } from '@/server/community/messages';
 import { getDb } from '@/server/db';
 import { communityPost, event, user } from '@/server/db/schema';
 import { deleteAccount, purgeDeleted } from '@/server/me';
@@ -117,6 +118,65 @@ test('who sees what, contact details, reports, blocks and the team queue', async
   expect(await exportCommunity(db, ann!.userId)).toBeNull();
 });
 
+test('messages: requests, accepting, deleting, blocks and who may read', async ({}, info) => {
+  test.skip(info.project.name !== 'laptop', 'server rules: runs once');
+  delete process.env.DATABASE_URL;
+  const db = await getDb();
+  const tag = `dm-${Date.now()}`;
+  const ids = ['ada', 'ben', 'cal', 'dee'].map((n) => `${n}-${tag}`);
+  for (const id of ids) await db.insert(user).values({ id, name: id, email: `${id}@example.com`, emailVerified: true });
+  const [ada, ben, cal, dee] = await Promise.all(ids.map((id, i) => join(db, id, { name: ['Ada Lind', 'Ben Cole', 'Cal Park', 'Dee Moss'][i]!, home: '', languages: '', about: '' })));
+
+  // Ben does not follow Ada: her first message is a request, contact details go, at most 3 until he accepts.
+  const first = await send(db, ada!, { to: ben!.handle, text: 'Hi! +994 50 123 45 67 or ada@mail.com' });
+  expect(first.thread.status).toBe('request');
+  expect(first.message.text).toBe('Hi! [removed] or [removed]');
+  await send(db, ada!, { to: ben!.handle, text: 'Two' });
+  await send(db, ada!, { to: ben!.handle, text: 'Three' });
+  await expect(send(db, ada!, { to: ben!.handle, text: 'Four' })).rejects.toMatchObject({ status: 429, code: 'wait_for_accept' });
+  expect((await threads(db, ben!)).map((t) => t.state)).toEqual(['request']);
+  expect((await threads(db, ada!)).map((t) => t.state)).toEqual(['sent']);
+  // Reading a request does not tell Ada; a stranger cannot open it at all.
+  await messagesOf(db, ben!, first.thread.id);
+  expect((await threads(db, ada!))[0]!.unread).toBe(0);
+  await expect(messagesOf(db, cal!, first.thread.id)).rejects.toMatchObject({ status: 404 });
+  await expect(reply(db, cal!, first.thread.id, { text: 'hi' })).rejects.toMatchObject({ status: 404 });
+  await expect(accept(db, ada!, first.thread.id)).rejects.toMatchObject({ status: 409 }); // only the receiver accepts
+
+  await accept(db, ben!, first.thread.id);
+  const open = await reply(db, ada!, first.thread.id, { text: 'Now: ada@mail.com' });
+  expect(open.message.text).toBe('Now: ada@mail.com'); // accepted: words stay as written
+  expect((await threads(db, ben!))[0]).toMatchObject({ state: 'open', unread: 1 });
+
+  // Someone who follows you can write at once; replying to a request accepts it.
+  await follow(db, cal!, dee!.handle, true);
+  expect((await send(db, dee!, { to: cal!.handle, text: 'Hello Cal' })).thread.status).toBe('open');
+  const r = await send(db, cal!, { to: ada!.handle, text: 'Hello Ada' });
+  await reply(db, ada!, r.thread.id, { text: 'Hi Cal' });
+  expect((await threads(db, cal!)).find((t) => t.thread.id === r.thread.id)!.state).toBe('open');
+
+  // A deleted request is gone for the receiver; the sender is not told.
+  const d = await send(db, dee!, { to: ada!.handle, text: 'Buy my tour' });
+  await decline(db, ada!, d.thread.id);
+  expect((await threads(db, ada!)).map((t) => t.thread.id)).not.toContain(d.thread.id);
+  expect((await threads(db, dee!)).find((t) => t.thread.id === d.thread.id)!.state).toBe('sent');
+  await expect(messagesOf(db, ada!, d.thread.id)).rejects.toMatchObject({ status: 404 });
+  // If Ada later writes to Dee herself, the conversation opens again.
+  const back = await send(db, ada!, { to: dee!.handle, text: 'Sorry, tell me more' });
+  expect(back.thread.id).toBe(d.thread.id);
+  expect((await threads(db, dee!)).find((t) => t.thread.id === d.thread.id)!.state).toBe('open');
+
+  // Blocking hides the conversation from both sides.
+  await block(db, ben!, ada!.handle, true);
+  expect((await threads(db, ada!)).map((t) => t.thread.id)).not.toContain(first.thread.id);
+  await expect(messagesOf(db, ben!, first.thread.id)).rejects.toMatchObject({ status: 404 });
+  await expect(send(db, ada!, { to: ben!.handle, text: 'Hello?' })).rejects.toMatchObject({ status: 404 });
+
+  // Activity: new followers and message requests.
+  const act = await activity(db, dee!);
+  expect(act.map((a) => a.kind)).toContain('follow');
+});
+
 async function signIn(request: APIRequestContext, email: string) {
   expect((await request.post('/api/auth/email-otp/send-verification-otp', { data: { email, type: 'sign-in' } })).status()).toBe(200);
   const res = await request.post('/api/auth/sign-in/email-otp', { data: { email, otp: '123456' } });
@@ -158,6 +218,21 @@ test.describe('API', () => {
     expect((await playwright.request.newContext({ baseURL })).get(`/api/v1/community/posts/${post.id}`).then((r) => r.status())).resolves.toBe(404);
     // The team's queue is not for travellers.
     expect((await other.get('/api/v1/admin/community/reports')).status()).toBeGreaterThanOrEqual(401);
+
+    // A conversation is only for its two people.
+    const bob = (await (await other.get('/api/v1/community/me')).json()).person.handle;
+    const dm = await request.post('/api/v1/community/threads', { headers: { 'Idempotency-Key': key() }, data: { to: bob, text: 'Hello Bob' } });
+    expect(dm.status(), await dm.text()).toBe(201);
+    const tid = (await dm.json()).thread.id;
+    expect((await (await other.get(`/api/v1/community/threads/${tid}`)).json()).state).toBe('request');
+    const third = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.142' } });
+    await signIn(third, `cm-c-${Date.now()}@example.com`);
+    await third.patch('/api/v1/community/me', { data: { name: 'Cem Kaya', home: '', languages: '', about: '' } });
+    expect((await third.get(`/api/v1/community/threads/${tid}`)).status()).toBe(404);
+    expect((await third.post(`/api/v1/community/threads/${tid}/messages`, { headers: { 'Idempotency-Key': key() }, data: { text: 'x' } })).status()).toBe(404);
+    expect((await third.post(`/api/v1/community/threads/${tid}/accept`)).status()).toBe(404);
+    expect((await (await playwright.request.newContext({ baseURL })).get(`/api/v1/community/threads/${tid}`)).status()).toBe(401);
+    await third.dispose();
 
     expect((await request.delete(`/api/v1/community/posts/${post.id}`)).status()).toBe(200);
     expect((await request.get(`/api/v1/community/posts/${post.id}`)).status()).toBe(404);
