@@ -5,6 +5,11 @@ import { watch } from './helpers';
 // the list is in the HTML, "Let us choose" finds seats side by side, the seats are kept for real, one failed payment, real codes.
 // NOTE: the programme is the approved design's sample, with fixed dates up to 2027-01-16.
 
+// Own addresses, so the guest sign-ins here don't count against other tests' sign-in limit.
+test.beforeEach(async ({ context }, info) => {
+  await context.setExtraHTTPHeaders({ 'x-forwarded-for': `198.18.9.${10 + (info.project.name === 'phone' ? 1 : 0) + info.retry * 2}` });
+});
+
 test('an agent finds an evening, lets the page choose two seats, and pays after one failed try', async ({ page, isMobile }) => {
   const w = watch(page);
   page.setDefaultTimeout(8000);

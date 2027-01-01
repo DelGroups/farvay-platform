@@ -15,7 +15,7 @@ import { settleTicketPayment } from '@/server/tickets/service';
 // NOTE: the programme is the approved design's sample, with fixed dates up to 2027-01-16 (see ADR 0036).
 test.describe.configure({ mode: 'serial' });
 test.skip(({ isMobile }) => isMobile, 'API tests run once');
-test.use({ extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.60' } });
+test.use({ extraHTTPHeaders: { 'x-forwarded-for': '198.18.9.1' } });
 
 const key = () => `test-${Math.random().toString(36).slice(2)}-${Date.now()}`;
 const who = { name: 'Anna Weber', email: 'anna@example.com' };
@@ -188,7 +188,7 @@ test('keep seats, nobody else can take them, pay with details, cancel with the e
   // another customer: the seat is taken, and the order is not theirs
   const other = await playwright.request.newContext({
     baseURL,
-    extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.61' },
+    extraHTTPHeaders: { 'x-forwarded-for': '198.18.9.2' },
   });
   await signIn(other, 'event-stranger@example.com');
   expect(
