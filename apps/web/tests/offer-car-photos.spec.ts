@@ -54,12 +54,14 @@ test('an offer shows its listed car’s checked photos to the traveller it answe
   // The car's own model and year go on the offer; before the team's check, no photo shows.
   const o = await sendOffer(db, owner, r1.id, { total: 30, carModel: 'Anything', carYear: 2021, carId: car.id, payOnSite: false });
   const row = (await db.select().from(offer).where(eq(offer.id, o.id)))[0]!;
+  // On a shared database other tests' companies may answer too (automatic prices): look at this company's offer.
+  const mine = async () => (await listOffers(db, rider, r1.id)).offers.find((x: { id: string }) => x.id === o.id)!;
   expect(row).toMatchObject({ carId: car.id, carModel: 'Kia K5', carYear: 2023 });
-  expect((await listOffers(db, rider, r1.id)).offers[0]!.car).toEqual({ model: 'Kia K5', year: 2023, photos: [] });
+  expect((await mine()).car).toEqual({ model: 'Kia K5', year: 2023, photos: [] });
 
   // Checked and ready: the side and the seats, in shot order; never a shot with the plate, the charger or the papers.
   await markReady(db, staff, car.id);
-  const photos = (await listOffers(db, rider, r1.id)).offers[0]!.car.photos;
+  const photos = (await mine()).car.photos;
   expect(photos.map((p) => p.name)).toEqual(['Whole side', 'Front seats', 'Back seat']);
   expect(photos[0]!.url).toMatch(new RegExp(`^/api/v1/transfers/offers/${o.id}/photos/[\\w-]+$`));
   const first = photos[0]!.url.split('/').pop()!;
@@ -73,7 +75,7 @@ test('an offer shows its listed car’s checked photos to the traveller it answe
   // A new photo that the team asks again for sends the car back to the check: no photo shows until it is ready again.
   const swap = await addPhoto(db, owner, car.id, 0, await jpeg());
   await askAgain(db, staff, car.id, swap.id, { note: 'Not the same car.' });
-  expect((await listOffers(db, rider, r1.id)).offers[0]!.car.photos).toEqual([]);
+  expect((await mine()).car.photos).toEqual([]);
   await expect(offerPhotoFile(db, rider, o.id, first)).rejects.toMatchObject({ status: 404 });
 });
 

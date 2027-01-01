@@ -13,7 +13,8 @@ test.beforeEach(async ({ context }, info) => {
 test('a hotel confirms a booking and gives a lower price from its panel', async ({ page, playwright, baseURL }, info) => {
   const w = watch(page);
   const phone = info.project.name === 'phone';
-  const guest = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': `198.51.100.${phone ? 83 : 82}` } });
+  // Its own sign-in address per screen size and retry, so no other test's sign-ins count against its limit.
+  const guest = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': `198.18.10.${10 + info.retry * 2 + (phone ? 1 : 0)}` } });
   const email = `hotel-guest-${info.project.name}-${Date.now()}@example.com`;
   await guest.post('/api/auth/email-otp/send-verification-otp', { data: { email, type: 'sign-in' } });
   await guest.post('/api/auth/sign-in/email-otp', { data: { email, otp: '123456' } });
