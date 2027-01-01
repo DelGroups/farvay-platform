@@ -34,6 +34,8 @@ export const DEFAULT_SETTINGS: Record<string, unknown> = {
   'hotel.better_price_hold_hours': 24,
   'hotel.sample_answers': true,
   'ticket.pay_minutes': 15,
+  /** Event tickets (ADR 0035): minutes the seats are kept while the buyer types their details and pays. */
+  'event.hold_minutes': 10,
   /** Tours (ADR 0027): minutes to pay, hours companies have to answer a private tour, hours an offer stays open. */
   'tour.pay_minutes': 15,
   'tour.answer_hours': 6,

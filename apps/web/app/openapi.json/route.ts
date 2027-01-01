@@ -294,10 +294,40 @@ const spec = {
     '/api/v1/tickets/orders/{id}/cancel': {
       post: {
         operationId: 'cancelTicketOrder',
-        summary: "Cancel the whole order, all money back, while every ticket is within its own cancellation rule (each place's cancelRule; freeCancelUntil on each ticket) and its seller takes the tickets back (409 seller_refused_cancel otherwise).",
+        summary: "Cancel the whole order while every ticket is within its own cancellation rule (places: freeCancelUntil, all money back; events: cancelUntil, refundPct of each ticket back) and its seller takes the tickets back (409 seller_refused_cancel otherwise). An unpaid order lets its seats go at once.",
         security: [{ session: [] }],
         parameters: [pid, idem],
         responses: { '200': ok, '404': err, '409': err },
+      },
+    },
+    '/api/v1/events': {
+      get: { operationId: 'listEvents', summary: "Concerts, theatre and children's shows in Baku: dates (sessions), price bands or areas, language, age, doors, each event's own cancellation rule (no sign-in). Fixed prices set by the seller, no offers. Sample programme.", responses: { '200': ok } },
+    },
+    '/api/v1/events/{id}': {
+      get: {
+        operationId: 'getEventSession',
+        summary: 'One date of one event with every numbered seat (id, label, band, price, free) or every area (id, price, left) (no sign-in)',
+        parameters: [pid, { name: 'session', in: 'query', schema: { type: 'integer', minimum: 1 } }],
+        responses: { '200': ok, '404': err, '422': err },
+      },
+    },
+    '/api/v1/events/orders': {
+      post: {
+        operationId: 'keepEventSeats',
+        summary:
+          'Keep seats for 10 minutes at the published prices. Body: { event, session (1-based), seats: ["S7-11", ...] for numbered seats or areas: { stand: 2 } otherwise, name?, email?, phone?, expectedTotal? }. At most 6 tickets, one per seat. 409 seat_taken / not_enough_places. Answer has continueUrl: the payment page (name and email must be given before paying). Read, list and cancel it as a ticket order.',
+        security: [{ session: [] }],
+        parameters: [idem],
+        responses: { '201': ok, '401': err, '409': err, '422': err },
+      },
+    },
+    '/api/v1/events/orders/{id}/details': {
+      post: {
+        operationId: 'setEventOrderDetails',
+        summary: 'Who the tickets are for: { name, email, phone? }, while the seats are kept (409 seats_not_kept after the 10 minutes).',
+        security: [{ session: [] }],
+        parameters: [pid],
+        responses: { '200': ok, '404': err, '409': err, '422': err },
       },
     },
     '/api/v1/sign-in-ways': {

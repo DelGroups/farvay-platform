@@ -239,6 +239,13 @@
       "when": 1798793030359,
       "tag": "0033_ticket_sellers",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798795198087,
+      "tag": "0034_event_tickets",
+      "breakpoints": true
     }
   ]
 }

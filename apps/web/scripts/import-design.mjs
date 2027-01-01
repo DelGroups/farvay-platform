@@ -8,7 +8,7 @@
 //   - relative picture and font paths become absolute paths under /assets
 //   - preview-only tags are removed
 //
-// Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours> <path to the design's dist folder>
+// Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours|events> <path to the design's dist folder>
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +26,7 @@ const PREVIEW_TO_ROUTE = {
   J7qfXFSoFAouunctbKZf66: '/partner', // Partner panel, approved (numbers and rules come from the server)
   QSwFXiRWeq8AxnL5aQtjCX: '/plan',
   '2H5JJBAqb7s1BKRtmabKnC': '/baku/tours', // Tours from Baku (W13), approved by Del 2027-01-01 Baku time // Trip planner (W35/W36), agreed by Del 2026-12-31 with three fixes, done
+  Fx39XNQH15mL8Fur311yVW: '/baku/events', // Event tickets (concerts, theatre, children), approved by Del 2027-01-01
   '3VapWWLU7tkQzjFya91Qud': '/admin', // Admin panel, approved (numbers and rules come from the server) // Sign in, account, help, partners, legal (W30), approved
 };
 
@@ -44,6 +45,7 @@ const PAGES = {
   admin: { route: '/admin', markdown: null },
   planner: { route: '/plan', markdown: 'planner.md' },
   tours: { route: '/baku/tours', markdown: 'tours.md' },
+  events: { route: '/baku/events', markdown: 'events.md' },
 };
 
 const FONTS = ['onest.woff2', 'onest-ext.woff2'];
@@ -55,7 +57,7 @@ function fail(msg) {
 
 const [name, distArg] = process.argv.slice(2);
 const page = PAGES[name];
-if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours> <dist folder>');
+if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours|events> <dist folder>');
 const dist = path.resolve(distArg);
 if (!fs.existsSync(path.join(dist, 'index.html'))) fail(`No index.html in ${dist}`);
 
@@ -119,7 +121,18 @@ if (page.markdown) {
 const out = path.join(root, 'public', 'assets', name);
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
-for (const f of files) fs.copyFileSync(path.join(dist, f), path.join(out, f));
+for (const f of files) {
+  // A design split into separate script and style files (events) names its pictures and fonts relative to the page:
+  // the same rewrite as the HTML, so they load from /assets on the site too.
+  if (!/\.(js|css)$/.test(f)) {
+    fs.copyFileSync(path.join(dist, f), path.join(out, f));
+    continue;
+  }
+  let text = fs.readFileSync(path.join(dist, f), 'utf8');
+  for (const d of dirs) text = text.replace(new RegExp(before + esc(d) + '/', 'g'), `${assetBase}/${d}/`);
+  for (const ft of FONTS) text = text.replace(new RegExp(before + esc(ft) + '(?=["\'`)\\s,])', 'g'), `/assets/fonts/${ft}`);
+  fs.writeFileSync(path.join(out, f), text);
+}
 for (const d of dirs) fs.cpSync(path.join(dist, d), path.join(out, d), { recursive: true });
 const fonts = path.join(root, 'public', 'assets', 'fonts');
 fs.mkdirSync(fonts, { recursive: true });
