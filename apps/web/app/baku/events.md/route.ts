@@ -1,7 +1,8 @@
 import { markdownResponse, readDesign } from '@/lib/design';
+import { eventMarkdownForToday } from '@/lib/event-page';
 
-export const dynamic = 'force-static';
+export const dynamic = 'force-dynamic';
 
 export function GET() {
-  return markdownResponse(readDesign('events', 'md'));
+  return markdownResponse(eventMarkdownForToday(readDesign('events', 'md'), new Date()));
 }

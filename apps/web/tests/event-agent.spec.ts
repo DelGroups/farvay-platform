@@ -3,7 +3,7 @@ import { watch } from './helpers';
 
 // An AI agent's run through the event ticket page (ADR 0036), by names and roles only:
 // the list is in the HTML, "Let us choose" finds seats side by side, the seats are kept for real, one failed payment, real codes.
-// NOTE: the programme is the approved design's sample, with fixed dates up to 2027-01-16.
+// The programme is the approved design's sample; its dates are days from today in Baku, so they never run out.
 
 // Own addresses, so the guest sign-ins here don't count against other tests' sign-in limit.
 test.beforeEach(async ({ context }, info) => {

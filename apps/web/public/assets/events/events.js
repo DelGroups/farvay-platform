@@ -1,7 +1,9 @@
 /* Event ticket pages: list by day, event with dates and seat plan, details with the seats kept for 10 minutes, pay, tickets.
    Plain script, no build step. The data is in data.js (EV_DATA). Everything here is a design: nothing is sent or charged. */
 const {EVENTS, HALLS, BAND, KIND} = EV_DATA;
-const TODAY = '2027-01-01';          // the day this sample programme is "seen" on
+// The sample programme rolls: data.js gives each date as days from today (Baku time, UTC+4), and here they become real dates.
+const TODAY = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
+EVENTS.forEach(e => e.ses = e.ses.map(([n, t]) => typeof n === 'number' ? [new Date(Date.parse(TODAY) + n * 864e5).toISOString().slice(0, 10), t] : [n, t]));
 const MAX = 6;                       // most tickets in one order (sample rule)
 const HOLD_MS = 10 * 60 * 1000;      // how long seats are kept while the buyer types
 
@@ -223,7 +225,7 @@ ${S.note ? `<p class="fv-banner fv-banner--warning note" role="status">${I('cloc
       if (S.ev !== m[1] || S.si !== si || S.paid) { if (S.ev !== m[1] || S.si !== si) S.note = ''; S.ev = m[1]; S.si = si; S.seats = []; S.z = {}; S.hold = 0; S.paid = false; S.zoom = ''; S.band = '' }
     } else if (['details', 'pay'].includes(h) && chosen().length && !S.paid) v = h;
     else if (h === 'booked' && S.paid) v = h;
-    else if ((m = h.match(/^events(?:-(all|concert|theatre|kids))?(?:-d(\d\d)(\d\d))?$/))) { S.kind = m[1] && m[1] !== 'all' ? m[1] : ''; S.day = m[2] ? `2027-${m[2]}-${m[3]}` : '' }
+    else if ((m = h.match(/^events(?:-(all|concert|theatre|kids))?(?:-d(\d\d)(\d\d))?$/))) { S.kind = m[1] && m[1] !== 'all' ? m[1] : ''; S.day = m[2] ? days('').find(d => d.slice(5) === `${m[2]}-${m[3]}`) || '' : '' }
     view = v; $$('.v').forEach(s => s.classList.toggle('on', s.id === v)); document.body.dataset.v = v;
     const e = get(S.ev);
     if (v === 'events') { L('kinds', R.kinds(S.kind, S.day)); L('dstrip', R.dstrip(S.kind, S.day)); L('agenda', R.agenda(S.kind, S.day)) }

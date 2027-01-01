@@ -37,8 +37,12 @@ per event that can give back only part of the price. Del approved the event page
 
 ## Not yet
 
-- The programme has fixed dates up to 2027-01-16. After that nothing is bookable and the event tests must get new
-  sample dates (or the design a rolling programme). Real events come from the seller's catalogue once a contract exists.
+- Real events come from the seller's catalogue once a contract exists. Until then the sample programme rolls: each date
+  is a number of days from today in Baku (`lib/events.ts` `sessionsOf`), as the approved page does it. The page's first
+  list, its JSON-LD and `events.md` are drawn for today on each visit (`lib/event-page.ts`, with the design's own
+  events.js). Orders keep the real date and time, so a booked seat stays on its date. An order may send the `day` it saw;
+  after midnight in Baku a session number points at the next date, so a different `day` is refused with
+  409 `session_moved` and the page draws its dates again.
 - The seat plan is drawn by the page's script; agents read every seat with its label from `GET /api/v1/events/{id}` and
   from `events.md`. A server-drawn seat plan in the HTML is a follow-up.
 - Open for Del: how the ticket reaches the buyer, real seat plans from the seller, several events in one order,

@@ -3,7 +3,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { eq } from 'drizzle-orm';
-import { EVENTS, hallSeats, zoneSampleLeft } from '@/lib/events';
+import { EVENTS, hallSeats, sessionsOf, zoneSampleLeft } from '@/lib/events';
 import { getDb } from '@/server/db';
 import { ticketPayment, user } from '@/server/db/schema';
 import { createEventOrder } from '@/server/event-tickets/service';
@@ -12,10 +12,14 @@ import { settleTicketPayment } from '@/server/tickets/service';
 // An AI agent books event tickets (concerts, theatre, children's shows) through the public API only (ADR 0036):
 // seats on a plan, kept for 10 minutes, one ticket per seat, each event's own cancellation rule;
 // another customer cannot take the same seat or see the order.
-// NOTE: the programme is the approved design's sample, with fixed dates up to 2027-01-16 (see ADR 0036).
+// The programme is the approved design's sample; its dates are days from today in Baku (see ADR 0036).
 test.describe.configure({ mode: 'serial' });
 test.skip(({ isMobile }) => isMobile, 'API tests run once');
 test.use({ extraHTTPHeaders: { 'x-forwarded-for': '198.18.9.1' } });
+
+/** The date n days from today in Baku. Leyli and Majnun's second date is 15 days ahead, at 19:00. */
+const ahead = (n: number) => new Date(Date.parse(new Date(Date.now() + 4 * 3_600_000).toISOString().slice(0, 10)) + n * 86_400_000).toISOString().slice(0, 10);
+const LEYLI_2 = ahead(15);
 
 const key = () => `test-${Math.random().toString(36).slice(2)}-${Date.now()}`;
 const who = { name: 'Anna Weber', email: 'anna@example.com' };
@@ -84,10 +88,10 @@ test('events are public: dates, prices, seats and the cancellation rule', async 
   });
   expect(leyli.sessions[1]).toMatchObject({
     n: 2,
-    day: '2027-01-16',
+    day: LEYLI_2,
     time: '19:00',
-    startsAt: '2027-01-16T15:00:00.000Z',
-    cancelUntil: '2027-01-14T15:00:00.000Z',
+    startsAt: `${LEYLI_2}T15:00:00.000Z`,
+    cancelUntil: `${ahead(13)}T15:00:00.000Z`,
   });
   const one = await (await request.get('/api/v1/events/leyli-and-majnun?session=2')).json();
   expect(one.seats.length).toBeGreaterThan(100);
@@ -177,7 +181,7 @@ test('keep seats, nobody else can take them, pay with details, cancel with the e
   expect(a.order.tickets[0]).toMatchObject({
     kind: 'event',
     place: { name: 'Leyli and Majnun' },
-    day: '2027-01-16',
+    day: LEYLI_2,
     time: '19:00',
     refundPct: 70,
     code: null,
@@ -252,7 +256,7 @@ test('keep seats, nobody else can take them, pay with details, cancel with the e
       id: b.order.id,
       kind: 'ticket',
       title: 'Leyli and Majnun',
-      when: '2027-01-16, 19:00, 1 ticket',
+      when: `${LEYLI_2}, 19:00, 1 ticket`,
     }),
   );
 
@@ -328,4 +332,26 @@ test('money taken before the details step goes straight back', async ({}, info) 
   const p = await settleTicketPayment(db, r.payment.id, 'succeeded', new Date('2027-01-05T10:01:00Z'));
   expect(p).toMatchObject({ status: 'refunded', refundedMinor: r.payment.amountMinor });
   expect((await db.select().from(ticketPayment).where(eq(ticketPayment.id, r.payment.id)))[0]!.status).toBe('refunded');
+});
+
+test('the sample dates roll: the page and its twin show the dates from today, and a moved session is refused', async ({ request }, info) => {
+  const html = await (await request.get('/baku/events')).text();
+  expect(html).toContain(`"@id":"https://ride2room.com/baku/events/leyli-and-majnun#s2"`);
+  expect(html).toMatch(new RegExp(`leyli-and-majnun#s2"[^{}]*"startDate":"${LEYLI_2}T19:00`));
+  expect(html).toContain(`id="day-${ahead(1)}"`);
+  expect(await (await request.get('/baku/events.md')).text()).toContain(`${LEYLI_2} 19:00`);
+
+  // Booked just after midnight in Baku with the date seen the evening before: refused, not booked on another date.
+  delete process.env.DATABASE_URL;
+  const db = await getDb();
+  const buyer = `ev-moved-${info.project.name}-${Date.now()}`;
+  await db.insert(user).values({ id: buyer, name: buyer, email: `${buyer}@example.com`, emailVerified: true });
+  const e = EVENTS.find((x) => x.id === 'leyli-and-majnun')!;
+  const seat = hallSeats(e, 1).find((s) => !s.sampleTaken)!;
+  const evening = new Date('2027-02-01T19:59:00Z'); // 23:59 in Baku
+  const seen = sessionsOf(e, evening)[1]![0];
+  const moved = createEventOrder(db, buyer, { event: e.id, session: 2, day: seen, seats: [seat.id] }, 'k-moved', new Date('2027-02-01T20:01:00Z'));
+  await expect(moved).rejects.toMatchObject({ status: 409, code: 'session_moved' });
+  const ok = await createEventOrder(db, buyer, { event: e.id, session: 2, day: seen, seats: [seat.id] }, 'k-same', evening);
+  expect(ok.order.tickets[0]).toMatchObject({ day: seen });
 });

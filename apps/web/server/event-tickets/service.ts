@@ -11,6 +11,7 @@ import {
   hallSeats,
   seatLabel,
   sessionStart,
+  sessionsOf,
   zoneSampleLeft,
   type EventItem,
 } from '@/lib/events';
@@ -61,13 +62,13 @@ function eventView(e: EventItem, now: Date) {
     from: minPrice(e),
     currency: 'AZN',
     cancelRule: e.cancel,
-    sessions: e.ses.map(([day, time], i) => ({
+    sessions: sessionsOf(e, now).map(([day, time], i) => ({
       n: i + 1,
       day,
       time,
-      startsAt: sessionStart(e, i).toISOString(),
-      bookable: sessionStart(e, i) > now,
-      cancelUntil: eventCancelUntil(e, i)?.toISOString() ?? null,
+      startsAt: sessionStart(e, i, now).toISOString(),
+      bookable: sessionStart(e, i, now) > now,
+      cancelUntil: eventCancelUntil(e, i, now)?.toISOString() ?? null,
       links: {
         self: `/api/v1/events/${e.id}?session=${i + 1}`,
         page: `/baku/events#event-${e.id}${i ? `-s${i + 1}` : ''}`,
@@ -96,7 +97,7 @@ export function listEvents(now = new Date()) {
 
 /** Seats or areas sold through Ride2Room for one session: paid, or kept for someone who is paying now. */
 async function soldSeats(db: Db, e: EventItem, si: number, now: Date) {
-  const [day, time] = e.ses[si]!;
+  const [day, time] = sessionsOf(e, now)[si]!;
   const rows = await db
     .select({ seat: ticketItem.seat })
     .from(ticketItem)
@@ -179,6 +180,12 @@ export const EventOrderInput = z
     event: z.string().min(1).max(60),
     /** Which date, counted from 1 as listed. */
     session: z.number().int().min(1).max(50),
+    /** The date the person saw for that session (YYYY-MM-DD). The sample programme rolls at midnight in Baku, so a
+     *  session number alone could point at another date after midnight: a different date is refused, never booked. */
+    day: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
     /** Numbered seats, for example ["S7-11", "S7-12"]. */
     seats: z
       .array(z.string().regex(/^[A-Z]\d{1,2}-\d{1,2}$/))
@@ -211,8 +218,10 @@ export async function createEventOrder(db: Db, userId: string, input: z.infer<ty
   const e = eventById(input.event);
   if (!e) throw notFound('event');
   const si = sessionOf(e, input.session);
-  const [day, time] = e.ses[si]!;
-  if (sessionStart(e, si) <= now) throw new ApiError(422, 'not_bookable', 'This date has already started.');
+  const [day, time] = sessionsOf(e, now)[si]!;
+  if (input.day && input.day !== day)
+    throw new ApiError(409, 'session_moved', `Session ${input.session} is now on ${day}. Look at the dates again and choose.`, { day });
+  if (sessionStart(e, si, now) <= now) throw new ApiError(422, 'not_bookable', 'This date has already started.');
   const wanted = e.hall
     ? [...new Set(input.seats ?? [])].map((s) => ({ seat: s }))
     : Object.entries(input.areas ?? {}).flatMap(([area, n]) => Array.from({ length: n }, () => ({ seat: area })));
@@ -284,7 +293,7 @@ export async function createEventOrder(db: Db, userId: string, input: z.infer<ty
         dueAt,
       })
       .returning();
-    const cancelUntil = eventCancelUntil(e, si);
+    const cancelUntil = eventCancelUntil(e, si, now);
     const items = [];
     for (const l of lines) {
       const [row] = await tx

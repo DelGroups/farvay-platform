@@ -23,7 +23,7 @@ import { record } from '../events';
 import { newId, newRef } from '../ids';
 import { getSetting } from '../settings';
 import { issueCodes, sellerById, soldFor, type SellerLine } from './sellers';
-import { eventById, hallSeats, seatLabel, sessionIndex } from '@/lib/events';
+import { eventById, hallSeats, seatLabel } from '@/lib/events';
 
 /*
  * Fixed-price tickets (ADR 0011). Booked at once at the published price, paid on the payment provider's page.
@@ -116,8 +116,8 @@ export const OrderInput = z
 /** One seat (or one place in an area) at an event (ADR 0036). */
 function eventTicketView(o: typeof ticketOrder.$inferSelect, i: typeof ticketItem.$inferSelect) {
   const e = eventById(i.placeId);
-  const si = e ? sessionIndex(e, i.day, i.slot ?? '') : -1;
-  const seat = e && e.hall && si >= 0 ? hallSeats(e, si).find((s) => s.id === i.seat) : undefined;
+  // Seat names are the same on every date of a hall, so the first session's plan names the seat.
+  const seat = e && e.hall ? hallSeats(e, 0).find((s) => s.id === i.seat) : undefined;
   const area = e?.zones?.find((z) => z[0] === i.seat);
   return {
     id: i.id,
