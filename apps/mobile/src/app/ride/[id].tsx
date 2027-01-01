@@ -1,44 +1,25 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Badge, Card, Hair, Loading, MainButton, Note, Screen, SoftButton, Star, T, TopBar, s } from '@/components/ui';
+import { Badge, Card, Hair, Icon, Loading, MainButton, Note, Screen, SoftButton, Star, T, TopBar, s } from '@/components/ui';
 import { api } from '@/lib/api';
 import { azn, bakuWhen, inMinutes, peopleBags } from '@/lib/format';
 import { C, R } from '@/lib/theme';
-import type { Booking, Offer, TransferRequest } from '@/lib/types';
+import { liveOffers, type OffersAnswer } from '@/lib/offers';
 import { useApi } from '@/lib/useApi';
 import { useNow } from '@/lib/useNow';
 
-type OffersAnswer = { request: TransferRequest; offers: Offer[]; stillComing: boolean };
-
-/** Offers as they come in (read again every few seconds), then hold, then the provider's payment page. */
+/** Offers as they come in (read again every few seconds), lowest price first. Each opens its own page; all can be compared. */
 export default function Offers() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, loading } = useApi<OffersAnswer>(`/api/v1/transfers/requests/${id}/offers`, 4000);
-  const [pick, setPick] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [calling, setCalling] = useState(false);
 
-  const live = (data?.offers ?? []).filter((o) => o.status === 'active');
-  const chosen = live.find((o) => o.id === pick) ?? live[0];
+  const live = liveOffers(data);
   const r = data?.request;
   const now = useNow(5000);
   const closed = r ? new Date(r.offersCloseAt).getTime() <= now : false;
-
-  async function book() {
-    if (!chosen) return;
-    setErr(null);
-    setBusy(true);
-    try {
-      const h = await api<{ booking: Booking }>(`/api/v1/transfers/offers/${chosen.id}/hold`, { method: 'POST', body: {} });
-      router.replace(`/checkout/${h.booking.id}`);
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function callOff() {
     setCalling(true);
@@ -55,7 +36,7 @@ export default function Offers() {
   return (
     <Screen
       header={<TopBar title="Offers" />}
-      footer={chosen ? <MainButton label={`Book ${chosen.company.name} for ${azn(chosen.total)}`} onPress={book} busy={busy} a11yHint="Holds the price for you. You check it and pay on the next step." /> : null}
+      footer={live.length > 1 ? <MainButton label={`Compare all ${live.length} offers`} onPress={() => router.push(`/compare/${id}`)} /> : null}
     >
       {loading && !data ? <Loading label="Loading offers" /> : null}
       {error && !data ? <Note tone="bad">{error.message}</Note> : null}
@@ -80,12 +61,10 @@ export default function Offers() {
       {live.length ? (
         <Card style={{ paddingHorizontal: 16 }}>
           {live.map((o, i) => {
-            const on = chosen?.id === o.id;
             return (
               <View key={o.id}>
                 {i ? <Hair /> : null}
-                <Pressable onPress={() => setPick(o.id)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${o.company.name}, ${azn(o.total)} all included`} style={[s.row, { paddingVertical: 14, gap: 12 }]}>
-                  <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: on ? C.ink : 'transparent' }} />
+                <Pressable onPress={() => router.push({ pathname: '/offer/[id]', params: { id: o.id, request: String(id) } })} accessibilityRole="link" accessibilityLabel={`${o.company.name}, ${azn(o.total)} all included. Open to see the car and reviews.`} style={[s.row, { paddingVertical: 14, gap: 12 }]}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={[s.row, { gap: 8, flexWrap: 'wrap' }]}>
                       <T size={17} w={600}>{o.company.name}</T>
@@ -105,6 +84,7 @@ export default function Offers() {
                     <T size={24} w={700}>{azn(o.total)}</T>
                     <T size={13} color={C.muted}>all included</T>
                   </View>
+                  <Icon name="chev" size={18} color={C.muted} />
                 </Pressable>
               </View>
             );
@@ -114,7 +94,7 @@ export default function Offers() {
         <Note>Drivers see your route, time, people and every bag with its size. Offers show here as they come; you can leave this screen, they wait in Trips.</Note>
       ) : null}
 
-      {chosen ? <T size={13} color={C.muted}>{`Free to cancel until ${bakuWhen(chosen.freeCancelUntil)}. The price is held for you while you pay.`}</T> : null}
+      {live.length ? <T size={13} color={C.muted}>{"Tap an offer to see the car, what is included and the company's reviews, then choose it there."}</T> : null}
       {err ? <Note tone="bad">{err}</Note> : null}
       {r && r.status === 'open' ? <SoftButton label={calling ? 'Calling off…' : 'Call off this request'} onPress={callOff} danger style={{ borderRadius: R.pill }} /> : null}
     </Screen>
