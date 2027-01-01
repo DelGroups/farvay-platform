@@ -351,10 +351,11 @@ export async function myOffers(db: Db, p: Partner, now = new Date()) {
     .select({ o: offer, r: transferRequest })
     .from(offer)
     .innerJoin(transferRequest, eq(transferRequest.id, offer.requestId))
-    // Shares of a whole-way price are listed with that price (GET /partner/way/requests), not as single offers.
-    .where(and(eq(offer.providerId, p.company.id), isNull(offer.wayOfferId)))
+    // Shares of a whole-way price are listed with that price (GET /partner/way/requests), not as single offers,
+    // until the traveller takes one: then that ride is won like any other, marked as part of a whole trip.
+    .where(and(eq(offer.providerId, p.company.id), or(isNull(offer.wayOfferId), eq(offer.status, 'taken'))))
     .orderBy(desc(offer.createdAt));
-  return rows.map(({ o, r }) => ({ ...offerForPartner(o, now), request: requestForPartner(r) }));
+  return rows.map(({ o, r }) => ({ ...offerForPartner(o, now), wholeTrip: !!o.wayOfferId, request: requestForPartner(r) }));
 }
 
 /** Bookings the company won. The traveller's name and phone appear only once the booking is paid. */
