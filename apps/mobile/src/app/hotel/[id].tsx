@@ -2,10 +2,13 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Badge, Card, Field, Hair, Loading, MainButton, Note, Screen, Star, T, TopBar, s } from '@/components/ui';
+import { Badge, Card, Field, Hair, Loading, MainButton, Note, Screen, SoftButton, Star, T, TopBar, s } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { azn, dayLabel } from '@/lib/format';
+import { facilityName } from '@/lib/hotels';
+import type { PublicReviews } from '@/lib/offers';
+import { ReviewList } from '@/components/Reviews';
 import { photoFor } from '@/lib/images';
 import { openPayment } from '@/lib/pay';
 import { C, R } from '@/lib/theme';
@@ -19,7 +22,6 @@ type Detail = {
   rules: { checkIn: string; checkOut: string; damageDeposit: string | null };
   stay: { checkIn: string; checkOut: string; adults: number; nights: number };
 };
-const FAC: Record<string, string> = { wifi: 'Free Wi-Fi', pool: 'Pool', spa: 'Spa', gym: 'Gym', parking: 'Parking', breakfast: 'Breakfast', shuttle: 'Airport ride', lift: 'Lift', family: 'Family rooms', laundry: 'Laundry', desk: '24-hour desk', sea: 'Sea view' };
 
 /**
  * One hotel (design "Hotel"): every room with its two prices (no refund, or breakfast with free cancellation), as the site
@@ -29,6 +31,8 @@ export default function HotelScreen() {
   const { id, checkIn, checkOut, adults } = useLocalSearchParams<{ id: string; checkIn?: string; checkOut?: string; adults?: string }>();
   const q = new URLSearchParams(Object.entries({ checkIn, checkOut, adults }).filter((e): e is [string, string] => Boolean(e[1]))).toString();
   const { data: h, error, loading } = useApi<Detail>(`/api/v1/hotels/${id}${q ? `?${q}` : ''}`);
+  const reviews = useApi<PublicReviews>(id ? `/api/v1/companies/${encodeURIComponent(String(id))}/reviews?limit=20` : null);
+  const written = (reviews.data?.list ?? []).filter((x) => x.text).length;
   const { me } = useAuth();
   const signedIn = useSignedIn();
   const [pick, setPick] = useState<Rate | null>(null);
@@ -74,7 +78,7 @@ export default function HotelScreen() {
             </View>
             <View style={{ backgroundColor: C.sunk, borderRadius: R.card, padding: 14, gap: 4 }}>
               <T size={15} w={600}>{`${dayLabel(h.stay.checkIn)} to ${dayLabel(h.stay.checkOut)} · ${h.stay.nights} ${h.stay.nights === 1 ? 'night' : 'nights'} · ${h.stay.adults} adults`}</T>
-              <T size={13} color={C.muted}>{h.facilities.map((f) => FAC[f] ?? f).join(' · ')}</T>
+              <T size={13} color={C.muted}>{h.facilities.map(facilityName).join(' · ')}</T>
             </View>
             {h.rooms.filter((r) => r.fits).map((r) => (
               <Card key={r.id} style={{ padding: 16, gap: 12 }}>
@@ -104,6 +108,13 @@ export default function HotelScreen() {
               </Card>
             ))}
             {pick ? <Note tone={pick.payAtHotel ? 'ok' : 'quiet'}>{pick.payAtHotel ? `Nothing to pay now. You pay ${azn(pick.total)} at the hotel; the card is only checked.` : `You pay ${azn(pick.total)} now on the bank's secure page. This price has no refund.`}</Note> : null}
+            <T size={20} w={700}>{`Reviews of ${h.name}`}</T>
+            {reviews.error ? (
+              <T size={15} color={C.muted}>{`Guest score ${h.score.toFixed(1)} from ${h.reviews} earlier stays (the hotel's own score). Reviews on Ride2Room appear here after guests stay.`}</T>
+            ) : (
+              <ReviewList data={reviews.data} max={3} />
+            )}
+            {written > 3 ? <SoftButton label={`See all ${written} reviews`} onPress={() => router.push({ pathname: '/reviews/[id]', params: { id: h.id } })} /> : null}
             {!me?.name ? <Field label="Name for the booking" icon="user" value={name} onChangeText={setName} placeholder="As on your passport" autoComplete="name" /> : null}
             <T size={13} color={C.muted}>{`Check-in ${h.rules.checkIn}, check-out ${h.rules.checkOut}.${h.rules.damageDeposit ? ` Deposit ${h.rules.damageDeposit}.` : ''}`}</T>
             {err ? <Note tone="bad">{err}</Note> : null}

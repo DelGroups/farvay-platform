@@ -825,8 +825,11 @@
   // The company's real money: rides booked and not driven yet, rides done and waiting for payday, and payouts (none until
   // real card payments are on). Owners only; the server refuses everyone else.
   let MONEY = null;
+  let REFER = null;
   async function loadMoney() {
     MONEY = me.role === 'owner' ? await call('GET', '/api/v1/partner/money') : null;
+    // The invite link and the companies it brought in (ADR 0046); owners only, so others keep the empty state.
+    REFER = me.role === 'owner' ? await call('GET', '/api/v1/partner/refer').catch(() => null) : null;
   }
   const az = (x) => Number(x || 0).toLocaleString('en-GB', { maximumFractionDigits: 2 });
   const designMoney = V.money;
@@ -986,8 +989,22 @@
     // Ride chats (ADR 0042): bookings with messages; a driver's own sign-in gets only their rides.
     L.chats = CHATS;
     L.earlier = EARLIER.map((x) => safe(x));
+    if (REFER) L.refer = safe({ link: REFER.link.replace(/^https?:\/\//, ''), code: REFER.code, list: REFER.list });
     window.PANEL_LIVE = L;
   }
+
+  /* ---------- invite links (ADR 0046) ---------- */
+  // /partner?by=CODE: kept for this visit, so the code survives the sign-in and join steps.
+  function inviteCode() {
+    const q = new URLSearchParams(location.search).get('by');
+    try {
+      if (q && /^[A-Za-z0-9]{4,16}$/.test(q)) sessionStorage.setItem('r2r-by', q.toUpperCase());
+      return sessionStorage.getItem('r2r-by');
+    } catch {
+      return q && /^[A-Za-z0-9]{4,16}$/.test(q) ? q.toUpperCase() : null;
+    }
+  }
+  inviteCode();
 
   /* ---------- ride chat with the traveller (ADR 0042) ---------- */
   let CHATS = [];
@@ -1472,6 +1489,9 @@
     if (d.do === 'join') {
       const service = { car: 'transfer', room: 'hotel', tick: 'ticket', tour: 'tour' }[d.service] || 'transfer';
       const data = { service, company: d.company, email: d.email };
+      // Came with another company's invite link (?by=CODE, ADR 0046).
+      const by = inviteCode();
+      if (by) data.referCode = by;
       for (const k of ['contactName', 'phone', 'size']) if (d[k]) data[k] = d[k];
       call('POST', '/api/v1/partner-applications', data, key()).catch((err) => {
         go('join');

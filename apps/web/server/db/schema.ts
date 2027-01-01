@@ -78,6 +78,10 @@ export const provider = pgTable('provider', {
   sample: boolean('sample').notNull().default(false),
   /** A hotel or ticket company: the hotel (lib/hotels.ts) or place (lib/ticket-data.ts) it sells. One company per listing. */
   listing: text('listing').unique(),
+  /** The company's code in its invite link for other companies (ADR 0046), made the first time an owner opens it. */
+  referCode: text('refer_code').unique(),
+  /** The company whose invite link brought this one in (ADR 0046). */
+  referredBy: text('referred_by'),
   createdAt: created(),
 });
 
@@ -500,6 +504,8 @@ export const partnerApplication = pgTable('partner_application', {
   status: text('status').notNull(), // new | approved | declined | withdrawn (the email's owner said it was not them)
   // How the applicant proved the email is theirs: null (not yet) | 'code' (signed in with an email code) | 'sample_code' (test site).
   emailCheck: text('email_check'),
+  /** The invite code the applicant came with (?by= on the join page), if any (ADR 0046). */
+  referCode: text('refer_code'),
   createdAt: created(),
 });
 
