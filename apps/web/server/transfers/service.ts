@@ -1,4 +1,4 @@
-import { servedCity, servesCity } from '@/lib/destinations';
+import { currencyOf, servedCity, servesCity } from '@/lib/destinations';
 import { NOW_ASK_MS, NOW_ETA_MINUTES, NOW_FREE_CANCEL_MS } from '@/lib/ride-now';
 import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -324,7 +324,7 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
         requestId: id,
         providerId: c.id,
         totalMinor: total,
-        currency: 'AZN',
+        currency: currencyOf(city.id),
         carModel: c.car[input.car],
         carYear: input.level === 'premium' ? 2024 : input.level === 'comfort' ? 2022 : 2019,
         freeWaitMinutes: freeWait,
@@ -334,7 +334,7 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
         expiresAt: new Date(Math.max(closeAt.getTime(), now.getTime()) + 24 * 3600_000),
         status: 'active',
       });
-      await record(tx, 'offer', oid, 'offer.sent', `provider:${c.id}`, { totalMinor: total, currency: 'AZN', sample: true });
+      await record(tx, 'offer', oid, 'offer.sent', `provider:${c.id}`, { totalMinor: total, currency: currencyOf(city.id), sample: true });
     }
     // Companies with automatic prices answer at once, by their own rules (ADR 0012). Not Ride now: a person must see
     // the bags before taking it (Del, 2026-12-28).

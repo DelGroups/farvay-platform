@@ -69,3 +69,16 @@ An audit the same day found everything built around Baku, not around "a city":
   city's request is a 404, as if it did not exist) and automatic offers. Sample companies work in the launch city.
 - Still to do in step 2: hotels, tickets, tours and events take the city from their catalogue entry; the planner, Lobby
   and trip sharing set the city on their rows and match by it; the currency of new records comes from the city.
+
+## Step 2, second part (2027-01-01)
+
+- Catalogue entries (hotels, ticket places, tours, events) may carry `city`; left out it is the launch city
+  (`hotelCity`, `placeCity`, `tourCity`, `eventCity`).
+- Hotel bookings, hotel price requests, ticket and event orders and tour bookings store the city of what was booked,
+  and their currency (booking, payment, events and the prices shown) is the currency of that city's country.
+- A hotel price request asks hotels of one city only (the city of the first hotel chosen); a ticket order with places
+  of two cities is refused (`422 mixed_cities`).
+- Transfer offers (company, automatic and sample) are in the currency of the request's city.
+- Still literal `AZN` to move: the whole-way trip offers, the airport car with a hotel stay, partner money, demo
+  activity, Lobby estimates, the cancel answers and the column defaults; trips from the planner stay in the launch
+  country until the planner takes other countries.

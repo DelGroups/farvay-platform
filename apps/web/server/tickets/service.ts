@@ -1,3 +1,4 @@
+import { currencyOf } from '@/lib/destinations';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -16,6 +17,7 @@ import {
   sampleSeats,
   type Place,
 } from '@/lib/tickets';
+import { placeCity } from '@/lib/ticket-data';
 import type { Db } from '../db';
 import { ticketItem, ticketOrder, ticketPayment } from '../db/schema';
 import { ApiError, notFound } from '../errors';
@@ -46,7 +48,7 @@ function placeView(p: Place) {
     slots: p.slots ?? null,
     types: p.types.map((t) => ({ id: t.id, name: t.name, who: t.who, price: t.price, minAge: t.minAge })),
     combos: COMBOS.filter((c) => c.places.includes(p.id)).map((c) => ({ id: c.id, name: c.name, price: c.price, save: c.save, places: c.places })),
-    currency: 'AZN',
+    currency: currencyOf(placeCity(p)),
     cancelRule: cancelRule(p),
     seller: { id: p.seller, name: sellerById(p.seller).name, entry: sellerById(p.seller).entry },
     links: { self: `/api/v1/tickets/${p.id}`, page: `/baku/tickets#ticket-${p.id}` },
@@ -54,7 +56,7 @@ function placeView(p: Place) {
 }
 
 export function listPlaces() {
-  return { places: PLACES.map(placeView), currency: 'AZN', sample: true };
+  return { places: PLACES.map(placeView), currency: currencyOf(null), sample: true };
 }
 
 export async function placeOnDay(db: Db, id: string, day: string | null, now = new Date()) {
@@ -197,9 +199,13 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
     if (paying < 1) throw new ApiError(422, 'needs_paying_ticket', 'A small child comes with someone who has a ticket.');
     return { it, p, combo, people, price: itemPrice(p, it.quantities, combo) };
   });
+  // One order is in one city and one currency (ADR 0053).
+  const city = placeCity(lines[0]!.p);
+  if (lines.some((l) => placeCity(l.p) !== city)) throw new ApiError(422, 'mixed_cities', 'Tickets of different cities go in separate orders.');
+  const currency = currencyOf(city);
   const total = lines.reduce((s, l) => s + l.price, 0);
   if (input.expectedTotal !== undefined && Math.round(input.expectedTotal * 100) !== Math.round(total * 100))
-    throw new ApiError(409, 'price_changed', `The price is now ${total} AZN.`, { total });
+    throw new ApiError(409, 'price_changed', `The price is now ${total} ${currency}.`, { total });
   if (input.items.some((i) => placeById(i.place)?.slots) && !input.phone)
     throw new ApiError(422, 'phone_needed', 'Give a phone number for the boat: we call only if the wind stops it.');
 
@@ -220,8 +226,9 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
         id,
         ref: newRef('RT'),
         customerId: userId,
+        city,
         totalMinor,
-        currency: 'AZN',
+        currency,
         guestName: input.name,
         guestEmail: input.email.toLowerCase(),
         guestPhone: input.phone,
@@ -250,12 +257,12 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
         .returning();
       items.push(row!);
     }
-    await record(tx, 'ticket_order', id, 'order.created', actor(userId), { totalMinor, currency: 'AZN', items: lines.length });
+    await record(tx, 'ticket_order', id, 'order.created', actor(userId), { totalMinor, currency, items: lines.length });
     for (const [seller, hold] of holds) await record(tx, 'ticket_order', id, 'seller.held', 'system', { seller, hold, until: dueAt.toISOString() });
     const pid = newId();
     const [p] = await tx
       .insert(ticketPayment)
-      .values({ id: pid, orderId: id, gateway: 'sandbox', amountMinor: totalMinor, currency: 'AZN', idempotencyKey: key, status: 'pending' })
+      .values({ id: pid, orderId: id, gateway: 'sandbox', amountMinor: totalMinor, currency, idempotencyKey: key, status: 'pending' })
       .returning();
     await record(tx, 'ticket_payment', pid, 'payment.started', actor(userId), { amountMinor: totalMinor });
     return { order: orderView(o!, items), payment: p! };
