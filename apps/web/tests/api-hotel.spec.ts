@@ -155,6 +155,37 @@ test('ask for a better price, book it, and another customer sees none of it', as
   await them.dispose();
 });
 
+test('a request with wishes goes only to hotels that meet them, each with its cheapest fitting room', async ({ playwright, baseURL }) => {
+  // its own address: sign-in tries are limited per address, and this file already signs in often
+  const request = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.27' } });
+  await signIn(request, 'hotel-wisher@example.com');
+  const wants = { stars: [4, 5], minRoomM2: 30, beds: 'big', breakfast: true };
+  const ask = await request.post('/api/v1/hotels/price-requests', { headers: { 'Idempotency-Key': key() }, data: { stay, wants } });
+  expect(ask.status(), await ask.text()).toBe(201);
+  const r = await ask.json();
+  expect(r.wants).toEqual({ stars: [4, 5], minRoomM2: 30, beds: 'big', breakfast: true });
+  expect(r.wishes).toEqual(['4 stars or more', 'Room 30 m² or more', 'One large bed', 'Breakfast included']);
+  // 4 stars: only the family room is 30 m² or more, and breakfast comes with the flexible price;
+  // 5 stars: the deluxe double is 30 m², and breakfast is in both prices, so the cheaper one.
+  const hotels = await (await request.get(`/api/v1/hotels?${q}`)).json();
+  const starsOf = new Map<string, number>(hotels.hotels.map((h: { id: string; stars: number }) => [h.id, h.stars]));
+  const expected = [...starsOf].filter(([, s]) => s >= 4).map(([id]) => id).sort();
+  expect(r.answers.map((a: { hotel: { id: string } }) => a.hotel.id).sort()).toEqual(expected);
+  for (const a of r.answers as { hotel: { id: string }; room: string; rate: string }[]) {
+    if (starsOf.get(a.hotel.id) === 4) expect(a).toMatchObject({ room: 'family', rate: 'flex' });
+    else expect(a).toMatchObject({ room: 'double', rate: 'low' });
+  }
+
+  // wishes no hotel can meet: nothing is sent
+  const none = await request.post('/api/v1/hotels/price-requests', { headers: { 'Idempotency-Key': key() }, data: { stay, wants: { minRoomM2: 60 } } });
+  expect(none.status()).toBe(422);
+  expect((await none.json()).error.code).toBe('no_hotels');
+  // an unknown wish is refused, not ignored
+  const odd = await request.post('/api/v1/hotels/price-requests', { headers: { 'Idempotency-Key': key() }, data: { stay, wants: { jacuzzi: true } } });
+  expect(odd.status()).toBe(422);
+  await request.dispose();
+});
+
 test('a guest books without an email code, then signs in and the booking joins the account', async ({ playwright, baseURL }) => {
   // a browser sends its Origin; with a session cookie, sign-in checks it
   const guest = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.22', origin: baseURL! } });
