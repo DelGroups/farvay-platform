@@ -41,7 +41,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       'Pay your part',
       `${tag}<h1>Your part of the shared car</h1><p>${seat.seats} ${seat.seats === 1 ? 'seat' : 'seats'}. This stands in for the bank’s secure page: on the real site you type your card on the bank’s page, never on Ride2Room. The amount is only held on your card, and taken when everyone’s part is held.</p><p class="sum">${amount}</p>${form('succeeded', 'The hold goes through', true)}${form('failed', 'The payment fails')}${back}`,
     );
-  const word = { held: 'Held on your card. We take it when everyone’s part is held.', charged: 'Paid. The car is booked.', released: 'Let go. Nothing was taken.', given_up: 'You left after booking. Nothing comes back unless someone takes your seat.' }[seat.status] ?? 'Not paid.';
+  const word = { held: 'Held on your card. We take it when everyone’s part is held.', charged: 'Paid. The car is booked.', released: 'Let go. Nothing was taken.', given_up: 'You left after booking. Nothing comes back for now; giving the seat to another traveller, with your money back, comes in a later step.' }[seat.status] ?? 'Not paid.';
   return page('Your part', `${tag}<h1>${amount}</h1><p>${esc(word)}</p>${back}`);
 }
 

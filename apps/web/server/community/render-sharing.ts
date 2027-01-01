@@ -198,7 +198,7 @@ export type GroupData = {
   /** Part 4b: where the group is in booking. */
   status: string;
   offers: { id: string; company: string; sample: boolean; car: string; year: number; totalMinor: number; yourPartMinor: number }[];
-  parts: { mine: boolean; userId: string; seats: number; amountMinor: number; status: string }[];
+  parts: { mine: boolean; seats: number; amountMinor: number; status: string }[];
   payBy: Date | null;
   askedAt: Date | null;
   bookingRef: string | null;
@@ -242,6 +242,7 @@ function stage(g: GroupData) {
             : ''),
     );
   }
+  if (g.status === 'booking') return box('<b>Everyone paid. Booking the car now</b><p>This takes a moment. Nobody can leave until it is done.</p>');
   if (g.status === 'booked')
     return box(`<b>Booked${g.bookingRef ? `, ${e(g.bookingRef)}` : ''}</b><p>Everyone paid their part. The driver gets each pick-up address; you get the driver’s name, car and plate the day before.</p>`);
   return '';
@@ -279,7 +280,7 @@ ${stage(g)}
 <div class="chat" id="lgchat-${e(g.id)}" data-lgroup="${e(g.id)}" data-lgstate="${e(`${g.status}:${g.offers.length}:${g.parts.filter((p) => p.status !== 'due').length}`)}" aria-live="polite">${bubbles || '<p class="sys">Say hello. Everyone here said yes to travelling together.</p>'}</div>
 <form class="cmf" data-lgchat="${e(g.id)}" novalidate><label class="vh" for="lgc-${e(g.id)}">Message to the group</label><input class="fv-input" id="lgc-${e(g.id)}" name="message" maxlength="500" autocomplete="off" placeholder="Message to the group"><button class="fv-btn fv-btn--outline fv-btn--sm" type="submit">Send</button></form>
 <p class="fv-note">Phone numbers, emails and links are removed. Nothing you write here is an order to Chista.</p>
-<ul class="acts-list" style="margin-top:20px"><li><button type="button" class="dg" data-lgleave="${e(g.id)}"><span>Leave the group<small>${g.status === 'booked' ? 'The car is booked: your money comes back only if someone takes your seat. The others never pay more.' : 'Free until the car is booked. The others then choose again at the new price.'}</small></span></button></li></ul>
+<ul class="acts-list" style="margin-top:20px"><li><button type="button" class="dg" data-lgleave="${e(g.id)}"><span>Leave the group<small>${g.status === 'booked' ? 'The car is booked: leaving gives nothing back for now. Giving your seat to another traveller, with your money back, comes in a later step. The others never pay more.' : 'Free until the car is booked. The others then choose again at the new price.'}</small></span></button></li></ul>
 </div>
 <aside class="side ride-side" aria-label="Your part"><div class="split">${(() => {
     const mine = g.parts.find((p) => p.mine);

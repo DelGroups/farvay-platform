@@ -40,7 +40,9 @@ export function GET(request: Request, { params }: { params: Promise<{ id: string
             ? 'The opener picks an offer (POST …/pick); after 12 hours anyone in the group may.'
             : g.group.status === 'picked'
               ? 'Each pays their own part (POST …/pay) before payBy; whoever does not leaves the group and the others pick again.'
-              : 'Booked. Leaving now gives nothing back unless someone takes your seat.',
+              : g.group.status === 'booking'
+                ? 'Everyone paid; the car is being booked.'
+                : 'Booked. Leaving now gives nothing back (a refund when another traveller takes the seat is not built yet); the others never pay more.',
       messages: g.messages.map((m) => ({ id: m.id, by: authorView(g.names.get(m.authorId)!), mine: m.authorId === me.userId, text: m.text, createdAt: m.createdAt.toISOString() })),
     });
   });

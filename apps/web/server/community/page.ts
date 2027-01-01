@@ -220,7 +220,7 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
           names: g.names,
           status: g.group.status,
           offers: offers.map((o) => ({ id: o.offer.id, company: o.provider.name, sample: o.provider.sample, car: o.offer.carModel, year: o.offer.carYear, totalMinor: o.offer.totalMinor, yourPartMinor: o.yourPartMinor })),
-          parts: parts.map((s) => ({ mine: s.userId === profile.userId, userId: s.userId, seats: s.seats, amountMinor: s.amountMinor, status: s.status })),
+          parts: parts.map((s) => ({ mine: s.userId === profile.userId, seats: s.seats, amountMinor: s.amountMinor, status: s.status })),
           payBy: g.group.payBy,
           askedAt: g.group.askedAt,
           bookingRef: b?.ref ?? null,

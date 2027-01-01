@@ -6,7 +6,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId } from '../ids';
 import { settlePayment, startPayment } from '../payments';
-import { createRequest, holdOffer } from '../transfers/service';
+import { cancelBooking, createRequest, holdOffer } from '../transfers/service';
 import type { Profile } from './people';
 import { clockOf, FROM, groupOf, TO } from './sharing';
 
@@ -33,11 +33,11 @@ const lockTrip = (db: Db, groupId: string) => db.execute(sql`select pg_advisory_
 /** Baku time (UTC+4, no summer time) for a day and minutes after midnight. */
 export const bakuAt = (day: string, minutes: number) => new Date(`${day}T${clockOf(minutes)}:00+04:00`);
 
-/** Parts by seats, in whole manat; what is left after rounding goes to the one who opened the trip. */
-export function partsBySeats(totalMinor: number, seats: number[]) {
+/** Parts by seats, in whole manat; what is left after rounding goes to the one who opened the trip (index `opener`). */
+export function partsBySeats(totalMinor: number, seats: number[], opener = 0) {
   const all = seats.reduce((a, b) => a + b, 0);
   const parts = seats.map((n) => Math.floor((totalMinor * n) / all / 100) * 100);
-  parts[0]! += totalMinor - parts.reduce((a, b) => a + b, 0);
+  parts[opener]! += totalMinor - parts.reduce((a, b) => a + b, 0);
   return parts;
 }
 
@@ -65,6 +65,7 @@ export async function checkDeadline(db: Db, groupId: string, now = new Date()) {
     if (!g || g.status !== 'picked' || !g.payBy || g.payBy > now) return;
     const seats = await tx.select().from(shareSeat).where(and(eq(shareSeat.groupId, groupId), inArray(shareSeat.status, ['due', 'held'])));
     const late = seats.filter((s) => s.status === 'due');
+    if (!late.length) return; // everyone paid: the booking goes ahead
     for (const s of late) {
       await tx.update(shareIntent).set({ groupId: null }).where(eq(shareIntent.id, s.intentId));
       await record(tx, 'share_group', groupId, 'share_group.left', 'system', { intent: s.intentId, reason: 'not_paid_in_time' });
@@ -103,6 +104,7 @@ async function backToAsking(db: Db, groupId: string, now: Date) {
 export async function onLeave(db: Db, groupId: string, intentId: string, now: Date) {
   const [g] = await db.select().from(shareGroup).where(eq(shareGroup.id, groupId));
   if (!g) return;
+  if (g.status === 'booking') throw new ApiError(409, 'booking_now', 'Everyone paid and the car is being booked right now. Try again in a minute.');
   if (g.status === 'picked') {
     await releaseSeats(db, groupId, 'someone_left');
     await backToAsking(db, groupId, now);
@@ -123,6 +125,14 @@ export async function askDrivers(db: Db, me: Profile, groupId: string, now = new
   if (!g.car) throw new ApiError(409, 'does_not_fit', 'Everyone and every bag no longer fit one car.');
   const pickup = bakuAt(g.group.day, g.leave.from);
   if (pickup.getTime() < now.getTime() + 2 * 3600_000) throw new ApiError(409, 'too_late', 'It is too close to leaving to ask drivers for a shared car.');
+  // Samples answer only in the preview: with real payments a group with sample travellers never reaches real drivers.
+  if (process.env.PAYMENTS_SANDBOX === '0' && g.members.some((m) => m.profile.sample)) throw new ApiError(409, 'sample_group', 'This group has sample travellers, shown only in the preview.');
+  // Claimed first, so two quick taps never send two requests.
+  const claimed = await db.transaction(async (tx) => {
+    await lockTrip(tx as unknown as Db, groupId);
+    return tx.update(shareGroup).set({ status: 'asking', askedAt: now }).where(and(eq(shareGroup.id, groupId), eq(shareGroup.status, 'open'))).returning({ id: shareGroup.id });
+  });
+  if (!claimed.length) return { requestId: (await groupRow(db, groupId)).requestId };
   const areas = [...new Set(g.members.map((m) => m.intent.area))];
   const r = await createRequest(db, me.userId, {
     kind: 'transfer',
@@ -141,10 +151,13 @@ export async function askDrivers(db: Db, me: Profile, groupId: string, now = new
     stops: [],
     mode: 'offers',
     note: `Shared trip (Lobby): ${g.members.length} parties, ${g.people} people. Pick-ups in ${areas.join(', ')}, leaving between ${clockOf(g.leave.from)} and ${clockOf(g.leave.to)}. Exact addresses come with the booking.`,
-  }, now);
+  }, now).catch(async (e: unknown) => {
+    await db.update(shareGroup).set({ status: 'open', askedAt: null }).where(and(eq(shareGroup.id, groupId), eq(shareGroup.status, 'asking')));
+    throw e;
+  });
   await db.transaction(async (tx) => {
     await lockTrip(tx as unknown as Db, groupId);
-    await tx.update(shareGroup).set({ status: 'asking', requestId: r.id, askedAt: now }).where(and(eq(shareGroup.id, groupId), eq(shareGroup.status, 'open')));
+    await tx.update(shareGroup).set({ requestId: r.id }).where(eq(shareGroup.id, groupId));
     await record(tx, 'share_group', groupId, 'share_group.asked_drivers', `user:${me.userId}`, { requestId: r.id, people: g.people, car: g.car });
     // The group now takes nobody new. Sample travellers go on in a fresh open group of their own, so the next visitor
     // can still try sharing with them (removeCommunitySamples takes every sample-share-* group away before launch).
@@ -171,9 +184,10 @@ export async function groupOffers(db: Db, me: Profile, groupId: string, now = ne
     .orderBy(asc(offer.totalMinor));
   const seats = g.members.map((m) => m.intent.people);
   const mine = g.members.findIndex((m) => m.intent.userId === me.userId);
+  const op = g.members.indexOf(openerOf(g.members));
   return rows
     .filter(({ o }) => o.status === 'active' && o.expiresAt > now)
-    .map(({ o, p }) => ({ offer: o, provider: p, yourPartMinor: partsBySeats(o.totalMinor, seats)[mine]! }));
+    .map(({ o, p }) => ({ offer: o, provider: p, yourPartMinor: partsBySeats(o.totalMinor, seats, op)[mine]! }));
 }
 
 /** The opener picks one offer (anyone in the group after 12 hours): every member's part is worked out by seats. */
@@ -193,7 +207,8 @@ export async function pickOffer(db: Db, me: Profile, groupId: string, offerId: s
     const [row] = await tx.select().from(shareGroup).where(eq(shareGroup.id, groupId));
     if (!row || row.status !== 'asking') throw new ApiError(409, 'not_choosing', 'This group is not choosing an offer now.');
     const members = await tx.select().from(shareIntent).where(and(eq(shareIntent.groupId, groupId), eq(shareIntent.status, 'on'))).orderBy(asc(shareIntent.createdAt));
-    const parts = partsBySeats(o.offer.totalMinor, members.map((m) => m.people));
+    const openerUser = openerOf(g.members).intent.userId;
+    const parts = partsBySeats(o.offer.totalMinor, members.map((m) => m.people), Math.max(0, members.findIndex((m) => m.userId === openerUser)));
     const samples = new Set(g.members.filter((m) => m.profile.sample).map((m) => m.intent.userId));
     for (const [i, m] of members.entries()) {
       const id = newId();
@@ -256,46 +271,70 @@ export async function settleSeat(db: Db, seatId: string, outcome: 'succeeded' | 
     await tx.update(shareSeat).set({ status: 'held', heldAt: now }).where(eq(shareSeat.id, s.id));
     await record(tx, 'share_seat', s.id, 'share_seat.held', 'gateway:sandbox', { amountMinor: s.amountMinor });
     const seats = await tx.select().from(shareSeat).where(and(eq(shareSeat.groupId, g.id), eq(shareSeat.offerId, g.offerId!), inArray(shareSeat.status, ['due', 'held'])));
-    return seats.every((x) => x.status === 'held') ? g : null;
+    if (!seats.every((x) => x.status === 'held')) return null;
+    // Every part is held: from now on leaving and the deadline wait until the booking is done or undone.
+    await tx.update(shareGroup).set({ status: 'booking' }).where(eq(shareGroup.id, g.id));
+    await record(tx, 'share_group', g.id, 'share_group.booking', 'system', { offerId: g.offerId });
+    return g;
   });
   if (done) await bookGroup(db, done.id, now);
   return (await db.select().from(shareSeat).where(eq(shareSeat.id, seatId)))[0]!;
 }
 
-/** Every part is held: the offer is taken in the opener's name and paid once, through the same steps as any booking. */
+/**
+ * Every part is held (status 'booking', so nobody can leave meanwhile): the offer is taken in the opener's name and
+ * paid once, through the same steps as any booking. Sandbox only: with a real gateway each part's hold is captured on
+ * the gateway's signed notice instead (ADR 0041 part 4b), so this path refuses to run when PAYMENTS_SANDBOX=0.
+ */
 async function bookGroup(db: Db, groupId: string, now: Date) {
   const g = await groupRow(db, groupId);
-  if (g.status !== 'picked' || !g.offerId) return;
+  if (g.status !== 'booking' || !g.offerId) return;
   const members = await db
     .select({ userId: shareIntent.userId, profile: { sample: communityProfile.sample } })
     .from(shareIntent)
     .innerJoin(communityProfile, eq(communityProfile.userId, shareIntent.userId))
     .where(and(eq(shareIntent.groupId, groupId), eq(shareIntent.status, 'on')))
     .orderBy(asc(shareIntent.createdAt));
-  if (!members.length) return;
-  const opener = openerOf(members);
+  const opener = members.length ? openerOf(members) : null;
+  let bookingId: string | null = null;
+  let paid = false;
   try {
+    if (process.env.PAYMENTS_SANDBOX === '0') throw new ApiError(409, 'sandbox_only', 'Shared cars are paid through the sandbox only for now.');
+    if (!opener) throw new ApiError(409, 'no_members', 'Nobody is left in the group.');
     const b = await holdOffer(db, opener.userId, g.offerId, {}, now);
+    bookingId = b.id;
     const p = await startPayment(db, opener.userId, b.id, `share:${groupId}:${g.offerId}`, now);
     await settlePayment(db, p.id, 'succeeded', now);
+    paid = true;
     await db.transaction(async (tx) => {
       await lockTrip(tx as unknown as Db, groupId);
-      const seats = await tx.select().from(shareSeat).where(and(eq(shareSeat.groupId, groupId), eq(shareSeat.offerId, g.offerId!), eq(shareSeat.status, 'held')));
-      for (const s of seats) {
+      const [row] = await tx.select().from(shareGroup).where(eq(shareGroup.id, groupId));
+      const held = await tx.select().from(shareSeat).where(and(eq(shareSeat.groupId, groupId), eq(shareSeat.offerId, g.offerId!), inArray(shareSeat.status, ['due', 'held'])));
+      if (row?.status !== 'booking' || row.offerId !== g.offerId || !held.length || held.some((s) => s.status !== 'held')) throw new ApiError(409, 'group_changed', 'The group changed while booking.');
+      for (const s of held) {
         await tx.update(shareSeat).set({ status: 'charged' }).where(eq(shareSeat.id, s.id));
         await record(tx, 'share_seat', s.id, 'share_seat.charged', 'gateway:sandbox', { amountMinor: s.amountMinor, bookingId: b.id });
       }
       await tx.update(shareGroup).set({ status: 'booked', bookingId: b.id }).where(eq(shareGroup.id, groupId));
-      await record(tx, 'share_group', groupId, 'share_group.booked', 'system', { bookingId: b.id, paymentId: p.id });
+      await record(tx, 'share_group', groupId, 'share_group.booked', 'system', { bookingId: b.id, paymentId: p.id, paidBy: 'parts', parts: held.map((s) => ({ seat: s.id, amountMinor: s.amountMinor })) });
     });
   } catch (e) {
-    // The offer went meanwhile: every hold is let go and the group picks again; nobody is charged.
+    // Undone as far as it got: a paid booking is cancelled with a full refund, a held one let go; every part's hold
+    // is let go and the group picks again. Nobody is charged.
+    if (bookingId && opener) {
+      if (paid) await cancelBooking(db, opener.userId, bookingId, now, { sharedUndo: true }).catch(() => null);
+      else {
+        await db.update(booking).set({ status: 'expired' }).where(and(eq(booking.id, bookingId), eq(booking.status, 'held')));
+        await record(db, 'booking', bookingId, 'booking.expired', 'system', { reason: 'shared_booking_undone' });
+      }
+    }
     await db.transaction(async (tx) => {
       await lockTrip(tx as unknown as Db, groupId);
-      await releaseSeats(tx as unknown as Db, groupId, 'offer_gone');
+      await tx.update(shareGroup).set({ status: 'picked' }).where(and(eq(shareGroup.id, groupId), eq(shareGroup.status, 'booking')));
+      await releaseSeats(tx as unknown as Db, groupId, 'booking_failed');
       await backToAsking(tx as unknown as Db, groupId, now);
     });
-    await record(db, 'share_group', groupId, 'share_group.booking_failed', 'system', { reason: e instanceof ApiError ? e.code : 'error' });
+    await record(db, 'share_group', groupId, 'share_group.booking_failed', 'system', { reason: e instanceof ApiError ? e.code : 'error', undone: bookingId ? (paid ? 'refunded' : 'hold_let_go') : 'nothing' });
   }
 }
 

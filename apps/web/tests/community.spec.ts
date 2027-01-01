@@ -11,9 +11,10 @@ import { scrub } from '@/server/community/text';
 import { draft, townOfPlace } from '@/lib/chista-trip';
 import { accept, activity, decline, messagesOf, reply, send, threads } from '@/server/community/messages';
 import { answer, ask, asksForMe, checkIdentity, groupOf, groupSay, leaveGroup, lookAround, matchesFor, mySharing, turnOff, turnOn } from '@/server/community/sharing';
+import { cancelBooking } from '@/server/transfers/service';
 import { askDrivers, checkDeadline, groupOffers, partsBySeats, paySeat, pickOffer, seatsOf, settleSeat } from '@/server/community/sharing-book';
 import { getDb } from '@/server/db';
-import { booking, communityPost, communityProfile, event, shareGroup, user } from '@/server/db/schema';
+import { booking, offer, transferRequest, communityPost, communityProfile, event, shareGroup, user } from '@/server/db/schema';
 import { deleteAccount, purgeDeleted } from '@/server/me';
 import { ownAddress } from './helpers';
 
@@ -332,6 +333,8 @@ test('trip sharing booking: one request, the opener picks, each pays their part,
   expect(bk.status).toBe('paid');
   expect(bk.customerId).toBe(ann!.userId);
   expect((await seatsOf(db, gid)).every((x) => x.status === 'charged')).toBe(true);
+  // The opener cannot cancel the shared car alone and take the whole refund.
+  await expect(cancelBooking(db, ann!.userId, g.bookingId!, later)).rejects.toMatchObject({ status: 409, code: 'shared_booking' });
   // Leaving a booked car gives the seat up; the car stays booked for the others.
   await leaveGroup(db, ben!, gid);
   expect((await seatsOf(db, gid)).find((x) => x.userId === ben!.userId)!.status).toBe('given_up');
@@ -346,7 +349,10 @@ test('trip sharing booking: one request, the opener picks, each pays their part,
 
   // 2. Whoever has not paid by the deadline leaves; the holds are let go; with one left the group ends.
   const g2 = await together(dayAt(31));
-  await askDrivers(db, ann!, g2, now);
+  // Two quick taps send one request only.
+  const [t1, t2] = await Promise.all([askDrivers(db, ann!, g2, now), askDrivers(db, ann!, g2, now)]);
+  expect(t2.requestId ?? t1.requestId).toBeTruthy();
+  expect((await db.select().from(transferRequest).where(eq(transferRequest.customerId, ann!.userId))).length).toBe(2); // group 1 and group 2
   const o2 = (await groupOffers(db, ann!, g2, later))[0]!;
   const p2 = await pickOffer(db, ann!, g2, o2.offer.id, later);
   const s2 = await paySeat(db, ann!, g2, later);
@@ -374,6 +380,17 @@ test('trip sharing booking: one request, the opener picks, each pays their part,
   expect((await db.select().from(event).where(eq(event.entityId, s3.seat.id))).map((x) => x.type)).toContain('share_seat.released');
   // The new price for two is shown to pick again.
   expect((await groupOffers(db, ben!, g3, later)).length).toBeGreaterThan(0);
+  // 4. The offer goes while they pay: nothing is booked or charged, every hold is let go, and they pick again.
+  const o4 = (await groupOffers(db, ann!, g3, later))[0]!;
+  await pickOffer(db, ann!, g3, o4.offer.id, later);
+  const a4 = await paySeat(db, ann!, g3, later);
+  await settleSeat(db, a4.seat.id, 'succeeded', later);
+  await db.update(offer).set({ status: 'withdrawn' }).where(eq(offer.id, o4.offer.id));
+  const b4 = await paySeat(db, ben!, g3, later);
+  expect((await settleSeat(db, b4.seat.id, 'succeeded', later)).status).toBe('released');
+  const g4row = (await db.select().from(shareGroup).where(eq(shareGroup.id, g3)))[0]!;
+  expect(g4row).toMatchObject({ status: 'asking', offerId: null, bookingId: null });
+  expect((await db.select().from(booking).where(eq(booking.offerId, o4.offer.id))).filter((x) => x.status === 'paid')).toHaveLength(0);
   // Their export lists their parts.
   expect((await exportCommunity(db, ann!.userId))!.sharedCarParts.length).toBeGreaterThanOrEqual(3);
 });

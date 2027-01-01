@@ -130,7 +130,7 @@ export async function purgeCommunity(db: Db, ids: string[]) {
   const groups = inGroups.map((r) => r.g);
   await db.delete(shareMessage).where(inArray(shareMessage.authorId, ids));
   await db.update(shareIntent).set({ groupId: null }).where(inArray(shareIntent.userId, ids));
-  for (const r of inGroups) await onLeave(db, r.g, r.id, new Date());
+  for (const r of inGroups) await onLeave(db, r.g, r.id, new Date()).catch(() => null); // a car being booked right now keeps its parts
   await db.delete(shareSeat).where(inArray(shareSeat.userId, ids));
   await db.delete(shareIntent).where(inArray(shareIntent.userId, ids));
   for (const g of new Set(groups)) {
