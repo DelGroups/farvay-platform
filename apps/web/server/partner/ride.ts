@@ -5,6 +5,7 @@ import type { Db } from '../db';
 import { booking, offer, partnerCar, partnerDriver, ride, transferRequest } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
+import { onlyOwnRide } from './driver';
 import { rideText } from '../sms';
 import { driverPosition, forgetPosition } from './position';
 import { office } from './fleet';
@@ -124,6 +125,7 @@ export async function assignRide(db: Db, p: Partner, bookingId: string, input: z
 /** The driver's page moves the ride one step on. Anyone on the company may do it (the driver's own login too). */
 export async function moveRide(db: Db, p: Partner, bookingId: string, input: z.infer<typeof StepInput>) {
   if (p.company.service !== 'transfer') throw new ApiError(422, 'not_for_this_service', 'Rides are for transfer companies.');
+  await onlyOwnRide(db, p, bookingId); // a driver's own sign-in moves only their own rides (ADR 0042)
   const codeOk = input.step === 'on_board' ? await checkCode(db, p, bookingId, input.pin) : false;
   const out = await db.transaction(async (tx) => {
     const { b, r } = await ownBooking(tx as unknown as Db, p, bookingId);

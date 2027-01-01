@@ -4,6 +4,7 @@ import { PLACE_POINT, placeId } from '@/lib/transfers';
 import type { Db } from '../db';
 import { booking, offer, ride, ridePosition } from '../db/schema';
 import { ApiError, notFound } from '../errors';
+import { onlyOwnRide } from './driver';
 import type { Partner } from './service';
 
 /*
@@ -25,6 +26,7 @@ const FRESH_MS = 3 * 60_000;
 const MIN_GAP_MS = 4_000;
 
 export async function sendPosition(db: Db, p: Partner, bookingId: string, input: z.infer<typeof PositionInput>) {
+  await onlyOwnRide(db, p, bookingId); // a driver's own sign-in shares only on their own rides (ADR 0042)
   const [row] = await db
     .select({ step: ride.step, status: booking.status })
     .from(ride)

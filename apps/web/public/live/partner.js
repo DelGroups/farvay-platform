@@ -214,7 +214,7 @@
       for (const o of of.offers)
         if (o.status === 'active') S.sent[o.requestId] = { az: o.total, car: (CARS.find((c) => o.carModel.startsWith(c.t.split(',')[0])) || {}).id, at: '', oid: o.id };
       OFFERS = of.offers;
-      await Promise.all([loadAuto(), loadFleet(), loadReviews(), loadMoney(), loadWay()]);
+      await Promise.all([loadAuto(), loadFleet(), loadReviews(), loadMoney(), loadWay(), loadChats()]);
       await loadRules(); // after the cars, so each rule's cars are known
       photosForHash(); // a car's photos, when the panel opened on a car
       const won = bk.bookings.filter((b) => b.status !== 'cancelled').map((b) => safe(asBooking(b)));
@@ -969,7 +969,16 @@
     // Whole trips from the planner (ADR 0040), in the shape of the design's PANEL_LIVE.way.
     L.way = WAYS;
     L.wayLess = WAYLESS;
+    // Ride chats (ADR 0042): bookings with messages; a driver's own sign-in gets only their rides.
+    L.chats = CHATS;
     window.PANEL_LIVE = L;
+  }
+
+  /* ---------- ride chat with the traveller (ADR 0042) ---------- */
+  let CHATS = [];
+  async function loadChats() {
+    const x = await call('GET', '/api/v1/partner/chats').catch(() => null);
+    if (x) CHATS = x.chats.map((c) => safe(c));
   }
 
   /* ---------- one price for the whole trip (ADR 0040) ---------- */
@@ -1091,7 +1100,11 @@
         },
       );
     }
-    if (d.do === 'chat') toast('This is kept on this device for now. It reaches the server in the next update');
+    if (d.do === 'chat' && d.id && d.text)
+      call('POST', `/api/v1/bookings/${encodeURIComponent(d.id)}/messages`, { text: String(d.text).slice(0, 500) }, key()).then(
+        () => loadChats().then(() => (live(), draw())),
+        (err) => (toast(err.message), loadChats().then(() => (live(), draw()))),
+      );
   });
 
   /* ---------- notifications and work area, kept on the server (ADR 0038) ---------- */

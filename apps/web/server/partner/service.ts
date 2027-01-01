@@ -28,6 +28,8 @@ export type Partner = {
   email: string;
   role: 'owner' | 'staff' | 'driver';
   company: typeof provider.$inferSelect;
+  /** The team row this sign-in came through (a driver's own sign-in is linked to one partner_driver by it). */
+  memberId?: string;
 };
 
 const notPartner = () =>
@@ -47,7 +49,7 @@ export async function partnerOf(db: Db, me: { id: string; email: string }): Prom
   if (!row) throw notPartner();
   if (sandboxCodes() && !row.p.sample)
     throw new ApiError(403, 'panel_closed_here', 'The partner panel does not open on a test site that accepts sample sign-in codes.');
-  return { userId: u.id, email: u.email, role: row.m.role as Partner['role'], company: row.p };
+  return { userId: u.id, email: u.email, role: row.m.role as Partner['role'], company: row.p, memberId: row.m.id };
 }
 
 const canOffer = (p: Partner) => p.role === 'owner' || p.role === 'staff';

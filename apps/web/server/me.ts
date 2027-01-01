@@ -5,7 +5,7 @@ import { bakuToday, hotelById, nightsOf } from '@/lib/hotels';
 import type { Db } from './db';
 import { placeById, comboById } from '@/lib/tickets';
 import { eventById } from '@/lib/events';
-import { account, booking, event, hotelBooking, priceRequest, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, tourBooking, tourOffer, transferRequest, trip, user } from './db/schema';
+import { account, booking, bookingMessage, event, hotelBooking, priceRequest, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, tourBooking, tourOffer, transferRequest, trip, user } from './db/schema';
 import { tourById } from '@/lib/tours';
 import { textsFor } from './sms';
 import { caseView } from './support/service';
@@ -212,6 +212,11 @@ export async function exportData(db: Db, userId: string) {
   const tours = await db.select().from(tourBooking).where(eq(tourBooking.customerId, userId));
   const tourOffers = tours.length ? await db.select().from(tourOffer).where(inArray(tourOffer.bookingId, tours.map((t) => t.id))) : [];
   const reviews = await db.select().from(review).where(eq(review.customerId, userId));
+  const chats = await db
+    .select({ bookingId: bookingMessage.bookingId, from: bookingMessage.from, text: bookingMessage.text, at: bookingMessage.at })
+    .from(bookingMessage)
+    .innerJoin(booking, eq(booking.id, bookingMessage.bookingId))
+    .where(eq(booking.customerId, userId));
   const cases = await db.select().from(supportCase).where(eq(supportCase.customerId, userId)).orderBy(supportCase.createdAt);
   const caseMsgs = cases.length ? await db.select().from(supportMessage).where(inArray(supportMessage.caseId, cases.map((c) => c.id))).orderBy(supportMessage.createdAt) : [];
   const tickets = orders.length ? await db.select().from(ticketItem).where(inArray(ticketItem.orderId, orders.map((o) => o.id))) : [];
@@ -233,6 +238,7 @@ export async function exportData(db: Db, userId: string) {
     ticketOrders: orders.map((o) => ({ ...o, tickets: tickets.filter((t) => t.orderId === o.id) })),
     tourBookings: tours.map((t) => ({ ...t, offers: tourOffers.filter((o) => o.bookingId === t.id) })),
     reviews,
+    chats,
     supportCases: cases.map((c) => caseView(c, caseMsgs.filter((m) => m.caseId === c.id))),
     serviceTexts: await textsFor(db, rides.map((r) => r.id)),
     history,
@@ -295,6 +301,8 @@ export async function purgeDeleted(db: Db, now = new Date()) {
   const theirRides = db.select({ id: booking.id }).from(booking).where(inArray(booking.customerId, ids));
   await db.update(serviceText).set({ text: '', toEnding: '' }).where(inArray(serviceText.bookingId, theirRides));
   await db.update(review).set({ text: '' }).where(inArray(review.customerId, ids)); // the stars stay, the words go
+  // Ride chat (ADR 0042): both sides' words on their bookings go; who wrote and when stay.
+  await db.update(bookingMessage).set({ text: '' }).where(inArray(bookingMessage.bookingId, theirRides));
   // Support cases: the reason and wish codes stay for the record; every message's words go (the team's answers may quote them).
   const theirCases = db.select({ id: supportCase.id }).from(supportCase).where(inArray(supportCase.customerId, ids));
   await db.update(supportMessage).set({ text: '' }).where(inArray(supportMessage.caseId, theirCases));
