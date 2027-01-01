@@ -38,3 +38,22 @@ test('a ticket on the Baku page opens that place on the ticket page', async ({ p
   await expect(page.locator('.v.on h1').first()).toHaveText(/Maiden Tower/);
   w.check();
 });
+
+// Del 2027-01-01: the search bar had no tours. Tours is the fourth choice on Home and Baku and opens that tour's page.
+test('Tours in the Baku search bar opens the chosen tour for the chosen people', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/baku');
+  await page.getByRole('tab', { name: 'Tours' }).click();
+  await page.getByRole('combobox', { name: 'Tour', exact: true }).selectOption('gobustan');
+  await page.getByRole('combobox', { name: 'People' }).selectOption('3');
+  await page.getByRole('button', { name: 'See tours' }).click();
+  await page.waitForURL(/\/baku\/tours#tour-gobustan--group--\d{4}-\d\d-\d\d--3a0k$/);
+  await expect(page.locator('h1:visible').first()).toHaveText(/Gobustan/);
+  w.check();
+});
+
+test('the tours page opens from the bar without JavaScript too', async ({ request, page }) => {
+  expect(await (await request.get('/')).text()).toContain('data-t="tour"');
+  await page.goto('/baku/tours?tour=&day=&people=2');
+  await expect(page).toHaveURL(/\/baku\/tours#start$/);
+});
