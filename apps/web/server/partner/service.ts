@@ -328,7 +328,7 @@ export async function myBookings(db: Db, p: Partner) {
     .where(and(eq(offer.providerId, p.company.id), inArray(booking.status, ['paid', 'completed', 'cancelled'])))
     .orderBy(asc(transferRequest.pickupAt));
   const rides = await ridesOf(db, p.company.id);
-  const history = await bookingHistory(db, rows.map(({ b, o }) => ({ bookingId: b.id, offerId: o.id, customer: b.customerId })));
+  const history = await bookingHistory(db, p.company.id, rows.map(({ b, o }) => ({ bookingId: b.id, offerId: o.id, customer: b.customerId })));
   return rows.map(({ b, o, r }) => ({
     id: b.id,
     ref: b.ref,
@@ -367,9 +367,9 @@ const HISTORY_WORDS: Record<string, string> = {
 
 /**
  * A booking's story for the company, from the event table (ADR 0005: history is append-only). Who did it is told as
- * "you" (anyone on the company), "the traveller" or "Ride2Room"; never a code, a phone number or an email.
+ * the company (someone on its team), "the traveller" or "Ride2Room"; never a code, a phone number or an email.
  */
-export async function bookingHistory(db: Db, items: { bookingId: string; offerId: string; customer: string | null }[]) {
+export async function bookingHistory(db: Db, providerId: string, items: { bookingId: string; offerId: string; customer: string | null }[]) {
   const out = new Map<string, { text: string; by: 'company' | 'traveller' | 'ride2room'; at: string }[]>();
   if (!items.length) return out;
   const ofBooking = new Map(items.map((i) => [i.bookingId, i]));
@@ -384,12 +384,25 @@ export async function bookingHistory(db: Db, items: { bookingId: string; offerId
       ),
     )
     .orderBy(asc(event.at));
+  // A person counts as the company only when their email is (or was) on this company's team; anyone else
+  // (support, admin) is Ride2Room.
+  const personOf = (a: string) => (a.startsWith('user:') ? a.slice(5) : a.startsWith('partner:') ? a.slice(8) : null);
+  const people = [...new Set(rows.map((e) => personOf(e.actor)).filter((x): x is string => !!x))];
+  const team = new Set<string>();
+  if (people.length) {
+    const emails = new Set(
+      (await db.select({ email: partnerMember.email }).from(partnerMember).where(eq(partnerMember.providerId, providerId))).map((m) => m.email.toLowerCase()),
+    );
+    for (const u of await db.select({ id: user.id, email: user.email }).from(user).where(inArray(user.id, people)))
+      if (emails.has(u.email.toLowerCase())) team.add(u.id);
+  }
   for (const e of rows) {
     const it = e.entity === 'booking' ? ofBooking.get(e.entityId) : byOffer.get(e.entityId);
     let text = HISTORY_WORDS[e.type];
     if (!it || !text) continue;
     if (e.type === 'offer.sent' && e.data && (e.data as { auto?: boolean }).auto) text = 'Offer sent automatically by your prices';
-    const by = e.actor === `user:${it.customer}` ? 'traveller' : e.actor.startsWith('user:') || e.actor.startsWith('provider:') ? 'company' : 'ride2room';
+    const by =
+      e.actor === `user:${it.customer}` ? 'traveller' : team.has(personOf(e.actor) ?? '') || e.actor === `provider:${providerId}` ? 'company' : 'ride2room';
     const list = out.get(it.bookingId) ?? [];
     list.push({ text, by, at: e.at.toISOString() });
     out.set(it.bookingId, list);
