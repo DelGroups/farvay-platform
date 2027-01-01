@@ -591,6 +591,65 @@
     true,
   );
 
+  /* ---------- Community: reported posts, stories, comments and profiles (ADR 0041; below the design's Reported list) ---------- */
+  let CREP = null,
+    crepLoading = false;
+  const CKIND = { post: 'Post', story: 'Story', comment: 'Comment', profile: 'Profile' };
+  async function loadCommunityReports() {
+    if (crepLoading) return;
+    crepLoading = true;
+    try {
+      CREP = (await call('GET', '/api/v1/admin/community/reports')).reports;
+    } catch {
+      CREP = []; // content and money roles do not see this list
+    }
+    crepLoading = false;
+    if (typeof draw === 'function') draw();
+  }
+  if (typeof V !== 'undefined') {
+    const designReported = V.reported;
+    V.reported = function (...a) {
+      const out = designReported.apply(this, a);
+      if (!CREP) {
+        void loadCommunityReports();
+        return out;
+      }
+      const list = CREP.length
+        ? `<ul class="ls" style="margin-top:12px">${CREP.map((r) => {
+            const t = r.target;
+            const key = `${esc(r.kind)}|${esc(r.id)}`;
+            const pics = (t.photos || [])
+              .slice(0, 3)
+              .map((ph) => `<img src="${esc(ph.url)}" alt="${esc(ph.alt)}" width="96" height="72" loading="lazy" style="border-radius:10px;object-fit:cover;margin:6px 6px 0 0">`)
+              .join('');
+            return `<li class="mo"><div><h3 class="t3">${r.reasons.map((x) => esc(x.reason) + (x.n > 1 ? ` (${x.n})` : '')).join(', ')}</h3><p>${CKIND[r.kind] || 'Post'} by ${t.author ? esc(t.author.name) : 'a traveller'}${t.place ? `, ${esc(t.place)}` : ''}. ${r.reports} ${r.reports === 1 ? 'report' : 'reports'}${t.hidden ? '. Hidden until you decide' : ''}</p>${t.text ? `<blockquote>${esc(t.text)}</blockquote>` : ''}${pics ? `<div>${pics}</div>` : ''}${r.notes.length ? `<p class="sm">They wrote: ${r.notes.map((n) => `“${esc(n)}”`).join(' ')}</p>` : ''}</div><div class="e rw">${btn('Keep it', `data-cmod="${key}|keep" aria-label="Keep this ${esc((CKIND[r.kind] || 'post').toLowerCase())}"`, 'outline', sm)}${btn('Take it down', `data-cmod="${key}|remove" aria-label="Take down this ${esc((CKIND[r.kind] || 'post').toLowerCase())}"`, 'primary', sm)}</div></li>`;
+          }).join('')}</ul>`
+        : none('No community reports', 'Reported posts, stories, comments and profiles come here.');
+      return out + `<h2 class="t2" style="margin-top:28px">Community</h2><p class="sub sm">Who reported stays private. Three reports hide a post or comment until you decide. Both choices are recorded with your name.</p>` + list;
+    };
+  }
+  addEventListener('hashchange', () => location.hash === '#reported' && CREP && void loadCommunityReports(), true);
+  document.addEventListener(
+    'click',
+    async (e) => {
+      const b = e.target.closest && e.target.closest('[data-cmod]');
+      if (!b) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const [kind, id, decision] = b.dataset.cmod.split('|');
+      try {
+        await call('POST', '/api/v1/admin/community/reports', { kind, id, decision });
+        await loadCommunityReports();
+        toast(decision === 'keep' ? 'It stays, and shows again if it was hidden' : 'Taken down. It stays hidden');
+      } catch (err) {
+        if (err.code === 'session_ended') return away();
+        failed(err);
+        await loadCommunityReports();
+      }
+    },
+    true,
+  );
+
   /* ---------- reports: the last 30 days from real bookings and payments (ADR 0017) ---------- */
   let rep = null;
   async function loadReports() {

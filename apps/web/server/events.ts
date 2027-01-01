@@ -36,7 +36,12 @@ export async function record(
     | 'booking_message'
     | 'support_case'
     | 'knowledge_note'
-    | 'price_offer',
+    | 'price_offer'
+    // Community (ADR 0041)
+    | 'community_post'
+    | 'community_comment'
+    | 'community_report'
+    | 'community_profile',
   entityId: string,
   type: string,
   actor: string,

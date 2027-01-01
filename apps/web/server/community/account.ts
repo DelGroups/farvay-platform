@@ -1,0 +1,111 @@
+import { and, eq, inArray, or } from 'drizzle-orm';
+import type { Db } from '../db';
+import {
+  communityBlock,
+  communityComment,
+  communityFollow,
+  communityLike,
+  communityPhoto,
+  communityPost,
+  communityProfile,
+  communityReport,
+  communitySave,
+} from '../db/schema';
+import { fileStore } from '../storage';
+
+/*
+ * Community data in "Download my data" and in the wipe 30 days after an account is deleted (ADR 0041, ADR 0008).
+ * While an account is deleted but can still come back, its profile, posts and comments are not shown to anyone.
+ */
+
+export async function exportCommunity(db: Db, userId: string) {
+  const [profile] = await db.select().from(communityProfile).where(eq(communityProfile.userId, userId));
+  if (!profile) return null;
+  const posts = await db.select().from(communityPost).where(eq(communityPost.authorId, userId)).orderBy(communityPost.createdAt);
+  const photos = posts.length
+    ? await db
+        .select()
+        .from(communityPhoto)
+        .where(
+          inArray(
+            communityPhoto.postId,
+            posts.map((p) => p.id),
+          ),
+        )
+    : [];
+  return {
+    profile,
+    posts: posts.map((p) => ({
+      ...p,
+      photos: photos
+        .filter((ph) => ph.postId === p.id)
+        .map((ph) => ({ id: ph.id, alt: ph.alt, width: ph.width, height: ph.height, url: `/api/v1/community/photos/${ph.id}` })),
+    })),
+    comments: await db.select().from(communityComment).where(eq(communityComment.authorId, userId)),
+    likes: await db.select({ postId: communityLike.postId, at: communityLike.createdAt }).from(communityLike).where(eq(communityLike.userId, userId)),
+    saved: await db.select({ postId: communitySave.postId, at: communitySave.createdAt }).from(communitySave).where(eq(communitySave.userId, userId)),
+    following: (
+      await db
+        .select({ h: communityProfile.handle })
+        .from(communityFollow)
+        .innerJoin(communityProfile, eq(communityProfile.userId, communityFollow.followeeId))
+        .where(eq(communityFollow.followerId, userId))
+    ).map((r) => r.h),
+    blocked: (
+      await db
+        .select({ h: communityProfile.handle })
+        .from(communityBlock)
+        .innerJoin(communityProfile, eq(communityProfile.userId, communityBlock.blockedId))
+        .where(eq(communityBlock.blockerId, userId))
+    ).map((r) => r.h),
+    // Reports they made: what and why, never who else reported.
+    reportsMade: await db
+      .select({
+        kind: communityReport.kind,
+        target: communityReport.targetId,
+        reason: communityReport.reason,
+        note: communityReport.note,
+        status: communityReport.status,
+        at: communityReport.createdAt,
+      })
+      .from(communityReport)
+      .where(eq(communityReport.byUserId, userId)),
+  };
+}
+
+/** The wipe: photos, posts, comments, likes, follows, blocks and the profile go; reports they made lose their words. */
+export async function purgeCommunity(db: Db, ids: string[]) {
+  if (!ids.length) return;
+  const posts = await db.select({ id: communityPost.id }).from(communityPost).where(inArray(communityPost.authorId, ids));
+  if (posts.length) {
+    const store = fileStore(db);
+    for (const ph of await db
+      .select()
+      .from(communityPhoto)
+      .where(
+        inArray(
+          communityPhoto.postId,
+          posts.map((p) => p.id),
+        ),
+      )) {
+      if (ph.fileKey) {
+        await store.remove(ph.fileKey);
+        await store.remove(`${ph.fileKey}-s`);
+      }
+    }
+    // Photos, likes, saves and comments on their posts go with the posts (cascade).
+    await db.delete(communityPost).where(inArray(communityPost.authorId, ids));
+  }
+  await db.delete(communityComment).where(inArray(communityComment.authorId, ids));
+  await db.delete(communityLike).where(inArray(communityLike.userId, ids));
+  await db.delete(communitySave).where(inArray(communitySave.userId, ids));
+  await db.delete(communityFollow).where(or(inArray(communityFollow.followerId, ids), inArray(communityFollow.followeeId, ids)));
+  await db.delete(communityBlock).where(or(inArray(communityBlock.blockerId, ids), inArray(communityBlock.blockedId, ids)));
+  await db.update(communityReport).set({ note: '' }).where(inArray(communityReport.byUserId, ids));
+  // Open reports about them have nothing left to look at.
+  await db
+    .update(communityReport)
+    .set({ status: 'removed', decidedBy: 'system', decidedAt: new Date() })
+    .where(and(inArray(communityReport.aboutUserId, ids), eq(communityReport.status, 'open')));
+  await db.delete(communityProfile).where(inArray(communityProfile.userId, ids));
+}

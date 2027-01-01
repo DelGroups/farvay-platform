@@ -85,6 +85,12 @@ export const PAGES = [
     summary: 'Plan a trip across Azerbaijan with real roads, nights and costs, then ask drivers and hotels for offers for all of it.',
   },
   {
+    path: '/community',
+    markdown: '/community.md',
+    title: 'Community: travellers in Azerbaijan',
+    summary: 'Photos, trip plans and tips from travellers; make the same trip as a post in one tap. Read without an account.',
+  },
+  {
     path: '/account',
     markdown: '/account.md',
     title: 'Help, sign in and your trips',
