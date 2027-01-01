@@ -69,7 +69,7 @@
   };
 
   /* ---------- the company's real data, in the shapes the panel draws ---------- */
-  const KINDS = { transfer: 'car', hotel: 'room', ticket: 'tick' };
+  const KINDS = { transfer: 'car', hotel: 'room', ticket: 'tick', tour: 'tour' };
   const LV = { economy: 1, comfort: 2, premium: 3 };
   const CAR = { sedan: 'sedan', suv: 'SUV', van: 'van' };
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -214,7 +214,102 @@
     }
     if (kind === 'room') await loadHotel();
     if (kind === 'tick') await loadTickets();
+    if (kind === 'tour') await loadTour();
     draw();
+  }
+
+  /* ---------- a tour company: private requests, its one price for each, and the tours it won (ADR 0030) ---------- */
+  const TOUR_BAGS = { cabin: 'lc', medium: 'lm', large: 'll', xl: 'lx', stroller: 'ip', sport: 'is' };
+  const minsOf = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3, 5);
+  const tourBags = (b) => {
+    const lg = {};
+    for (const [k, n] of Object.entries(b || {})) if (TOUR_BAGS[k] && n > 0) lg[TOUR_BAGS[k]] = n;
+    return lg;
+  };
+  // Minutes earlier or later than the tour's usual start (the design's "at").
+  const tourShift = (x) => {
+    const t = typeof TOUR === 'object' && TOUR[x.tour.id];
+    return t ? minsOf(x.start) - minsOf(t.days[0][0].h) : 0;
+  };
+  const tourBase = (x) => ({
+    tour: x.tour.id,
+    d: dateOff(x.day),
+    at: tourShift(x),
+    pp: x.adults,
+    ch: x.children,
+    car: x.car === 'van' ? 'van' : 'suv',
+    lang: x.lang,
+    lg: tourBags(x.bags),
+    say: x.note || '',
+  });
+  const incOf = (i) => (i ? { tk: i.tickets ? 1 : 0, ln: i.lunch ? 1 : 0, yr: i.carYear, lg: i.langs || [], nt: i.note || '' } : { tk: 0, ln: 0, yr: 2023, lg: [], nt: '' });
+  let tourIds = new Set();
+  async function loadTour() {
+    const [rq, bk] = await Promise.all([call('GET', '/api/v1/partner/tour/requests'), call('GET', '/api/v1/partner/tour/bookings')]);
+    const known = rq.requests.filter((x) => typeof TOUR === 'object' && TOUR[x.tour.id]);
+    tourIds = new Set(known.map((x) => x.id));
+    fill(
+      REQ.tour,
+      known.map((x) => safe({ id: x.id, ...tourBase(x), who: x.firstName, left: minsLeft(x.offersUntil), of: 'tourAnswer' })),
+    );
+    // S.sent tells the design which requests already have this company's price; a new entry made by the design's
+    // "Send" is sent to the server here, and taken back if the server refuses it.
+    const sent = {};
+    for (const x of known)
+      if (x.yourOffer) sent[x.id] = { az: x.yourOffer.price, ...incOf(x.yourOffer.includes), at: '', until: x.yourOffer.validUntil ? hhmm(x.yourOffer.validUntil) : '', oid: x.yourOffer.id };
+    S.sent = new Proxy(sent, {
+      set(t, k, v) {
+        t[k] = v;
+        if (S.kind === 'tour' && tourIds.has(k) && v && !v.oid) sendTour(k, v);
+        return true;
+      },
+    });
+    fill(
+      BK.tour,
+      bk.bookings
+        .filter((x) => typeof TOUR === 'object' && TOUR[x.tour.id])
+        .map((x) =>
+          safe({
+            id: x.id,
+            ...tourBase(x),
+            who: x.name,
+            ad: x.pickUp || '',
+            az: x.total || 0,
+            no: x.ref,
+            st: x.status === 'cancelled' ? 2 : x.past ? 1 : 0,
+            inc: incOf(x.includes),
+          }),
+        ),
+    );
+    if (typeof DAY === 'object') fill((DAY.tour = DAY.tour || []), []);
+    if (typeof REV === 'object') REV.tour = [];
+  }
+  const sendingTour = new Set();
+  function sendTour(id, v) {
+    if (sendingTour.has(id)) return; // one price at a time for a request
+    const back = (t) => {
+      delete S.sent[id];
+      toast(t);
+      draw(1);
+    };
+    if (!Number(v.yr)) return back('Give the car’s year');
+    if (!v.lg || !v.lg.length) return back('Choose the guide’s languages');
+    sendingTour.add(id);
+    const body = { price: Number(v.az), includes: { tickets: !!v.tk, lunch: !!v.ln, carYear: Number(v.yr), langs: v.lg } };
+    if (v.nt) body.includes.note = String(v.nt).slice(0, 200);
+    call('POST', `/api/v1/partner/tour/requests/${encodeURIComponent(id)}/offers`, body, key()).then(
+      (res) => {
+        const o = res && res.offer;
+        sendingTour.delete(id);
+        if (o && S.sent[id]) Object.assign(S.sent[id], { oid: o.id, until: o.validUntil ? hhmm(o.validUntil) : S.sent[id].until });
+      },
+      (err) => {
+        sendingTour.delete(id);
+        delete S.sent[id];
+        toast(err.message);
+        loadTour().then(draw, () => {});
+      },
+    );
   }
 
   /* ---------- a ticket seller: who comes at each time, and the code at the door ---------- */
