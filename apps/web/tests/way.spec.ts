@@ -56,6 +56,7 @@ test('a company prices the whole trip, the traveller takes it with a hotel on on
   const [a, b] = w0.parts.map((x) => x.id) as [string, string];
   const base = { carModel: 'Toyota Camry', carYear: 2023, note: '', luggageChecked: true as const };
   await expect(sendWayOffer(db, p, t.id, { ...base, total: 100, shares: { [a]: 30, [b]: 60 } })).rejects.toMatchObject({ code: 'shares_not_adding_up' });
+  await expect(sendWayOffer(db, p, t.id, { ...base, total: 1 })).rejects.toMatchObject({ code: 'share_too_small' });
   await expect(sendWayOffer(db, p, t.id, { ...base, total: 100, carYear: 2015 })).rejects.toMatchObject({ code: 'car_too_old' });
   const sent = await sendWayOffer(db, p, t.id, { ...base, total: 100, shares: { [a]: 35, [b]: 65 }, single: { [a]: 40, [b]: 70 } });
   expect(Date.parse(sent.expiresAt)).toBeLessThanOrEqual(Date.now() + 48 * 3600e3 + 1000); // prices hold 2 days
@@ -92,8 +93,13 @@ test('a company prices the whole trip, the traveller takes it with a hotel on on
   expect(g.cars).toHaveLength(2);
   expect(g.hotels).toHaveLength(1);
   // The company cannot take the price back while the traveller pays.
-  await expect(withdrawWayOffer(db, p, again.id)).rejects.toMatchObject({ code: 'offer_taken' });
-  for (const { p: pay } of g.cars) await settlePayment(db, pay.id, 'succeeded', later);
+  await expect(withdrawWayOffer(db, p, again.id, later)).rejects.toMatchObject({ code: 'offer_taken' });
+  // Nor replace it with a new price.
+  await expect(sendWayOffer(db, p, t.id, { ...base, total: 90 }, later)).rejects.toMatchObject({ code: expect.stringMatching(/^(offer_taken|trip_not_found)$/) });
+  // The way is taken only once every part is paid.
+  await settlePayment(db, g.cars[0]!.p.id, 'succeeded', later);
+  expect((await db.select().from(wayOffer).where(eq(wayOffer.id, again.id)))[0]!.status).toBe('active');
+  for (const { p: pay } of g.cars.slice(1)) await settlePayment(db, pay.id, 'succeeded', later);
   await settleHotelPayment(db, g.hotels[0]!.p.id, 'succeeded', later);
 
   const after = await tripOffers(db, me, t.id, later);

@@ -28,3 +28,10 @@ The trip planner (ADR 0026) sends every car part of a trip as an ordinary transf
 ## Consequences
 
 Migration 0039: `way_offer`, `offer.way_offer_id`, `payment.group_id`, `hotel_payment.group_id`. No money logic changed for single rides.
+
+## Review notes
+
+- A whole-way price can't be taken back or replaced while a traveller holds or has paid any of its parts. The check and the change run under the same row lock on `way_offer` that booking takes.
+- Every part gets at least 1 AZN. A share is what that part costs on its own, because a traveller may later cancel some parts within their free time and keep the others. The panel should say this to companies the next time its design changes.
+- The way counts as taken only once every part is paid. If only some parts of a group go through, the paid parts stay, and the traveller can pay the rest from the plan while the price holds. **Before a real gateway:** charge the whole group once (one charge, or authorise every part and then capture), so half a way can't be paid.
+- Companies in the area see the trip's towns and nights, so that they can price the driving days. This is new itinerary data going to companies. The privacy notice should say that a trip request shares its towns, dates and nights with the companies that may price it.

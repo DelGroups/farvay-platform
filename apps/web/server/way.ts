@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { hotelById, lastFreeDay, roomsOf } from '@/lib/hotels';
 import { townRoadByName } from '@/lib/towns';
@@ -239,9 +239,19 @@ export async function bookTrip(db: Db, userId: string, tripId: string, input: z.
         .where(and(eq(offer.wayOfferId, w.id), inArray(offer.requestId, Object.keys(w.shares))));
       if (own.length !== Object.keys(w.shares).length) throw new ApiError(409, 'offer_taken', 'Part of this whole-way price is no longer free.');
       for (const o of own) {
-        carOffers.push(o.id);
         wayParts.add(o.requestId);
+        if (o.status === 'taken') {
+          // Paid earlier in this way by this traveller (a part of the group that went through): keep it, pay the rest.
+          const [mine] = await d
+            .select({ id: booking.id })
+            .from(booking)
+            .where(and(eq(booking.offerId, o.id), eq(booking.customerId, userId), eq(booking.status, 'paid')));
+          if (!mine) throw new ApiError(409, 'offer_taken', 'Part of this whole-way price is no longer free.');
+          continue;
+        }
+        carOffers.push(o.id);
       }
+      if (!carOffers.length) throw new ApiError(409, 'already_paid', 'Every part of this whole-way price is paid.');
     }
     for (const part of input.parts) {
       if (part.k.startsWith('h')) continue;
@@ -256,12 +266,12 @@ export async function bookTrip(db: Db, userId: string, tripId: string, input: z.
       carOffers.push(o.id);
     }
 
-    const bookings: { kind: 'car' | 'hotel'; k: string | null; id: string; ref: string; total: number }[] = [];
+    const bookings: { kind: 'car' | 'hotel'; k: string | null; id: string; ref: string; total: number; minor: number }[] = [];
     for (const oid of carOffers) {
       const b = await holdOffer(d, userId, oid, { passengerName: input.passengerName, passengerPhone: input.passengerPhone }, now, { wayPart: wayParts.size > 0 });
       const p = await startPayment(d, userId, b.id, `${idem}:${b.id}`, now);
       await d.update(payment).set({ groupId: group }).where(eq(payment.id, p.id));
-      bookings.push({ kind: 'car', k: keys[b.requestId] ?? null, id: b.id, ref: b.ref, total: az(b.totalMinor) });
+      bookings.push({ kind: 'car', k: keys[b.requestId] ?? null, id: b.id, ref: b.ref, total: az(b.totalMinor), minor: b.totalMinor });
     }
     for (const part of input.parts.filter((x) => x.k.startsWith('h'))) {
       const stay = plan.stays.find((s) => s.k === part.k);
@@ -290,13 +300,13 @@ export async function bookTrip(db: Db, userId: string, tripId: string, input: z.
         now,
       );
       await d.update(hotelPayment).set({ groupId: group }).where(eq(hotelPayment.id, made.payment.id));
-      bookings.push({ kind: 'hotel', k: part.k, id: made.booking.id, ref: made.booking.ref, total: az(made.booking.totalMinor) });
+      bookings.push({ kind: 'hotel', k: part.k, id: made.booking.id, ref: made.booking.ref, total: az(made.booking.totalMinor), minor: made.booking.totalMinor });
     }
     await record(tx, 'trip', t.id, 'trip.parts_held', `user:${userId}`, { group, parts: bookings.map((b) => b.k), way: input.way });
     return {
       group,
-      bookings,
-      total: bookings.reduce((s, b) => s + b.total, 0),
+      bookings: bookings.map((b) => ({ kind: b.kind, k: b.k, id: b.id, ref: b.ref, total: b.total })),
+      total: az(bookings.reduce((s, b) => s + b.minor, 0)),
       currency: 'AZN',
       continueUrl: `/pay/sandbox/group/${group}`,
     };
@@ -384,7 +394,7 @@ export const WayOfferInput = z
     carYear: z.number().int().min(2000).max(2100),
     note: z.string().trim().max(300).default(''),
     /** Also offer each part on its own, at these prices (request id -> price). */
-    single: z.record(z.string(), z.number().positive().max(100000)).optional(),
+    single: z.record(z.string(), z.number().int().positive().max(100000)).optional(),
     /** The driver saw every bag by size on every part and it fits (Del's luggage rule). */
     luggageChecked: z.literal(true),
   })
@@ -414,6 +424,7 @@ export async function sendWayOffer(db: Db, p: Partner, tripId: string, input: z.
   const ids = parts.map((r) => r.id);
   for (const r of parts)
     if (input.carYear < (LEVEL_YEAR[r.level] ?? 2018)) throw new ApiError(422, 'car_too_old', `A ${r.level} ride needs a car from ${LEVEL_YEAR[r.level]} or newer.`);
+  if (input.total < ids.length) throw new ApiError(422, 'share_too_small', 'Every part needs at least 1 AZN.');
   let shares: number[];
   if (input.shares) {
     if (Object.keys(input.shares).length !== ids.length || !ids.every((id) => input.shares![id]))
@@ -421,6 +432,7 @@ export async function sendWayOffer(db: Db, p: Partner, tripId: string, input: z.
     shares = ids.map((id) => input.shares![id]!);
     if (shares.reduce((a, b) => a + b, 0) !== input.total) throw new ApiError(422, 'shares_not_adding_up', 'The parts must add up to the whole price.');
   } else shares = splitWhole(input.total, parts.map((r) => r.fromRules?.total ?? 0));
+  if (shares.some((x) => x < 1)) throw new ApiError(422, 'share_too_small', 'Every part needs at least 1 AZN. Give the parts their own prices.');
   if (input.single && !Object.keys(input.single).every((id) => ids.includes(id))) throw new ApiError(422, 'shares_not_matching', 'Single prices are only for this trip’s parts.');
   const holdHours = await getSetting<number>(db, 'trip.price_hold_hours');
   const firstClose = Math.min(...parts.map((r) => Date.parse(r.offersCloseAt)));
@@ -433,7 +445,9 @@ export async function sendWayOffer(db: Db, p: Partner, tripId: string, input: z.
     const old = await d
       .select()
       .from(wayOffer)
-      .where(and(eq(wayOffer.tripId, tripId), eq(wayOffer.providerId, p.company.id), eq(wayOffer.status, 'active')));
+      .where(and(eq(wayOffer.tripId, tripId), eq(wayOffer.providerId, p.company.id), eq(wayOffer.status, 'active')))
+      .for('update');
+    for (const w of old) if (await wayInUse(d, w.id, now)) throw new ApiError(409, 'offer_taken', 'The traveller is taking your current price now. It can’t be changed.');
     for (const w of old) await withdrawWay(d, w.id, `user:${p.userId}`);
     const id = newId();
     const shareMap = Object.fromEntries(ids.map((rid, i) => [rid, shares[i]! * 100]));
@@ -479,6 +493,17 @@ export async function sendWayOffer(db: Db, p: Partner, tripId: string, input: z.
   });
 }
 
+/** A part of the way is held by a traveller who is paying now, or already paid. Call it with the way row locked. */
+async function wayInUse(db: Db, id: string, now: Date) {
+  const [held] = await db
+    .select({ id: booking.id })
+    .from(booking)
+    .innerJoin(offer, eq(offer.id, booking.offerId))
+    .where(and(eq(offer.wayOfferId, id), or(eq(booking.status, 'paid'), and(eq(booking.status, 'held'), gt(booking.holdUntil, now)))))
+    .limit(1);
+  return !!held;
+}
+
 async function withdrawWay(db: Db, id: string, by: string) {
   await db.update(wayOffer).set({ status: 'withdrawn' }).where(and(eq(wayOffer.id, id), eq(wayOffer.status, 'active')));
   await record(db, 'way_offer', id, 'way_offer.withdrawn', by, {});
@@ -492,29 +517,39 @@ async function withdrawWay(db: Db, id: string, by: string) {
   }
 }
 
-export async function withdrawWayOffer(db: Db, p: Partner, id: string) {
+export async function withdrawWayOffer(db: Db, p: Partner, id: string, now = new Date()) {
   mayOffer(p);
-  const [w] = await db
-    .select()
-    .from(wayOffer)
-    .where(and(eq(wayOffer.id, id), eq(wayOffer.providerId, p.company.id)));
-  if (!w) throw notFound('way_offer');
-  if (w.status !== 'active') throw new ApiError(409, 'offer_not_active', 'This whole-way price is no longer open.');
-  // Once the traveller holds a part (they are paying now), the price stays until the hold ends.
-  const [held] = await db
-    .select({ id: booking.id })
-    .from(booking)
-    .innerJoin(offer, eq(offer.id, booking.offerId))
-    .where(and(eq(offer.wayOfferId, id), or(eq(booking.status, 'paid'), and(eq(booking.status, 'held'), gt(booking.holdUntil, new Date())))));
-  if (held) throw new ApiError(409, 'offer_taken', 'The traveller is taking this price now.');
-  await db.transaction((tx) => withdrawWay(tx as unknown as Db, id, `user:${p.userId}`));
-  return { id, status: 'withdrawn' };
+  return db.transaction(async (tx) => {
+    const d = tx as unknown as Db;
+    // The same row lock bookTrip takes, so a traveller can't start paying between the check and the withdraw.
+    const [w] = await d
+      .select()
+      .from(wayOffer)
+      .where(and(eq(wayOffer.id, id), eq(wayOffer.providerId, p.company.id)))
+      .for('update');
+    if (!w) throw notFound('way_offer');
+    if (w.status !== 'active') throw new ApiError(409, 'offer_not_active', 'This whole-way price is no longer open.');
+    // Once the traveller holds a part (they are paying now), the price stays until the hold ends.
+    if (await wayInUse(d, id, now)) throw new ApiError(409, 'offer_taken', 'The traveller is taking this price now.');
+    await withdrawWay(d, id, `user:${p.userId}`);
+    return { id, status: 'withdrawn' };
+  });
 }
 
 /** When a way's part is paid, the way is taken; its other parts were paid in the same group. */
 export async function markWayTaken(db: Db, offerId: string) {
   const [o] = await db.select().from(offer).where(eq(offer.id, offerId));
   if (!o?.wayOfferId) return;
+  // Taken only once every part is paid; until then the rest can still be paid while the price holds.
+  const [left] = await db
+    .select({ id: offer.id })
+    .from(offer)
+    .where(and(eq(offer.wayOfferId, o.wayOfferId), ne(offer.status, 'taken')))
+    .limit(1);
+  if (left) {
+    await record(db, 'way_offer', o.wayOfferId, 'way_offer.part_paid', 'system', { bookingOfferId: offerId });
+    return;
+  }
   const [w] = await db.update(wayOffer).set({ status: 'taken' }).where(and(eq(wayOffer.id, o.wayOfferId), eq(wayOffer.status, 'active'))).returning();
   if (w) await record(db, 'way_offer', w.id, 'way_offer.taken', 'system', { bookingOfferId: offerId });
 }

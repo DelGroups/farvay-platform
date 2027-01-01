@@ -44,7 +44,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const pending = rows.some((x) => x.st === 'pending');
   const tag = '<span class="tag">Test payment, no real money</span>';
   const list = `<ul>${rows.map((x) => `<li><b>${esc(x.t)}</b><span>${money(x.minor)}${pending ? '' : `, ${esc(WORD[x.st] ?? x.st)}`}</span></li>`).join('')}</ul>`;
-  if (!pending) return page('Payment', `${tag}<h1>Your trip</h1>${list}<p><a href="/plan">Back to your trip plan</a></p>`);
+  const missed = rows.some((x) => x.st !== 'succeeded' && x.st !== 'captured');
+  const why = missed
+    ? '<p>Some parts did not go through. The parts that are paid stay yours. Go back to your plan to pay the rest while the prices hold.</p>'
+    : '';
+  if (!pending) return page('Payment', `${tag}<h1>Your trip</h1>${why}${list}<p><a href="/plan">Back to your trip plan</a></p>`);
   return page(
     'Pay',
     `${tag}<h1>Pay for ${rows.length} parts of your trip</h1><p>This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Ride2Room. Each part is paid on its own, so cancelling one later gives back only its own amount.</p>${list}<p class="sum">${money(total)}</p>
