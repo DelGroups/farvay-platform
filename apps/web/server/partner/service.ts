@@ -209,6 +209,8 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
     const [c] = await db.select().from(partnerCar).where(and(eq(partnerCar.id, input.carId), eq(partnerCar.providerId, p.company.id), ne(partnerCar.status, 'removed')));
     if (!c) throw notFound('car');
     if (c.car !== r.car) throw new ApiError(422, 'car_type_differs', `This request is for a ${r.car}.`);
+    const rank: Record<string, number> = { economy: 0, comfort: 1, premium: 2 };
+    if ((rank[c.level] ?? 0) < (rank[r.level] ?? 0)) throw new ApiError(422, 'car_level_differs', `This request is for ${r.level} or better.`);
     input = { ...input, carModel: c.model.split(',')[0]!.trim().slice(0, 60), carYear: c.year };
   }
   // The car must meet the level the traveller asked for (approved classes: Economy 2018+, Comfort 2021+, Premium 2024+).

@@ -48,6 +48,8 @@ test('an offer shows its listed car’s checked photos to the traveller it answe
   await expect(sendOffer(db, other, r1.id, { total: 30, carModel: 'x', carYear: 2023, carId: car.id, payOnSite: false })).rejects.toMatchObject({ status: 404 });
   const van = await addCar(db, owner, { model: 'Mercedes Vito', plate: `90-OV-${Date.now() % 1000}`, year: 2023, car: 'van', level: 'comfort' });
   await expect(sendOffer(db, owner, r1.id, { total: 30, carModel: 'x', carYear: 2023, carId: van.id, payOnSite: false })).rejects.toMatchObject({ code: 'car_type_differs' });
+  const cheap = await addCar(db, owner, { model: 'Hyundai Accent', plate: `90-OE-${Date.now() % 1000}`, year: 2023, car: 'sedan', level: 'economy' });
+  await expect(sendOffer(db, owner, r1.id, { total: 30, carModel: 'x', carYear: 2023, carId: cheap.id, payOnSite: false })).rejects.toMatchObject({ code: 'car_level_differs' });
 
   // The car's own model and year go on the offer; before the team's check, no photo shows.
   const o = await sendOffer(db, owner, r1.id, { total: 30, carModel: 'Anything', carYear: 2021, carId: car.id, payOnSite: false });
