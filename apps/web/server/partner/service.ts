@@ -151,7 +151,8 @@ export async function openRequests(db: Db, p: Partner, now = new Date()) {
     ? await db
         .select()
         .from(offer)
-        .where(and(eq(offer.providerId, p.company.id), inArray(offer.requestId, rows.map((r) => r.id))))
+        // A part's share of a whole-way price (ADR 0040) is not the company's price for that ride alone.
+        .where(and(eq(offer.providerId, p.company.id), inArray(offer.requestId, rows.map((r) => r.id)), isNull(offer.wayOfferId)))
     : [];
   // The price the company's own rules put on each request, ready to send (ADR 0035). Worked out here, never in the page.
   const set = await loadRules(db, p.company.id);
@@ -208,7 +209,7 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
   const [already] = await db
     .select()
     .from(offer)
-    .where(and(eq(offer.requestId, r.id), eq(offer.providerId, p.company.id), inArray(offer.status, ['active', 'held', 'taken'])));
+    .where(and(eq(offer.requestId, r.id), eq(offer.providerId, p.company.id), isNull(offer.wayOfferId), inArray(offer.status, ['active', 'held', 'taken'])));
   if (already) throw new ApiError(409, 'already_offered', 'You already sent a price for this request. Withdraw it first to send a new one.');
   const luggage = r.luggage ? { luggageChecked: r.luggage } : {};
   const o = r.mode === 'now' ? await takeRideNow(db, r, p, input, now, luggage) : await insertOffer(db, r, p.company.id, input, `user:${p.userId}`, now, luggage);
@@ -290,6 +291,10 @@ export async function insertOffer(
   const freeWait = await getSetting<number>(db, /airport|gyd/i.test(r.fromPlace) ? 'transfer.free_wait_minutes.airport' : 'transfer.free_wait_minutes.elsewhere');
   const id = newId();
   const totalMinor = Math.round(input.total * 100);
+  // A part of a trip from the planner: the price holds for two days, so a whole trip can be chosen together (ADR 0040).
+  const usual = Math.max(r.offersCloseAt.getTime(), now.getTime()) + 24 * 3600e3;
+  const holdHours = r.tripId ? await getSetting<number>(db, 'trip.price_hold_hours') : 0;
+  const expiresAt = new Date(r.tripId ? Math.min(usual, now.getTime() + holdHours * 3600e3) : usual);
   const [o] = await db
     .insert(offer)
     .values({
@@ -305,7 +310,7 @@ export async function insertOffer(
       // Ride now: free to cancel for a few minutes only, then the driver is on the way (ADR 0032).
       freeCancelUntil: r.mode === 'now' ? new Date(now.getTime() + NOW_FREE_CANCEL_MS) : new Date(r.pickupAt.getTime() - freeCancelHours * 3600e3),
       visibleAt: now,
-      expiresAt: new Date(Math.max(r.offersCloseAt.getTime(), now.getTime()) + 24 * 3600e3),
+      expiresAt,
       status: 'active',
       auto,
     })

@@ -23,6 +23,9 @@ export const DEFAULT_SETTINGS: Record<string, unknown> = {
   'assistant.paid_per_day_all': 500,
   'transfer.hold_minutes': 15,
   'transfer.free_cancel_hours': 24,
+  // The trip planner (ADR 0040): prices on a trip hold 2 days; a whole-way price starts this much under the parts.
+  'trip.price_hold_hours': 48,
+  'trip.way_less_percent': 10,
   'transfer.free_wait_minutes.airport': 60,
   'transfer.free_wait_minutes.elsewhere': 15,
   'transfer.sample_bidders': true,

@@ -32,6 +32,7 @@ export async function record(
     | 'partner_car'
     | 'partner_driver'
     | 'review'
+    | 'way_offer'
     | 'support_case'
     | 'knowledge_note'
     | 'price_offer',

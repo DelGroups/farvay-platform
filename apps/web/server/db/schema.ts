@@ -169,9 +169,38 @@ export const offer = pgTable(
     status: text('status').notNull(), // active | held | taken | withdrawn | expired
     /** Sent by the company's automatic price rules, without a person looking at the luggage first. */
     auto: boolean('auto').notNull().default(false),
+    /** This part's share of one company's price for the whole trip (ADR 0040): taken only together with the way's other parts. */
+    wayOfferId: text('way_offer_id'),
     createdAt: created(),
   },
   (t) => [index('offer_request').on(t.requestId)],
+);
+
+/** One company's price for every car part of a trip (ADR 0040). Each part carries a whole-manat share in `offer` rows. */
+export const wayOffer = pgTable(
+  'way_offer',
+  {
+    id: id(),
+    tripId: text('trip_id')
+      .notNull()
+      .references(() => trip.id),
+    providerId: text('provider_id')
+      .notNull()
+      .references(() => provider.id),
+    totalMinor: integer('total_minor').notNull(),
+    currency: text('currency').notNull(),
+    /** request id -> share in minor units; the shares add up to the total. */
+    shares: jsonb('shares').$type<Record<string, number>>().notNull(),
+    carModel: text('car_model').notNull(),
+    carYear: integer('car_year').notNull(),
+    note: text('note').notNull().default(''),
+    /** The company also sent each part on its own, at its own prices. */
+    sep: boolean('sep').notNull().default(false),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    status: text('status').notNull(), // active | taken | withdrawn
+    createdAt: created(),
+  },
+  (t) => [index('way_offer_trip').on(t.tripId)],
 );
 
 export const booking = pgTable(
@@ -212,6 +241,8 @@ export const payment = pgTable('payment', {
   currency: text('currency').notNull(),
   idempotencyKey: text('idempotency_key').notNull().unique(),
   status: text('status').notNull(), // pending | succeeded | failed | refunded | voided (the hold was cancelled before the money came)
+  /** Paid on one page together with the other payments of the same group (several parts of a trip, ADR 0040). */
+  groupId: text('group_id'),
   createdAt: created(),
 });
 
@@ -274,6 +305,8 @@ export const hotelPayment = pgTable('hotel_payment', {
   /** pending | captured | authorized | verified | voided | failed | refunded | partly_refunded */
   status: text('status').notNull(),
   refundedMinor: integer('refunded_minor').notNull().default(0),
+  /** Paid on one page together with the other payments of the same group (ADR 0040). */
+  groupId: text('group_id'),
   createdAt: created(),
 });
 

@@ -4,6 +4,7 @@ import { booking, offer, payment, transferRequest } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId } from '../ids';
+import { markWayTaken } from '../way';
 
 /**
  * Payments behind one interface (ADR 0002). Only the sandbox gateway exists until Del names the real one.
@@ -94,6 +95,7 @@ export async function settlePayment(db: Db, paymentId: string, outcome: 'succeed
       await record(tx, 'booking', b.id, 'booking.paid', `gateway:${p.gateway}`, { paymentId: p.id });
       await tx.update(offer).set({ status: 'taken' }).where(eq(offer.id, b.offerId));
       await record(tx, 'offer', b.offerId, 'offer.taken', 'system', { bookingId: b.id });
+      await markWayTaken(tx as unknown as Db, b.offerId);
       await tx.update(transferRequest).set({ status: 'booked' }).where(eq(transferRequest.id, b.requestId));
       await record(tx, 'request', b.requestId, 'request.booked', 'system', { bookingId: b.id });
     }
