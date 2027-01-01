@@ -125,3 +125,14 @@ test('on a phone the Baku scene layers stay flat, so Safari does not run out of 
   const lamps = await page.locator('#scene .lamp.show').evaluateAll((els) => els.map((e) => getComputedStyle(e).opacity));
   if (phone) for (const o of lamps) expect(o).toBe('0');
 });
+
+test('the privacy page tells drivers that their company sees them only while at work', async ({ request }) => {
+  const html = await (await request.get('/account')).text();
+  expect(html).toContain('If you drive for a company');
+  expect(html).toContain('we delete the place within an hour');
+});
+
+test('the partner panel drops the sample week sum once real data is there', async ({ request }) => {
+  // The route changes the design's exact text; if a new design import changes it, this fails instead of the sample staying.
+  expect(await (await request.get('/partner')).text()).toContain("${window.PANEL_LIVE?0:S.kind==='room'");
+});
