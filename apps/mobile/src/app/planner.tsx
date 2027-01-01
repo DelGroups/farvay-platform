@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Card, Chip, Hair, Icon, MainButton, Note, Screen, Stepper, T, TopBar, s } from '@/components/ui';
@@ -6,7 +6,7 @@ import { api, uuid } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { bakuIso, dayLabel } from '@/lib/format';
 import { addDays } from '@/lib/hotels';
-import { driveWords, placeName, planEnd, PLANNER_PLACES, RIDE_TIMES, roadOf, suggestRooms, tripBody, type PlanForm, type Places, type Stop } from '@/lib/planner';
+import { driveWords, placeName, planEnd, PLANNER_PLACES, RIDE_TIMES, roadOf, stopsFromRoute, suggestRooms, tripBody, type PlanForm, type Places, type Stop } from '@/lib/planner';
 import { C, R } from '@/lib/theme';
 import { useApi } from '@/lib/useApi';
 import { useSignedIn } from '@/lib/useSignedIn';
@@ -20,6 +20,7 @@ const BAGS = [['cabin', 'Cabin bags'], ['medium', 'Medium suitcases'], ['large',
  * plan then opens with each part's offers, to open, compare and choose like any other offer.
  */
 export default function Planner() {
+  const { route } = useLocalSearchParams<{ route?: string }>();
   const { me } = useAuth();
   const signedIn = useSignedIn();
   const where = useApi<Places>('/api/v1/trips/places');
@@ -34,7 +35,10 @@ export default function Planner() {
     children: 0,
     childAges: [],
     rooms: 1,
-    stops: [{ town: 'baku', nights: 2, hotel: true, level: 'mid' }],
+    stops: (() => {
+      const from = typeof route === 'string' ? stopsFromRoute(route) : [];
+      return from.length ? from : [{ town: 'baku', nights: 2, hotel: true, level: 'mid' as const }];
+    })(),
     arrive: true,
     arriveAt: '13:00',
     leave: true,

@@ -82,3 +82,14 @@ export const driveWords = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}
 /** Rooms we suggest first: two people to a room. The traveller can change it. */
 export const suggestRooms = (adults: number) => Math.min(4, Math.max(1, Math.ceil(adults / 2)));
 export const RIDE_TIMES = ['07:00', '10:00', '13:00', '16:00', '19:00'] as const;
+
+/** A shared plan's route ("baku2-sheki1", as Lobby posts carry it) as planner stops; unknown towns are left out. */
+export function stopsFromRoute(route: string): Stop[] {
+  const ids = new Set(PLANNER_PLACES.map((p) => p.id));
+  return route
+    .toLowerCase()
+    .split('-')
+    .map((part) => /^([a-z]+)(\d*)$/.exec(part.trim()))
+    .filter((m): m is RegExpExecArray => Boolean(m && ids.has(m[1]!)))
+    .map((m) => ({ town: m[1]!, nights: Math.min(9, Math.max(1, Number(m[2] || 1))), hotel: true, level: 'mid' as const }));
+}

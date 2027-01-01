@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,7 +16,8 @@ const SVC: Record<string, string> = { transfer: 'Ride', hotel: 'Hotel', ticket: 
  */
 export default function Chista() {
   const [msgs, setMsgs] = useState<Msg[]>([{ who: 'chista', text: 'Hello, I am Chista. Tell me what you need in Baku, in one sentence: a ride, a hotel or tickets. For example: "Car from the airport to Old City tomorrow at 14:30, 2 people".' }]);
-  const [text, setText] = useState('');
+  const { ask } = useLocalSearchParams<{ ask?: string }>();
+  const [text, setText] = useState(typeof ask === 'string' ? ask.slice(0, 300) : '');
   const [busy, setBusy] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
 
