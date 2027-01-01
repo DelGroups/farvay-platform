@@ -26,8 +26,8 @@ export function T({ size = 15, w = 400, color = C.ink, style, children, lines, c
 
 /* ---------- icons ---------- */
 
-export function Icon({ name, size = 24, color = C.ink, width = 1.8 }: { name: IconName; size?: number; color?: string; width?: number }) {
-  const xml = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+export function Icon({ name, size = 24, color = C.ink, width = 1.8, fill = 'none' }: { name: IconName; size?: number; color?: string; width?: number; fill?: string }) {
+  const xml = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
   return <SvgXml xml={xml} width={size} height={size} accessibilityElementsHidden importantForAccessibility="no" />;
 }
 

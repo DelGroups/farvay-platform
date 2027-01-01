@@ -36,11 +36,12 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
   const method = opts.method ?? 'GET';
   const headers: Record<string, string> = { accept: 'application/json' };
   if (token) headers.authorization = `Bearer ${token}`;
-  if (opts.body !== undefined) headers['content-type'] = 'application/json';
+  const form = typeof FormData !== 'undefined' && opts.body instanceof FormData;
+  if (opts.body !== undefined && !form) headers['content-type'] = 'application/json';
   if (method !== 'GET') headers['idempotency-key'] = opts.idempotencyKey ?? uuid();
   let res: Response;
   try {
-    res = await fetch(API_BASE + path, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body), signal: opts.signal });
+    res = await fetch(API_BASE + path, { method, headers, body: opts.body === undefined ? undefined : form ? (opts.body as FormData) : JSON.stringify(opts.body), signal: opts.signal });
   } catch {
     throw new ApiError(0, 'offline', 'No connection. Check your internet and try again.');
   }

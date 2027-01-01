@@ -41,3 +41,9 @@ test('the fallback towns match the site planner towns', () => {
   const ids = [...block.matchAll(/^  ([a-z]+): \{/gm)].map((m) => m[1]);
   assert.deepEqual(PLANNER_PLACES.map((p) => p.id), ids);
 });
+
+test('a Lobby route becomes planner stops', async () => {
+  const { stopsFromRoute } = await import('../src/lib/planner.ts');
+  assert.deepEqual(stopsFromRoute('baku2-sheki1-mars3-gabala0').map((s) => [s.town, s.nights]), [['baku', 2], ['sheki', 1], ['gabala', 1]]);
+  assert.deepEqual(stopsFromRoute('Sheki').map((s) => s.town), ['sheki']);
+});
