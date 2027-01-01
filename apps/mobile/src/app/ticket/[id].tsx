@@ -1,0 +1,88 @@
+import * as Brightness from 'expo-brightness';
+import { Image } from 'expo-image';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Platform, View } from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
+import { Badge, Card, Loading, Note, Screen, T, TopBar } from '@/components/ui';
+import { api } from '@/lib/api';
+import { dayLabel } from '@/lib/format';
+import { photoFor } from '@/lib/images';
+import { savedTickets, saveTickets, type SavedTicket } from '@/lib/store';
+import { C } from '@/lib/theme';
+import type { TicketOrder } from '@/lib/types';
+
+/** A ticket order. Paid codes are saved on the phone, so the ticket opens at the gate with no internet. */
+export default function TicketScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [order, setOrder] = useState<TicketOrder | null>(null);
+  const [saved, setSaved] = useState<SavedTicket[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const local = (await savedTickets()).filter((t) => t.orderId === id);
+    setSaved(local);
+    try {
+      const r = await api<{ order: TicketOrder }>(`/api/v1/tickets/orders/${id}`);
+      setOrder(r.order);
+      setErr(null);
+      const paid = r.order.tickets.filter((t) => t.code);
+      if (paid.length) {
+        const list = paid.map((t) => ({ orderId: r.order.id, ref: r.order.ref, place: t.place.name, placeId: t.place.id, day: t.day, time: t.time, people: t.people, code: t.code!, savedAt: new Date().toISOString() }));
+        await saveTickets(list);
+        setSaved(list);
+      }
+    } catch (e) {
+      if (!local.length) setErr((e as Error).message);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    const t = setTimeout(load, 0);
+    return () => clearTimeout(t);
+  }, [load]);
+
+  // The screen gets brighter by itself while the code shows, so the gate scanner reads it; back to normal on leaving.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'web' || !saved.length) return;
+      let before: number | null = null;
+      Brightness.getBrightnessAsync()
+        .then((b) => {
+          before = b;
+          return Brightness.setBrightnessAsync(1);
+        })
+        .catch(() => {});
+      return () => {
+        if (before != null) Brightness.setBrightnessAsync(before).catch(() => {});
+      };
+    }, [saved.length]),
+  );
+
+  const waiting = order?.status === 'awaiting_payment';
+  return (
+    <Screen header={<TopBar title="Your ticket" />} >
+      {!order && !saved.length && !err ? <Loading /> : null}
+      {err ? <Note tone="bad">{err}</Note> : null}
+      {saved.map((t) => (
+        <Card key={t.code}>
+          <Image source={photoFor(t.placeId)} style={{ height: 120 }} contentFit="cover" />
+          <View style={{ padding: 20, gap: 14, alignItems: 'center' }}>
+            <View style={{ alignSelf: 'stretch', gap: 2 }}>
+              <T size={24} w={700}>{t.place}</T>
+              <T size={15} color={C.muted}>{`${dayLabel(t.day)}${t.time ? ` · entry ${t.time}` : ''} · ${t.people} ${t.people === 1 ? 'person' : 'people'}`}</T>
+            </View>
+            <View accessible accessibilityLabel={`Entry code ${t.code}`} style={{ padding: 12, backgroundColor: C.white }}>
+              <QRCode value={t.code} size={168} color={C.ink} backgroundColor={C.white} />
+            </View>
+            <T size={20} w={700} style={{ letterSpacing: 2 }}>{t.code}</T>
+            <Badge label="Works without internet" tone="ok" icon="check" />
+          </View>
+        </Card>
+      ))}
+      {saved.length ? <T size={15} color={C.muted} center>Show this at the gate. The screen gets brighter by itself.</T> : null}
+      {waiting ? <Note tone="gold">Not paid yet. If the payment page closed before you paid, the order ends by itself and nothing is charged; buy the tickets again. The codes show here once a payment goes through.</Note> : null}
+      {order && !waiting && !saved.length ? <Note>{`This order is ${order.status.replace(/_/g, ' ')}.`}</Note> : null}
+    </Screen>
+  );
+}

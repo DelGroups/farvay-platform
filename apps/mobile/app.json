@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Ride2Room",
+    "slug": "ride2room",
+    "scheme": "ride2room",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.ride2room.app",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Ride2Room uses your location as the pickup point and to show where you are on the map. It is not stored."
+      }
+    },
+    "android": {
+      "package": "com.ride2room.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-font",
+      "expo-image",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Ride2Room uses your location as the pickup point and to show where you are on the map. It is not stored."
+        }
+      ]
+    ],
+    "experiments": { "typedRoutes": false },
+    "extra": {
+      "apiBase": "https://ride2room.com"
+    }
+  }
+}
