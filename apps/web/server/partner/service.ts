@@ -5,7 +5,7 @@ import { areaOf, loadRules, priceFromRules, readyCars } from './rules';
 import { plainTrip, tripName } from '@/lib/trip';
 import { sandboxCodes } from '../auth';
 import type { Db } from '../db';
-import { booking, offer, partnerApplication, partnerMember, provider, setting, transferRequest, user } from '../db/schema';
+import { booking, event, offer, partnerApplication, partnerMember, provider, setting, transferRequest, user } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { ridesOf } from './ride';
@@ -328,6 +328,7 @@ export async function myBookings(db: Db, p: Partner) {
     .where(and(eq(offer.providerId, p.company.id), inArray(booking.status, ['paid', 'completed', 'cancelled'])))
     .orderBy(asc(transferRequest.pickupAt));
   const rides = await ridesOf(db, p.company.id);
+  const history = await bookingHistory(db, rows.map(({ b, o }) => ({ bookingId: b.id, offerId: o.id, customer: b.customerId })));
   return rows.map(({ b, o, r }) => ({
     id: b.id,
     ref: b.ref,
@@ -342,7 +343,58 @@ export async function myBookings(db: Db, p: Partner) {
     passenger: b.status === 'paid' || b.status === 'completed' ? { name: b.passengerName, phone: b.passengerPhone } : null,
     /** Who drives which car, and how far the ride is (never the traveller's code). */
     driveBy: (({ step, carId, driverId, leg }) => ({ step, carId, driverId, leg }))(rides.get(b.id) ?? { step: null, carId: null, driverId: null, leg: null }),
+    /** What happened, oldest first, from the append-only events (words only: no codes, no personal data). */
+    history: history.get(b.id) ?? [],
   }));
+}
+
+const HISTORY_WORDS: Record<string, string> = {
+  'offer.sent': 'Offer sent',
+  'booking.held': 'The traveller chose this offer',
+  'booking.paid': 'Paid by the traveller to Ride2Room',
+  'booking.luggage_confirmed': 'Bags confirmed: they fit',
+  'booking.luggage_does_not_fit': 'Bags said not to fit: support calls about another car',
+  'booking.ride_assigned': 'Given to a driver and car',
+  'booking.ride_reassigned': 'Driver or car changed',
+  'booking.ride_on_way': 'Driver on the way',
+  'booking.ride_arrived': 'Driver at the pickup',
+  'booking.ride_on_board': 'Traveller on board',
+  'booking.ride_leg_done': 'First road done, way back next',
+  'booking.ride_done': 'Ride done',
+  'booking.ride_wrong_code': 'A wrong traveller code was typed',
+  'booking.cancelled': 'Cancelled',
+};
+
+/**
+ * A booking's story for the company, from the event table (ADR 0005: history is append-only). Who did it is told as
+ * "you" (anyone on the company), "the traveller" or "Ride2Room"; never a code, a phone number or an email.
+ */
+export async function bookingHistory(db: Db, items: { bookingId: string; offerId: string; customer: string | null }[]) {
+  const out = new Map<string, { text: string; by: 'company' | 'traveller' | 'ride2room'; at: string }[]>();
+  if (!items.length) return out;
+  const ofBooking = new Map(items.map((i) => [i.bookingId, i]));
+  const byOffer = new Map(items.map((i) => [i.offerId, i]));
+  const rows = await db
+    .select()
+    .from(event)
+    .where(
+      or(
+        and(eq(event.entity, 'booking'), inArray(event.entityId, [...ofBooking.keys()])),
+        and(eq(event.entity, 'offer'), eq(event.type, 'offer.sent'), inArray(event.entityId, [...byOffer.keys()])),
+      ),
+    )
+    .orderBy(asc(event.at));
+  for (const e of rows) {
+    const it = e.entity === 'booking' ? ofBooking.get(e.entityId) : byOffer.get(e.entityId);
+    let text = HISTORY_WORDS[e.type];
+    if (!it || !text) continue;
+    if (e.type === 'offer.sent' && e.data && (e.data as { auto?: boolean }).auto) text = 'Offer sent automatically by your prices';
+    const by = e.actor === `user:${it.customer}` ? 'traveller' : e.actor.startsWith('user:') || e.actor.startsWith('provider:') ? 'company' : 'ride2room';
+    const list = out.get(it.bookingId) ?? [];
+    list.push({ text, by, at: e.at.toISOString() });
+    out.set(it.bookingId, list);
+  }
+  return out;
 }
 
 export const LuggageAnswer = z.object({ fits: z.boolean() }).strict();

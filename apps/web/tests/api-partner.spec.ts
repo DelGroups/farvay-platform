@@ -130,6 +130,11 @@ test('a company prices a request, the traveller books it, the company sees the b
   const won = ours((await (await company.get('/api/v1/partner/bookings')).json()).bookings);
   expect(won).toHaveLength(1);
   expect(won[0]).toMatchObject({ ref: booking.ref, status: 'paid', total: 21.5, passenger: { name: 'Sam Rivera', phone: '+1 202 555 0143' } });
+  // Its history, from the events: words only, oldest first.
+  const history = (won[0] as unknown as { history: { text: string; by: string }[] }).history;
+  expect(history.map((h) => h.text)).toEqual(['Offer sent', 'The traveller chose this offer', 'Paid by the traveller to Ride2Room']);
+  expect(history[1]?.by).toBe('traveller');
+  expect(JSON.stringify(history)).not.toMatch(/Sam Rivera|0143|@/);
   expect((await (await company.get('/api/v1/partner/offers')).json()).offers.find((o: { id: string }) => o.id === offer.id)).toMatchObject({ status: 'taken' });
 
   // A taken price cannot be withdrawn; a stranger cannot touch the company's offer either.
