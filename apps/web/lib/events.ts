@@ -1,3 +1,4 @@
+import { cityMoment } from './destinations';
 /*
  * Seats and places for events (ADR 0036). The sample "already sold" seats are worked out exactly as the approved page
  * does it, so the page and the server agree; seats sold through Ride2Room are taken on top of them.
@@ -74,7 +75,7 @@ export const seatLabel = (s: Seat) => `${s.partName}, row ${s.row}, seat ${s.num
 export const bandName = (b: Band) => BAND[b];
 
 /** When a session starts (Baku is UTC+4 all year). */
-export const sessionStart = (e: EventItem, si: number) => new Date(`${e.ses[si]![0]}T${e.ses[si]![1]}:00+04:00`);
+export const sessionStart = (e: EventItem, si: number) => cityMoment(null, e.ses[si]![0], e.ses[si]![1]);
 
 /** Until when a ticket for this session can be cancelled, or null when it cannot. */
 export function eventCancelUntil(e: EventItem, si: number) {

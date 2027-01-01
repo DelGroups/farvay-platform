@@ -6,6 +6,7 @@ import { booking, serviceText, transferRequest } from '../db/schema';
 import { record } from '../events';
 import { newId } from '../ids';
 import { travellerRide } from '../partner/ride';
+import { cityOf } from '@/lib/destinations';
 
 /*
  * Service-day text messages (ADR 0020; Del 2026-12-24: SMS and push on the day of the service).
@@ -48,7 +49,7 @@ export function toE164(raw: string | null | undefined): string | null {
 }
 
 const bakuTime = (d: Date) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+  new Intl.DateTimeFormat('en-GB', { timeZone: cityOf().zone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
 
 /**
  * Names and plates are typed by the company and go out under Ride2Room's name, so only plain words pass: no links,

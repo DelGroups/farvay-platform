@@ -8,6 +8,7 @@ import { ApiError } from '../errors';
 import { record } from '../events';
 import { newId, newRef } from '../ids';
 import { getSetting } from '../settings';
+import { cityMoment } from '@/lib/destinations';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -39,13 +40,13 @@ export async function airportCar(db: Db, people: number, luggage: Luggage) {
 }
 
 /** Midday on the arrival day, Baku time: a placeholder the flight's landing time replaces. */
-const arrivalDay = (checkIn: string) => new Date(`${checkIn}T12:00:00+04:00`);
+const arrivalDay = (checkIn: string) => cityMoment(null, checkIn, '12:00');
 
 /** The car may be cancelled for free until this many hours before the arrival day starts (the transfer rule). */
 export async function carFreeUntil(db: Db | Tx, checkIn: string) {
   const set = await getSetting<number>(db as Db, 'transfer.free_cancel_hours');
   const hours = Number.isFinite(set) ? set : 24; // never "free forever" if the setting is missing
-  return new Date(new Date(`${checkIn}T00:00:00+04:00`).getTime() - hours * 3600_000);
+  return new Date(cityMoment(null, checkIn).getTime() - hours * 3600_000);
 }
 
 /** Books the ride for a confirmed stay that has a car, once. Runs inside the transaction that confirms the stay. */

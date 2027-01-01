@@ -10,6 +10,7 @@ import { createPriceRequest, PriceRequestInput } from './hotels/service';
 import { CONTACT } from './reviews';
 import { newId, newRef } from './ids';
 import { createRequest, LuggageInput, OPEN_REQUESTS_MAX, RequestInput } from './transfers/service';
+import { cityIso } from '@/lib/destinations';
 
 /*
  * "Get offers for all" on the trip planner (ADR 0026): one call asks for the whole trip. Every car ride becomes an
@@ -86,7 +87,7 @@ export const TripInput = z
   });
 export type TripInput = z.infer<typeof TripInput>;
 
-const bakuPickup = (d: string, t: string) => `${d}T${t}:00+04:00`;
+const pickupIn = (d: string, t: string) => cityIso(null, d, t);
 const HOTEL_STARS = { low: HOTEL_LEVELS.low.stars, mid: HOTEL_LEVELS.mid.stars, top: HOTEL_LEVELS.top.stars } as const;
 
 export async function createTrip(db: Db, userId: string, input: TripInput, now = new Date()) {
@@ -99,7 +100,7 @@ export async function createTrip(db: Db, userId: string, input: TripInput, now =
     RequestInput.parse({
       from: PLACES[r.from],
       to: PLACES[r.to],
-      pickupAt: bakuPickup(r.day, r.at),
+      pickupAt: pickupIn(r.day, r.at),
       car: input.car,
       level: input.level,
       people,
@@ -113,7 +114,7 @@ export async function createTrip(db: Db, userId: string, input: TripInput, now =
       from: PLACES[d.town],
       hours: d.hours,
       outsideCity: d.outsideCity,
-      pickupAt: bakuPickup(d.day, d.at),
+      pickupAt: pickupIn(d.day, d.at),
       car: input.car,
       level: input.level,
       people,
