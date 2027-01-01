@@ -3,6 +3,7 @@ import { code, person } from './admin-person';
 
 // These tests shorten the server's shared admin session limits for a few seconds. Any other admin test running
 // at the same time would see its panel close, so the 'timing' project runs this file only after all others.
+// The last test removes every other owner, so it must stay last (tests in one file run in order).
 
 test('the server closes the panel when unused or too long, and asks the device again for sensitive steps', async ({ browser }) => {
   const ctx = await browser.newContext();
@@ -63,5 +64,21 @@ test('the background check does not keep an unused panel open', async ({ browser
     expect(await p.run('confirmDevice')).toBe('ok');
     expect((await set({ 'session.idleMinutes': 30 })).status()).toBe(200);
   }
+  await ctx.close();
+});
+
+test('the last owner can never be lowered or removed', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const owner = await person(ctx, 'limits@demo-admin.example');
+  await owner.signIn();
+  expect(await owner.run('addDevice')).toBe('ok');
+  const staff = (await (await owner.api.get('/api/v1/admin/staff')).json()).staff as { id: string; email: string; role: string }[];
+  const self = staff.find((s) => s.email === 'limits@demo-admin.example');
+  for (const s of staff.filter((x) => x.role === 'owner' && x.id !== self!.id))
+    expect((await owner.page.request.delete(`/api/v1/admin/staff/${s.id}`)).status()).toBe(200);
+  const lower = await owner.api.patch(`/api/v1/admin/staff/${self!.id}`, { role: 'support' });
+  expect(lower.status()).toBe(409);
+  expect(await code(lower)).toBe('last_owner');
+  expect(await code(await owner.page.request.delete(`/api/v1/admin/staff/${self!.id}`))).toBe('last_owner');
   await ctx.close();
 });

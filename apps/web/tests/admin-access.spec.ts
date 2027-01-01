@@ -3,7 +3,8 @@ import { code, person } from './admin-person';
 
 // The admin panel's locks, on the server (ADR 0010): email code, then the device; roles on every call;
 // backup codes and recovery; the last owner stays; a real owner never opens with the sample code.
-// The two tests that shorten the shared session limits are in admin-timing.spec.ts, run after all others.
+// The tests that shorten the shared session limits, and the one that removes every other owner, are in
+// admin-timing.spec.ts, run after all others.
 
 
 test.beforeEach(({}, info) => test.skip(info.project.name === 'phone', 'server rules: one size is enough'));
@@ -302,18 +303,3 @@ test('a test team sees and changes only test people', async ({ browser }) => {
 });
 
 // Last: it removes every other test owner.
-test('the last owner can never be lowered or removed', async ({ browser }) => {
-  const ctx = await browser.newContext();
-  const owner = await person(ctx, 'limits@demo-admin.example');
-  await owner.signIn();
-  expect(await owner.run('addDevice')).toBe('ok');
-  const staff = (await (await owner.api.get('/api/v1/admin/staff')).json()).staff as { id: string; email: string; role: string }[];
-  const self = staff.find((s) => s.email === 'limits@demo-admin.example');
-  for (const s of staff.filter((x) => x.role === 'owner' && x.id !== self!.id))
-    expect((await owner.page.request.delete(`/api/v1/admin/staff/${s.id}`)).status()).toBe(200);
-  const lower = await owner.api.patch(`/api/v1/admin/staff/${self!.id}`, { role: 'support' });
-  expect(lower.status()).toBe(409);
-  expect(await code(lower)).toBe('last_owner');
-  expect(await code(await owner.page.request.delete(`/api/v1/admin/staff/${self!.id}`))).toBe('last_owner');
-  await ctx.close();
-});
