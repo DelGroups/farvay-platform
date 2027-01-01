@@ -1,10 +1,10 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { ReviewList } from '@/components/Reviews';
 import { Badge, Card, Field, Hair, Loading, MainButton, Note, Screen, SoftButton, Star, T, TopBar, s } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, uuid } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { azn, bakuTime, dayLabel } from '@/lib/format';
 import { facilityName, hotelPath, nightsBetween, openAnswers, priceRequestPath, type HotelDetail, type PriceRequest } from '@/lib/hotels';
@@ -35,6 +35,8 @@ export default function HotelOffer() {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // One key per choice: a retry after a lost answer returns the first booking, not "offer taken".
+  const key = useRef<{ body: string; key: string } | null>(null);
   const guest = name.trim() || me?.name || '';
   const nights = stay ? nightsBetween(stay.checkIn, stay.checkOut) : 0;
   const rank = a ? open.indexOf(a) : -1;
@@ -46,10 +48,21 @@ export default function HotelOffer() {
     setBusy(true);
     setErr(null);
     try {
-      const r = await api<{ booking: { id: string }; continueUrl: string }>('/api/v1/hotels/bookings', {
-        method: 'POST',
-        body: { hotelId: a.hotel.id, room: a.room, rate: a.rate, stay: { checkIn: stay.checkIn, checkOut: stay.checkOut, adults: stay.adults }, payAtHotel, priceOfferId: a.id, guestName: guest, guestEmail: me?.email, expectedTotal: a.total },
-      });
+      // The whole stay the hotel priced: children and rooms too, not only adults.
+      const body = {
+        hotelId: a.hotel.id,
+        room: a.room,
+        rate: a.rate,
+        stay: { checkIn: stay.checkIn, checkOut: stay.checkOut, adults: stay.adults, childAges: stay.childAges ?? [], rooms: stay.rooms ?? 1 },
+        payAtHotel,
+        priceOfferId: a.id,
+        guestName: guest,
+        ...(me?.email ? { guestEmail: me.email } : {}),
+        expectedTotal: a.total,
+      };
+      const text = JSON.stringify(body);
+      if (key.current?.body !== text) key.current = { body: text, key: uuid() };
+      const r = await api<{ booking: { id: string }; continueUrl: string }>('/api/v1/hotels/bookings', { method: 'POST', body, idempotencyKey: key.current.key });
       await openPayment(r.continueUrl);
       router.replace('/trips');
     } catch (e) {
