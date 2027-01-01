@@ -100,14 +100,8 @@ export async function trips(db: Db, userId: string, now = new Date()) {
   const items = orders.length ? await db.select().from(ticketItem).where(inArray(ticketItem.orderId, orders.map((o) => o.id))) : [];
   const tours = await db.select().from(tourBooking).where(eq(tourBooking.customerId, userId)).orderBy(desc(tourBooking.createdAt)).limit(100);
   const written = new Set((await db.select({ k: review.kind, id: review.bookingId }).from(review).where(eq(review.customerId, userId))).map((r) => `${r.k}:${r.id}`));
-  const joined = stays.length
-    ? new Map((await db.select({ l: provider.listing, at: provider.createdAt }).from(provider).where(inArray(provider.listing, [...new Set(stays.map((h) => h.hotelId))]))).map((r) => [r.l, r.at]))
-    : new Map<string | null, Date>();
-  // Only the company that sold the stay (it held the hotel when the stay was booked), as writeReview checks.
-  const soldBy = (h: typeof hotelBooking.$inferSelect) => {
-    const at = joined.get(h.hotelId);
-    return !!at && h.createdAt >= at;
-  };
+  // Only the company that sold the stay (ADR 0050), as writeReview checks.
+  const soldBy = (h: typeof hotelBooking.$inferSelect) => !!h.providerId;
   const rate = (kind: 'ride' | 'tour' | 'hotel', id: string, can: boolean, base: string) =>
     written.has(`${kind}:${id}`) ? { review: 'done' as const, rl: `${base}/review` } : can ? { review: 'can' as const, rl: `${base}/review` } : {};
   const open = await db
