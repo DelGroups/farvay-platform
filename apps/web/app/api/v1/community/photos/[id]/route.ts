@@ -6,7 +6,7 @@ import { fileStore } from '@/server/storage';
 import { photoResponse } from '@/server/storage/response';
 import { notFound } from '@/server/errors';
 
-// A photo of a post, for whoever may see the post (?size=small for lists). Everyone-posts may be kept by browsers.
+// A photo of a post, for whoever may see the post (?size=small for lists). Everyone-posts may be kept by browsers for a minute (a take-down or delete shows soon).
 export function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return readApi(request, async ({ db, user }) => {
     const id = (await params).id;
@@ -18,7 +18,7 @@ export function GET(request: Request, { params }: { params: Promise<{ id: string
     const f = await fileStore(db).get(small ? `${ph.fileKey}-s` : ph.fileKey);
     if (!f) throw notFound('photo');
     const res = photoResponse(f);
-    if (card.post.audience === 'everyone' && card.post.shownAt && !card.post.hiddenAt) res.headers.set('cache-control', 'public, max-age=300');
+    if (card.post.audience === 'everyone' && card.post.shownAt && !card.post.hiddenAt) res.headers.set('cache-control', 'public, max-age=60');
     return res;
   });
 }

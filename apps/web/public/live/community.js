@@ -257,7 +257,12 @@
           fd.set('audience', f.audience.value);
           fd.set('showAfterLeaving', f.late && f.late.checked ? 'true' : 'false');
           if (f.plan && f.plan.value) fd.set('tripId', f.plan.value);
-          for (const file of files) fd.append('photos', await smaller(file), 'photo.jpg');
+          // Vercel takes at most 4.5 MB in one request: all photos together stay under 4 MB, smaller and lighter if needed.
+          const per = Math.max(900, Math.min(1600, Math.floor(1600 * Math.sqrt(3 / Math.max(files.length, 1)))));
+          const blobs = [];
+          for (const file of files) blobs.push(await smaller(file, per, 0.86));
+          if (blobs.reduce((t, b) => t + b.size, 0) > 4e6) for (let i = 0; i < blobs.length; i++) blobs[i] = await smaller(files[i], 900, 0.72);
+          for (const b of blobs) fd.append('photos', b, 'photo.jpg');
           const j = await call('POST', `${API}/posts`, fd, key());
           if (j.removed) sessionStorage.setItem('r2r-c-toast', 'Phone numbers, emails and links were removed from your words.');
           again(story ? '#community' : '#post-' + j.post.id);
@@ -287,15 +292,15 @@
   );
 
   /** A phone photo made smaller before it is sent (at most 1600 px, JPEG): faster, and under the size the server takes. */
-  async function smaller(file) {
+  async function smaller(file, px = 1600, q = 0.86) {
     try {
       const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-      const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const k = Math.min(1, px / Math.max(bmp.width, bmp.height));
       const c = document.createElement('canvas');
       c.width = Math.round(bmp.width * k);
       c.height = Math.round(bmp.height * k);
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-      const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.86));
+      const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', q));
       return blob || file;
     } catch {
       return file;

@@ -17,6 +17,8 @@ const POSTS_PER_DAY = 20;
 const COMMENTS_PER_DAY = 200;
 /** Three different travellers report the same thing: it is hidden at once, until a person in the team decides. */
 export const HIDE_AT_REPORTS = 3;
+/** How old a reporter's account must be to count towards hiding. */
+export const HIDE_ACCOUNT_DAYS = 3;
 
 export type Attach =
   | { kind: 'plan'; title: string; route: string; people: number; days: number; perPerson?: number; story?: string }
@@ -66,7 +68,9 @@ export function visibleTo(p: Post, viewer: Viewer, ctx: { follows: Set<string>; 
 
 /** SQL for the same rule (lists). Own posts are added separately by the callers that show them. */
 function seenBy(viewer: Viewer, now: Date): SQL {
-  const base = and(isNull(communityPost.deletedAt), isNull(communityPost.hiddenAt), sql`${communityPost.shownAt} <= ${now}`)!;
+  // A story shows for 24 hours from when it first showed: the rule lives here so no list can miss it.
+  const fresh = sql`(${communityPost.kind} <> 'story' or ${communityPost.shownAt} > ${new Date(now.getTime() - STORY_HOURS * 3600_000)})`;
+  const base = and(isNull(communityPost.deletedAt), isNull(communityPost.hiddenAt), sql`${communityPost.shownAt} <= ${now}`, fresh)!;
   const aud = viewer
     ? or(
         eq(communityPost.audience, 'everyone'),
@@ -135,7 +139,6 @@ export async function listPosts(
   const limit = Math.min(o.limit ?? 20, 50);
   const where: SQL[] = [seenBy(viewer, now), live()];
   if (o.kind) where.push(eq(communityPost.kind, o.kind));
-  if (o.kind === 'story') where.push(sql`(${communityPost.shownAt} > ${new Date(now.getTime() - STORY_HOURS * 3600_000)} or ${communityPost.authorId} = ${viewer?.id ?? ''})`);
   if (o.authorId) where.push(eq(communityPost.authorId, o.authorId));
   if (o.place) where.push(sql`${communityPost.place} ilike ${'%' + o.place.replace(/[%_\\]/g, '') + '%'}`);
   if (o.followingOnly && viewer)
@@ -279,7 +282,7 @@ export async function createPost(db: Db, me: Profile, input: z.infer<typeof Post
         height: ph.height,
       });
     }
-    await record(tx, 'community_post', id, 'community_post.created', me.userId, { kind: input.kind, photos: photos.length, audience: input.audience, held: input.showAfterLeaving });
+    await record(tx, 'community_post', id, 'community_post.created', `user:${me.userId}`, { kind: input.kind, photos: photos.length, audience: input.audience, held: input.showAfterLeaving });
   });
   return { id, removed: caption.removed };
 }
@@ -295,7 +298,7 @@ export async function showNow(db: Db, me: Profile, id: string, now = new Date())
   const p = await ownPost(db, me, id);
   if (p.shownAt) return p;
   const [out] = await db.update(communityPost).set({ shownAt: now }).where(eq(communityPost.id, p.id)).returning();
-  await record(db, 'community_post', p.id, 'community_post.shown', me.userId);
+  await record(db, 'community_post', p.id, 'community_post.shown', `user:${me.userId}`);
   return out!;
 }
 
@@ -307,7 +310,7 @@ export async function deletePost(db: Db, me: Profile, id: string, now = new Date
   await db.delete(communityPhoto).where(eq(communityPhoto.postId, p.id));
   // The words go with it; the row stays (deleted) so reports about it keep their history.
   await db.update(communityPost).set({ deletedAt: now, caption: '', attach: null }).where(eq(communityPost.id, p.id));
-  await record(db, 'community_post', p.id, 'community_post.deleted', me.userId);
+  await record(db, 'community_post', p.id, 'community_post.deleted', `user:${me.userId}`);
 }
 
 export async function like(db: Db, me: Profile, id: string, on: boolean) {
@@ -335,7 +338,7 @@ export async function comment(db: Db, me: Profile, postId: string, text: string,
   if (!clean.text) throw new ApiError(422, 'empty_comment', 'Write something first.');
   const id = newId();
   const [row] = await db.insert(communityComment).values({ id, postId: c.post.id, authorId: me.userId, text: clean.text, createdAt: now }).returning();
-  await record(db, 'community_post', c.post.id, 'community_comment.created', me.userId, { comment: id });
+  await record(db, 'community_post', c.post.id, 'community_comment.created', `user:${me.userId}`, { comment: id });
   return { comment: row!, removed: clean.removed };
 }
 
@@ -344,7 +347,7 @@ export async function deleteComment(db: Db, me: Profile, id: string, now = new D
   // The writer, or the owner of the post, may remove a comment.
   if (!c || c.c.deletedAt || (c.c.authorId !== me.userId && c.p.authorId !== me.userId)) throw notFound('comment');
   await db.update(communityComment).set({ deletedAt: now, text: '' }).where(eq(communityComment.id, id));
-  await record(db, 'community_post', c.p.id, 'community_comment.deleted', me.userId, { comment: id });
+  await record(db, 'community_post', c.p.id, 'community_comment.deleted', `user:${me.userId}`, { comment: id });
 }
 
 /** The same reasons, in the same order, as the page's report form. */
@@ -389,11 +392,20 @@ export async function report(db: Db, me: Profile, input: z.infer<typeof ReportIn
     .onConflictDoNothing()
     .returning();
   if (row) {
-    await record(db, 'community_report', id, 'community_report.created', me.userId, { kind: input.kind, target: row.targetId, reason: input.reason });
+    await record(db, 'community_report', id, 'community_report.created', `user:${me.userId}`, { kind: input.kind, target: row.targetId, reason: input.reason });
     const [{ n }] = (await db
       .select({ n: sql<number>`count(distinct ${communityReport.byUserId})::int` })
       .from(communityReport)
-      .where(and(eq(communityReport.kind, input.kind), eq(communityReport.targetId, row.targetId), eq(communityReport.status, 'open')))) as [{ n: number }];
+      // Only accounts older than a few days count towards hiding: new email accounts are cheap to make.
+      .innerJoin(user, eq(user.id, communityReport.byUserId))
+      .where(
+        and(
+          eq(communityReport.kind, input.kind),
+          eq(communityReport.targetId, row.targetId),
+          eq(communityReport.status, 'open'),
+          lt(user.createdAt, new Date(now.getTime() - HIDE_ACCOUNT_DAYS * 864e5)),
+        ),
+      )) as [{ n: number }];
     if (n >= HIDE_AT_REPORTS) await hide(db, input.kind, row.targetId, now, 'system');
   }
   if (input.alsoBlock && about) {

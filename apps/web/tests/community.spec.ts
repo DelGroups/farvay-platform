@@ -5,7 +5,7 @@ import type { Staff } from '@/server/admin/access';
 import { cleanCommunityPhoto } from '@/server/community/api';
 import { exportCommunity } from '@/server/community/account';
 import { decideReport, photoForTeam, reportQueue } from '@/server/community/moderation';
-import { block, follow, join } from '@/server/community/people';
+import { block, follow, join, shownName } from '@/server/community/people';
 import { comment, commentsOf, createPost, deleteComment, deletePost, getPost, listPosts, PostInput, report, ReportInput, showNow } from '@/server/community/posts';
 import { scrub } from '@/server/community/text';
 import { getDb } from '@/server/db';
@@ -23,9 +23,11 @@ test('who sees what, contact details, reports, blocks and the team queue', async
   const db = await getDb();
   const tag = `cm-${Date.now()}`;
   const ids = ['ann', 'bob', 'cem', 'dan', 'eva'].map((n) => `${n}-${tag}`);
-  for (const id of ids) await db.insert(user).values({ id, name: id, email: `${id}@example.com`, emailVerified: true });
+  // Accounts a week old: only those count towards hiding a reported post.
+  for (const id of ids) await db.insert(user).values({ id, name: id, email: `${id}@example.com`, emailVerified: true, createdAt: new Date(Date.now() - 7 * 864e5) });
   const [ann, bob, cem, dan, eva] = await Promise.all(ids.map((id, i) => join(db, id, { name: ['Ann Smith', 'Bob Lee', 'Cem Kaya', 'Dan Ito', 'Eva Roth'][i]!, home: '', languages: '', about: '' })));
   expect(ann!.name).toBe('Ann S.'); // others see the first name and initial only
+  expect(shownName('Call +994 50 123 45 67 me@mail.com Kim')).toBe('Call K.'); // no numbers or emails in a name
   const v = (p: { userId: string }) => ({ id: p.userId });
 
   // Contact details never stay in what people write.
@@ -68,6 +70,11 @@ test('who sees what, contact details, reports, blocks and the team queue', async
   await r(bob); // the same person twice counts once
   await r(cem);
   expect((await getPost(db, null, open.id)).post.id).toBe(open.id);
+  // A brand-new account does not count.
+  const fresh = `new-${tag}`;
+  await db.insert(user).values({ id: fresh, name: fresh, email: `${fresh}@example.com`, emailVerified: true });
+  await report(db, await join(db, fresh, { name: 'New One', home: '', languages: '', about: '' }), ReportInput.parse({ kind: 'post', id: open.id, reason: 'Spam or an advert' }));
+  expect((await getPost(db, null, open.id)).post.hiddenAt).toBeNull();
   await r(dan, true);
   await expect(getPost(db, v(eva!), open.id)).rejects.toMatchObject({ status: 404 });
   expect((await getPost(db, v(ann!), open.id)).post.hiddenAt).not.toBeNull(); // the writer still sees it, marked hidden
@@ -78,7 +85,7 @@ test('who sees what, contact details, reports, blocks and the team queue', async
 
   const queue = await reportQueue(db);
   const item = queue.find((q) => q.id === open.id)!;
-  expect(item).toMatchObject({ kind: 'post', reports: 3, target: { hidden: true, text: 'Call me on [removed]' } });
+  expect(item).toMatchObject({ kind: 'post', reports: 4, target: { hidden: true, text: 'Call me on [removed]' } });
   expect(item.notes.every((n) => !n.includes('@'))).toBe(true);
   expect(JSON.stringify(queue)).not.toMatch(new RegExp(`${bob!.userId}|${cem!.userId}|Bob|Cem`));
   // The team can open a photo of a reported post, and no other.

@@ -82,6 +82,8 @@ export async function cleanCommunityPhoto(input: Uint8Array): Promise<NewPhoto> 
 export async function readPostInput(request: Request) {
   const type = request.headers.get('content-type') ?? '';
   if (type.startsWith('multipart/form-data')) {
+    // Our own server has no body cap in front of it: 6 photos of 4 MB and the words, at most.
+    if (Number(request.headers.get('content-length') ?? 0) > 26e6) throw new ApiError(413, 'too_big', 'These photos are too big together.');
     let form: FormData;
     try {
       form = await request.formData();

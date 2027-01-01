@@ -44,8 +44,20 @@ export async function exportCommunity(db: Db, userId: string) {
     comments: await db.select().from(communityComment).where(eq(communityComment.authorId, userId)),
     likes: await db.select({ postId: communityLike.postId, at: communityLike.createdAt }).from(communityLike).where(eq(communityLike.userId, userId)),
     saved: await db.select({ postId: communitySave.postId, at: communitySave.createdAt }).from(communitySave).where(eq(communitySave.userId, userId)),
-    following: (await db.select({ id: communityFollow.followeeId }).from(communityFollow).where(eq(communityFollow.followerId, userId))).map((r) => r.id),
-    blocked: (await db.select({ id: communityBlock.blockedId }).from(communityBlock).where(eq(communityBlock.blockerId, userId))).map((r) => r.id),
+    following: (
+      await db
+        .select({ h: communityProfile.handle })
+        .from(communityFollow)
+        .innerJoin(communityProfile, eq(communityProfile.userId, communityFollow.followeeId))
+        .where(eq(communityFollow.followerId, userId))
+    ).map((r) => r.h),
+    blocked: (
+      await db
+        .select({ h: communityProfile.handle })
+        .from(communityBlock)
+        .innerJoin(communityProfile, eq(communityProfile.userId, communityBlock.blockedId))
+        .where(eq(communityBlock.blockerId, userId))
+    ).map((r) => r.h),
     // Reports they made: what and why, never who else reported.
     reportsMade: await db
       .select({

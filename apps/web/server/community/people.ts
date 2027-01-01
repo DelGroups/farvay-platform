@@ -15,7 +15,8 @@ const RESERVED = new Set(['anna', 'me', 'new', 'chista', 'admin', 'ride2room', '
 
 /** "Anna Weber" -> "Anna W." Others never see a family name (design: "Your family name ... never on it"). */
 export function shownName(full: string): string {
-  const parts = line(full, 80).split(' ').filter(Boolean);
+  // A name is words with letters: no numbers, emails or links (those would show to everyone).
+  const parts = scrub(line(full, 80)).text.split(' ').filter((w) => w && /\p{L}/u.test(w) && !/[\d@/]|\[removed\]/.test(w));
   if (!parts.length) return '';
   const first = parts[0]!.slice(0, 30);
   const last = parts.length > 1 ? parts[parts.length - 1]! : '';
