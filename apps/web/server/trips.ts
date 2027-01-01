@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { HOTELS } from '@/lib/hotels';
 import { PLACES, TOWNS, townRoad } from '@/lib/towns';
@@ -9,7 +9,7 @@ import { record } from './events';
 import { createPriceRequest, PriceRequestInput } from './hotels/service';
 import { CONTACT } from './reviews';
 import { newId, newRef } from './ids';
-import { createRequest, LuggageInput, RequestInput } from './transfers/service';
+import { createRequest, LuggageInput, OPEN_REQUESTS_MAX, RequestInput } from './transfers/service';
 
 /*
  * "Get offers for all" on the trip planner (ADR 0026): one call asks for the whole trip. Every car ride becomes an
@@ -51,6 +51,8 @@ export const TripInput = z
             what: z.string().trim().max(80).default(''),
             at: time.default('10:00'),
             hours: z.union([z.literal(2), z.literal(4), z.literal(8), z.literal(10)]).default(8),
+            /** A day out leaves the town (the default, as before); a driver for a day inside the town stays in it. */
+            outsideCity: z.boolean().default(true),
           })
           .strict(),
       )
@@ -102,7 +104,7 @@ export async function createTrip(db: Db, userId: string, input: TripInput, now =
       kind: 'hourly',
       from: PLACES[d.town],
       hours: d.hours,
-      outsideCity: true,
+      outsideCity: d.outsideCity,
       pickupAt: bakuPickup(d.day, d.at),
       car: input.car,
       level: input.level,
@@ -130,6 +132,19 @@ export async function createTrip(db: Db, userId: string, input: TripInput, now =
       .from(trip)
       .where(and(eq(trip.customerId, userId), gte(trip.createdAt, new Date(now.getTime() - 864e5))));
     if ((made?.n ?? 0) >= TRIPS_PER_DAY) throw new ApiError(429, 'too_many_trips', 'You sent several trips today. Offers for them are on the way; change one of them instead.');
+    // The shared cap on requests waiting for offers: say before sending how many this trip can still ask for.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'requests:' + userId}))`);
+    const [open] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(transferRequest)
+      .where(and(eq(transferRequest.customerId, userId), eq(transferRequest.status, 'open'), gt(transferRequest.pickupAt, now)));
+    const wanted = rides.length + days.length;
+    if ((open?.n ?? 0) + wanted > OPEN_REQUESTS_MAX)
+      throw new ApiError(
+        429,
+        'too_many_requests',
+        `This trip asks drivers for ${wanted} rides and days, and you can have ${OPEN_REQUESTS_MAX} requests waiting for offers at once (${open?.n ?? 0} now). Go on your own on some days, or cancel some requests first.`,
+      );
     const id = newId();
     const rideIds: string[] = [];
     for (const r of [...rides, ...days]) rideIds.push((await createRequest(t, userId, r, now)).id);
