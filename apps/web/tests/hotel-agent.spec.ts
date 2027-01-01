@@ -47,6 +47,15 @@ test('an agent asks hotels for a better price and books', async ({ page, isMobil
 test('a search from an address opens the results', async ({ page }) => {
   await page.goto('/baku/hotels?checkin=2027-03-05&checkout=2027-03-07&adults=2&area=old-city');
   await expect(page.locator('#h-results')).toHaveText(/Old City: 4 hotels/);
+  // Del (2027-01-01): compare hotels side by side before choosing (ADR 0045).
+  const boxes = page.locator('#results [data-l="list"] [data-cmp-h]');
+  await boxes.nth(0).check();
+  await expect(page.locator('#cmp10')).toContainText('one more hotel');
+  await boxes.nth(1).check();
+  await expect(page.locator('#cmp10 table th[scope=col]')).toHaveCount(2);
+  await expect(page.locator('#cmp10 table')).toContainText('Guests say');
+  await page.locator('#cmp10').getByRole('button', { name: 'Clear the comparison' }).click();
+  await expect(page.locator('#cmp10 table')).toHaveCount(0);
 });
 
 test('reserve a room at the shown price', async ({ page }) => {
