@@ -214,7 +214,7 @@
       for (const o of of.offers)
         if (o.status === 'active') S.sent[o.requestId] = { az: o.total, car: (CARS.find((c) => o.carModel.startsWith(c.t.split(',')[0])) || {}).id, at: '', oid: o.id };
       OFFERS = of.offers;
-      await Promise.all([loadAuto(), loadFleet(), loadReviews(), loadMoney()]);
+      await Promise.all([loadAuto(), loadFleet(), loadReviews(), loadMoney(), loadWay()]);
       await loadRules(); // after the cars, so each rule's cars are known
       photosForHash(); // a car's photos, when the panel opened on a car
       const won = bk.bookings.filter((b) => b.status !== 'cancelled').map((b) => safe(asBooking(b)));
@@ -966,8 +966,101 @@
       });
       L.payments = MONEY.payouts.map((x) => ({ date: day(x.at), rides: x.rides, account: '', az: x.yours }));
     }
+    // Whole trips from the planner (ADR 0040), in the shape of the design's PANEL_LIVE.way.
+    L.way = WAYS;
+    L.wayLess = WAYLESS;
     window.PANEL_LIVE = L;
   }
+
+  /* ---------- one price for the whole trip (ADR 0040) ---------- */
+  let WAYS = [];
+  let WAYLESS = 10;
+  // The design removes S.sent[id] before telling us a price was taken back: the server ids are kept here.
+  const WAY_OIDS = {};
+  const townId = (name) => String(name || '').toLowerCase().replace(/ airport$/, '').replace(/[^a-z]+/g, '-');
+  const duration = (m) => (m ? (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim() : `${m} min`) : '');
+  function asWay(t) {
+    const p0 = t.parts[0];
+    const stop = [];
+    for (const r of t.parts) for (const x of [r.from, r.to]) if (stop[stop.length - 1] !== townId(x)) stop.push(townId(x));
+    return {
+      id: t.tripId,
+      ps: t.parts.map((r) => ({
+        id: r.id,
+        d: dayOff(r.pickupAt),
+        h: hhmm(r.pickupAt),
+        t: r.kind === 'hourly' ? `A driver in ${r.from}` : `${r.from} to ${r.to}`,
+        km: r.kind === 'hourly' ? 20 * (r.hours || 1) : r.km || 0,
+        min: r.kind === 'hourly' ? `${r.hours} h` : duration(r.minutes),
+        az: r.fromRules ? r.fromRules.total : null,
+        day: r.kind === 'hourly',
+      })),
+      stop: [...new Set(stop)],
+      away: [...new Set(t.nights.map((n) => townId(n.town)).filter((x) => x !== 'baku'))],
+      pp: t.people,
+      lg: lugOf(p0.luggage),
+      bg: p0.bags ? `${p0.bags} ${p0.bags === 1 ? 'bag' : 'bags'}` : 'None',
+      cls: `${cap(p0.level)} ${CAR[p0.car] || p0.car}`,
+      k: p0.car,
+      lv: LV[p0.level] || 1,
+      need: [...new Set(t.parts.flatMap((r) => needs(r).concat(otherBig(r.luggage))))],
+      end: Date.parse(t.offersCloseAt),
+      left: minsLeft(t.offersCloseAt),
+    };
+  }
+  async function loadWay() {
+    if (me.role === 'driver') return;
+    const x = await call('GET', '/api/v1/partner/way/requests').catch(() => null);
+    if (!x) return;
+    WAYS = x.trips.map((t) => safe(asWay(t)));
+    if (x.trips[0]) WAYLESS = x.trips[0].wayLessPercent;
+    for (const t of x.trips)
+      if (t.myWayOffer) {
+        const w = t.myWayOffer;
+        S.sent[t.tripId] = { az: w.total, pr: { ...w.shares }, sh: { ...w.shares }, sep: w.sep, note: '', at: '', oid: w.id, way: true };
+        WAY_OIDS[t.tripId] = w.id;
+      }
+  }
+  async function sendWay(id, o) {
+    const c = CARS.find((x) => x.id === o.car);
+    if (!c) throw Object.assign(new Error('Choose one of your cars for the trip'), { code: 'no_car' });
+    const r = await call(
+      'POST',
+      `/api/v1/partner/way/requests/${encodeURIComponent(id)}/offers`,
+      {
+        total: Math.round(o.az),
+        shares: Object.fromEntries(Object.entries(o.sh || {}).map(([k, v]) => [k, Math.round(v)])),
+        carModel: c.t.split(',')[0].slice(0, 60),
+        carYear: c.y,
+        note: String(o.note || '').slice(0, 300),
+        ...(o.sep ? { single: Object.fromEntries(Object.entries(o.pr || {}).filter(([, v]) => v > 0)) } : {}),
+        luggageChecked: true,
+      },
+      key(),
+    );
+    WAY_OIDS[id] = r.id;
+    if (S.sent[id]) S.sent[id].oid = r.id;
+  }
+  document.addEventListener('panel:do', (e) => {
+    const d = e.detail || {};
+    if (!me || S.kind !== 'car' || (d.do !== 'way' && d.do !== 'wayback')) return;
+    const undo = async () => {
+      const x = await call('GET', '/api/v1/partner/way/requests').catch(() => null);
+      if (x) {
+        WAYS = x.trips.map((t) => safe(asWay(t)));
+        delete S.sent[d.id];
+        for (const t of x.trips) if (t.myWayOffer) S.sent[t.tripId] = { az: t.myWayOffer.total, pr: { ...t.myWayOffer.shares }, sh: { ...t.myWayOffer.shares }, sep: t.myWayOffer.sep, note: '', at: '', oid: t.myWayOffer.id, way: true };
+      }
+      live();
+      draw();
+    };
+    if (d.do === 'way' && d.offer) sendWay(d.id, d.offer).then(reloadRequests, (err) => (toast(err.message), undo()));
+    if (d.do === 'wayback') {
+      if (d.offer) return void sendWay(d.id, d.offer).then(() => {}, (err) => (toast(err.message), undo()));
+      const oid = WAY_OIDS[d.id] || '';
+      if (oid) call('DELETE', `/api/v1/partner/way/offers/${encodeURIComponent(oid)}`).then(reloadRequests, (err) => (toast(err.message), undo()));
+    }
+  });
 
   // Changes made in the new screens come as "panel:do" after the page has changed; the server decides.
   const reloadBookings = async () => {

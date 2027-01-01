@@ -1,6 +1,8 @@
 import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { hotelById, lastFreeDay, roomsOf } from '@/lib/hotels';
+import { townRoadByName } from '@/lib/towns';
+import { findRoad } from '@/lib/transfers';
 import type { Db } from './db';
 import { booking, hotelBooking, hotelPayment, offer, payment, priceOffer, priceRequest, provider, transferRequest, trip, wayOffer } from './db/schema';
 import { ApiError, notFound } from './errors';
@@ -362,7 +364,10 @@ export async function wayRequests(db: Db, p: Partner, now = new Date()) {
       people: t.adults + t.children,
       firstDay: t.firstDay,
       nights: plan.stays.map((s) => ({ town: s.town, checkIn: s.checkIn, checkOut: s.checkOut })),
-      parts: parts.map((r) => ({ ...r, myOffer: null })),
+      parts: parts.map((r) => {
+        const road = findRoad(r.from, r.to) ?? townRoadByName(r.from, r.to);
+        return { ...r, myOffer: null, km: road?.km ?? null, minutes: road?.minutes ?? null };
+      }),
       offersCloseAt: parts.map((r) => r.offersCloseAt).sort()[0],
       wayLessPercent: less,
       myWayOffer: w ? { id: w.id, total: az(w.totalMinor), shares: Object.fromEntries(Object.entries(w.shares).map(([k, v]) => [k, az(v)])), sep: w.sep, status: w.status } : null,

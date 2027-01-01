@@ -337,7 +337,8 @@ export async function myOffers(db: Db, p: Partner, now = new Date()) {
     .select({ o: offer, r: transferRequest })
     .from(offer)
     .innerJoin(transferRequest, eq(transferRequest.id, offer.requestId))
-    .where(eq(offer.providerId, p.company.id))
+    // Shares of a whole-way price are listed with that price (GET /partner/way/requests), not as single offers.
+    .where(and(eq(offer.providerId, p.company.id), isNull(offer.wayOfferId)))
     .orderBy(desc(offer.createdAt));
   return rows.map(({ o, r }) => ({ ...offerForPartner(o, now), request: requestForPartner(r) }));
 }

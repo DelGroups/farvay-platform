@@ -62,6 +62,11 @@ export const TripInput = z
       .max(20)
       .default([]),
     /** Nights in a town: which kind of hotel and how many rooms. */
+    /** The plan's own address on the planner page, so "My trips" opens this plan with its offers (ADR 0040). */
+    addr: z
+      .string()
+      .regex(/^plan--[A-Za-z0-9._~-]{1,800}$/)
+      .optional(),
     stays: z
       .array(z.object({ town, checkIn: day, checkOut: day, level: z.enum(['low', 'mid', 'top']).default('mid'), rooms: z.number().int().min(1).max(4).default(1), k: partKey }).strict())
       .max(10)
@@ -158,6 +163,7 @@ export async function createTrip(db: Db, userId: string, input: TripInput, now =
       dayTrips: input.dayTrips,
       stays: stays.map(({ town: tw, checkIn, checkOut, level, rooms, k }, i) => ({ town: tw, checkIn, checkOut, level, rooms, priceRequestId: stayIds[i]!, k: k ?? null })),
       // The planner's part names, so offers land on the right row of the plan (ADR 0040).
+      addr: input.addr ?? null,
       keys: Object.fromEntries([...input.rides, ...input.dayTrips].map((x, i) => [rideIds[i]!, x.k ?? null]).filter(([, k]) => k)),
       car: input.car,
       level: input.level,
@@ -177,6 +183,7 @@ export type TripPlan = {
   dayTrips: TripInput['dayTrips'];
   stays: { town: string; checkIn: string; checkOut: string; level: string; rooms: number; priceRequestId: string | null; k?: string | null }[];
   keys?: Record<string, string>;
+  addr?: string | null;
   car: string;
   level: string;
   luggage: unknown;
@@ -215,6 +222,8 @@ export async function getTrip(db: Db, userId: string, id: string, now = new Date
     adults: t.adults,
     children: t.children,
     createdAt: t.createdAt.toISOString(),
+    /** The plan on the planner page, with every part's offers to choose (ADR 0040). */
+    links: { plan: `/plan?trip=${t.id}${plan.addr ? `#${plan.addr}` : ''}`, offers: `/api/v1/trips/${t.id}/offers` },
     rides: reqs
       .sort((a, b) => a.pickupAt.getTime() - b.pickupAt.getTime())
       .map((r) => ({

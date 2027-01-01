@@ -165,6 +165,20 @@ Outside Baku the hours, visit times and prices are samples. Ways and minutes are
 
 Open the plan, press “Get offers for all”. Needed: number and size of the bags (or none), the car class, rooms, name, email. Nothing is paid there.
 
+## Choose the offers
+
+After that the plan page is where offers are chosen. Every ride, every stay and every day with a driver is one part. Addresses:
+
+| Address | What it opens |
+|---|---|
+| `#choose--r0` | Offers for a ride; the number is the stop it leads to, from 0. The last number is the way home |
+| `#choose--h0` | Hotel offers for the stop with that number |
+| `#choose--d0.1` | Offers for a driver in town: the stop, a dot, the day of the stay, from 0 |
+| `#choose--way` | One company for the whole way, beside the separate rides |
+| `#review` | Everything chosen, what is paid now and what is paid at the hotels |
+
+Either one company drives the whole way for one price, or each ride has its own company. Parts can be paid for while others are still open. Each part keeps its own free cancellation: a ride until 24 hours before it, a hotel until its own date. A cancelled ride of the whole way gives back its share of the price.
+
 ## Good to know
 
 ### Do I need an account?
@@ -177,7 +191,11 @@ Tickets marked “fixed” are the price at the gate. Cars and hotels show the u
 
 ### What happens when I ask for offers?
 
-You check everything on one page, with your bags. We send one request to drivers and one to hotels in each town. You choose, and you pay only for what you choose.
+You check everything on one page, with your bags. We send one request to drivers and one to hotels in each town. You choose in the plan itself, and you pay only for what you choose.
+
+### Can one company drive the whole trip?
+
+Yes. Companies can price one ride, or the whole way at once with the same driver. You see both prices side by side and take the one you like.
 
 ### Can I plan the days inside a town?
 
