@@ -934,3 +934,18 @@ export const tourPayment = pgTable('tour_payment', {
   refundedMinor: integer('refunded_minor').notNull().default(0),
   createdAt: created(),
 });
+
+/**
+ * Tries at a company password (ADR 0037): a wrong password, or a request for reset numbers. Read to slow down guessing
+ * on one email from many addresses; rows older than a day are deleted as new ones come.
+ */
+export const signInTry = pgTable(
+  'sign_in_try',
+  {
+    id: id(),
+    email: text('email').notNull(),
+    kind: text('kind').notNull(), // wrong_password | reset_asked
+    at: created(),
+  },
+  (t) => [index('sign_in_try_email_at').on(t.email, t.kind, t.at)],
+);

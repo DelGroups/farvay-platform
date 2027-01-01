@@ -108,7 +108,7 @@ test('a company signs in, prices a request and sees the booking', async ({ page,
 
 for (const [who, email, words] of [
   ['a real company', 'owner@real-check.example', /does not open on a test site/i],
-  ['a stranger', 'someone@example.com', /not on a partner company/i],
+  ['a stranger', 'someone@example.com', null],
 ] as const) {
   test(`the sample code does not open the panel for ${who}`, async ({ page }, info) => {
     test.skip(info.project.name === 'phone', 'one size is enough for a refusal');
@@ -117,8 +117,14 @@ for (const [who, email, words] of [
     await page.locator('#f-in button[type=submit]').click();
     await expect.poll(() => view(page)).toBe('code');
     await page.locator('#i-code').pressSequentially('123456');
-    await expect(page.locator('#e-code')).toContainText(words);
-    expect(await view(page)).toBe('code');
+    if (words) {
+      await expect(page.locator('#e-code')).toContainText(words);
+      expect(await view(page)).toBe('code');
+    } else {
+      // The approved sign-in (2027-01-01): an email on no company's team gets "This email has no company yet".
+      await expect.poll(() => view(page)).toBe('noaccess');
+      await expect(page.locator('#main')).toContainText(email);
+    }
     const me = await page.request.get('/api/v1/partner/me');
     expect(me.status()).toBe(401);
   });

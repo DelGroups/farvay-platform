@@ -381,7 +381,7 @@ export async function confirmLuggage(db: Db, p: Partner, bookingId: string, inpu
 
 export const ApplicationInput = z
   .object({
-    service: z.enum(['transfer', 'hotel', 'ticket']),
+    service: z.enum(['transfer', 'hotel', 'ticket', 'tour']),
     company: z.string().trim().min(2).max(120),
     contactName: z.string().trim().max(80).optional(),
     email: z.string().trim().email().max(200),
