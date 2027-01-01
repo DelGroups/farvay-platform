@@ -1,4 +1,8 @@
-/** One city's words, prices and pictures for the shared city page (ADR 0053 step 5). Prices are in the city's currency. */
+/**
+ * One city's words, prices and pictures for the shared city page (ADR 0053 step 5). Prices are in the city's currency.
+ * `scene`, `places[].svg` and `stay.map.svg` are raw HTML put into the page as they are: they must only ever come from
+ * this repository, never from the database, an upload or the admin panel (that would let stored script onto the page).
+ */
 export type CityContent = {
   country: string;
   /** The currency's name in words, for the text twin ("Azerbaijani manat"). */

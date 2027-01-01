@@ -5,7 +5,8 @@ import { baku } from '../lib/city-page/baku';
 import { renderCityPage, renderCityText } from '../lib/city-page/template';
 import { CITIES, COUNTRIES, cityOf, DEFAULT_CITY, type City } from '../lib/destinations';
 
-// ADR 0053 step 5: one city page template for every city.
+// ADR 0053 step 5: one city page template for every city. Serial: one test adds a made-up city to the shared registry.
+test.describe.configure({ mode: 'serial' });
 const design = (ext: string) => fs.readFileSync(path.join(__dirname, '..', 'designs', `baku.${ext}`), 'utf8');
 
 test('the template with the launch city content gives the approved page and text twin byte for byte', () => {

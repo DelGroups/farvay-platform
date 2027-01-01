@@ -1,4 +1,4 @@
-import { DEFAULT_CITY, countryOf, type City } from '@/lib/destinations';
+import { cityOf, DEFAULT_CITY, countryOf, type City } from '@/lib/destinations';
 import type { CityContent } from './types';
 
 /**
@@ -18,7 +18,7 @@ const SITE = 'https://farvay.com';
 type Page = { city: City; c: CityContent; cur: string };
 
 /** A price in running text stays on one line: a no-break space between the number and the currency. */
-const nb = (p: Page, s: string) => s.replace(new RegExp(`(\\d) ${p.cur}`, 'g'), `$1\u00a0${p.cur}`);
+const nb = (p: Page, s: string) => s.replace(new RegExp(`(\\d) ${p.cur.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'g'), `$1\u00a0${p.cur}`);
 const money = (p: Page, n: number) => `<span class="az" data-azn="${n}">${n} ${p.cur}</span>`;
 const min = (xs: number[]) => Math.min(...xs);
 
@@ -223,7 +223,8 @@ export function renderCityPage(design: string, city: City, c: CityContent): stri
   const s = body.lastIndexOf('<script>');
   let script = body.slice(s);
   script = script.replaceAll("'/baku/", `'/${city.id}/`);
-  script = once(script, "timeZone:'Asia/Baku'", `timeZone:'${city.zone}'`);
+  // The approved design runs on the launch city's clock.
+  script = once(script, `timeZone:'${cityOf(DEFAULT_CITY).zone}'`, `timeZone:'${city.zone}'`);
   script = script.replaceAll('Math.sin(40.37*r)', `Math.sin(${c.sun.lat}*r)`).replaceAll('Math.cos(40.37*r)', `Math.cos(${c.sun.lat}*r)`);
   script = once(script, '+49.87-180', `+${c.sun.lng}-180`);
   script = swap(script, 'const RATE=', ';', `const RATE=${c.rates}`);
