@@ -11,5 +11,5 @@ Status: accepted, 2027-01-01. Part of Del's offers rule (2027-01-01): before cho
 
 ## Not yet
 
-- Number plates: before booking a traveller sees only the shots without one (whole side, front seats, back seat); the corners, straight front and open boot stay out (coordinator's choice 2027-01-01, easy for Del to change). Showing every shot after booking, or blurring plates, comes later.
+- Number plates: before booking a traveller sees only the shots without one (whole side, front seats, back seat); the corners, straight front and open boot stay out (coordinator's choice 2027-01-01, easy for Del to change). Showing every shot after booking, or blurring plates, comes later. The team's photo check asks again for a whole-side shot where the plate can be read.
 - The app reads the same `car.photos` field (apps thread told).
