@@ -59,8 +59,8 @@ test('a private tour: the request brings offers, one is chosen and paid', async 
   await card.getByText('See the whole offer and reviews').click();
   await expect(card.locator('.rv13 li').first()).toContainText('sample review');
   await expect(page.locator('#cmp13')).toContainText('Tick “Compare” on two or three offers');
-  await card.getByLabel('Compare').check();
-  await page.locator(`#offer-${booking.offers[1].id}`).getByLabel('Compare').check();
+  await card.getByLabel(`Compare ${first.company.name}`).check();
+  await page.getByLabel(`Compare ${booking.offers[1].company.name}`).check();
   await expect(page.locator('#cmp13 table th[scope=col]')).toHaveCount(2);
   await expect(page.locator('#cmp13 table')).toContainText('Guide speaks');
   await page.locator('#cmp13').getByRole('button', { name: `Choose ${first.company.name} for ${first.price} AZN` }).click();

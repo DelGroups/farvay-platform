@@ -426,7 +426,9 @@
   // eslint-disable-next-line no-global-assign
   card = function (h, ...a) {
     const html = designCard.call(this, h, ...a);
-    const box = `<label class="ck10"><input type="checkbox" data-cmp-h="${h.id}"${CMPH.includes(h.id) ? ' checked' : ''}> Compare</label>`;
+    const box = `<label class="ck10"><input type="checkbox" data-cmp-h="${h.id}" aria-label="Compare ${esc(h.name)}"${CMPH.includes(h.id) ? ' checked' : ''}> Compare</label>`;
+    // Goes at the end of the card's text column, just before the design's price column (<div class="rt">). If a new
+    // import changes that markup, the box is gone: hotel-agent.spec's compare step catches it.
     return html.replace(/<\/div>(\s*)<div class="rt">/, `${box}</div>$1<div class="rt">`);
   };
   function drawHotelCompare() {
