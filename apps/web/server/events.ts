@@ -41,7 +41,7 @@ export async function record(
     | 'community_post'
     | 'community_comment'
     | 'community_report'
-    | 'community_profile',
+    | 'community_profile' | 'community_thread',
   entityId: string,
   type: string,
   actor: string,

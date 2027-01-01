@@ -354,6 +354,100 @@
     true,
   );
 
+  /* ---------- messages (part 2): send, accept or delete a request, and new messages while a conversation is open ---------- */
+  function bubbleHtml(m, chat) {
+    if (!m.text) return '';
+    if (m.mine) return `<div class="fv-msg fv-msg--user" data-m="${esc(m.id)}"><div class="fv-msg__body">${esc(m.text)}</div></div>`;
+    const av = chat.closest('.col')?.querySelector('.chh .fv-avatar');
+    const small = av ? av.outerHTML.replace('class="fv-avatar ', 'class="fv-avatar fv-avatar--sm ') : '';
+    return `<div class="fv-msg" data-m="${esc(m.id)}">${small}<div class="fv-msg__body">${esc(m.text)}</div></div>`;
+  }
+  function addMessages(chat, list) {
+    for (const m of list) {
+      if (chat.querySelector(`[data-m="${CSS.escape(m.id)}"]`)) continue;
+      chat.insertAdjacentHTML('beforeend', bubbleHtml(m, chat));
+    }
+  }
+  document.addEventListener(
+    'submit',
+    async (ev) => {
+      const f = ev.target;
+      if (!f.matches || !f.matches('[data-dmf]')) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (needSignIn()) return;
+      const input = f.querySelector('input');
+      const text = input.value.trim();
+      if (!text) return;
+      const chat = document.getElementById('dm-' + f.dataset.dmf);
+      try {
+        const thread = f.dataset.lthread;
+        const j = thread
+          ? await call('POST', `${API}/threads/${encodeURIComponent(thread)}/messages`, { text }, key())
+          : await call('POST', `${API}/threads`, { to: f.dataset.lto, text }, key());
+        input.value = '';
+        if (!thread && j.thread) {
+          // The first message: the conversation exists now, and may be a request.
+          f.dataset.lthread = j.thread.id;
+          if (chat) chat.dataset.lthread = j.thread.id;
+          if (f.hasAttribute('data-strict')) toast('Sent as a request.');
+        }
+        if (j.removed) toast('Numbers, emails and links are removed until you both accept.');
+        if (chat) addMessages(chat, [j.message]);
+      } catch (e) {
+        failed(e);
+      }
+    },
+    true,
+  );
+  document.addEventListener(
+    'click',
+    async (ev) => {
+      const y = ev.target.closest('[data-lyes],[data-lno]');
+      if (!y) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      try {
+        if (y.dataset.lyes) {
+          await call('POST', `${API}/threads/${encodeURIComponent(y.dataset.lyes)}/accept`);
+          again(location.hash);
+        } else {
+          await call('DELETE', `${API}/threads/${encodeURIComponent(y.dataset.lno)}`);
+          sessionStorage.setItem('r2r-c-toast', 'Deleted. They are not told.');
+          again('#messages');
+        }
+      } catch (e) {
+        failed(e);
+      }
+    },
+    true,
+  );
+  // While a conversation is on screen, new messages arrive every few seconds (the API's ?after=).
+  let polling = false;
+  setInterval(async () => {
+    if (polling || document.hidden || !L.member) return;
+    const m = location.hash.match(/^#chat-([a-z0-9]+)$/);
+    const chat = m && document.getElementById('dm-' + m[1]);
+    const thread = chat && chat.dataset.lthread;
+    if (!thread) return;
+    polling = true;
+    try {
+      const last = [...chat.querySelectorAll('[data-m]')].pop();
+      const q = last ? `?after=${encodeURIComponent(last.dataset.m)}` : '';
+      const j = await call('GET', `${API}/threads/${encodeURIComponent(thread)}${q}`);
+      addMessages(chat, j.messages);
+    } catch {
+      /* try again at the next tick */
+    }
+    polling = false;
+  }, 4000);
+  // Opening Activity: what is there now is no longer new.
+  const seen = () => {
+    if (location.hash === '#activity' && L.member && document.querySelector('#activity [data-new]')) call('POST', `${API}/activity/seen`).catch(() => {});
+  };
+  addEventListener('hashchange', seen);
+  seen();
+
   /* ---------- a message left for after the reload ---------- */
   const note = sessionStorage.getItem('r2r-c-toast');
   if (note) {
