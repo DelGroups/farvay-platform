@@ -39,11 +39,11 @@ test('the company gives the ride to a driver, the driver boards the traveller wi
   // The panel: the booking needs a driver; Elvin and the Camry get it.
   await page.goto(`/partner#booking-${booking.id}`);
   await page.reload();
-  await expect(page.locator('#f-drv')).toBeVisible();
-  await page.locator('#f-drv input[name=drv][value=elvin]').check();
-  await page.locator('#f-drv input[name=vc][value=camry]').check();
-  await page.locator('#f-drv button[type=submit]').click();
-  await expect(page.locator('#toasts')).toContainText('The driver has the ride');
+  await expect(page.locator('#f-as')).toBeVisible();
+  await page.locator('#f-as input[name=as][value=elvin]').check();
+  await page.locator('#f-as button[type=submit]').click();
+  await expect(page.locator('#toasts')).toContainText('has the ride on their phone');
+  await expect.poll(async () => (await (await tr.get(`/api/v1/bookings/${booking.id}`)).json()).ride?.step ?? null, { timeout: 10000 }).toBe('assigned');
 
   // The traveller's trip page shows the real driver, car, plate and code.
   const seen = (await (await tr.get(`/api/v1/bookings/${booking.id}`)).json()).ride;
@@ -101,8 +101,10 @@ test('the company gives the ride to a driver, the driver boards the traveller wi
   // The owner's money page counts the finished ride; no payouts until real card payments are on.
   await page.goto('/partner#money');
   await page.reload();
-  await expect(page.locator('main')).toContainText('No payouts yet');
-  await expect(page.locator('.mw')).toContainText('Booked, not done yet');
+  await expect(page.locator('main')).toContainText('Driven, on hold');
+  await expect(page.locator('main')).toContainText('30 AZN1 ride');
+  // Nothing is paid out before real card payments: every weekly bar is 0.
+  await expect(page.locator('main')).not.toContainText('30AZN, Today');
   // The one wrong code above is expected to be refused (422); nothing else may fail.
   expect(w.problems.filter((x) => !/422 .*\/ride\/step|status of 422/.test(x))).toEqual([]);
   await tc.close();

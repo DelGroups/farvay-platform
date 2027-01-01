@@ -34,7 +34,7 @@ export async function departuresFor(db: Db, p: Partner, now = new Date()) {
     .select({ i: ticketItem })
     .from(ticketItem)
     .innerJoin(ticketOrder, eq(ticketOrder.id, ticketItem.orderId))
-    .where(and(eq(ticketItem.placeId, place.id), eq(ticketOrder.status, 'paid'), gte(ticketItem.day, from), lte(ticketItem.day, to)));
+    .where(and(eq(ticketItem.placeId, place.id), eq(ticketItem.seller, 'own'), eq(ticketOrder.status, 'paid'), gte(ticketItem.day, from), lte(ticketItem.day, to)));
   const out: { day: string; time: string | null; people: number; orders: number; checkedIn: number; total: number; seats: number | null; seatsLeft: number | null }[] = [];
   for (let n = 0; n < DAYS; n++) {
     const day = addDays(from, n);
@@ -71,7 +71,7 @@ export async function checkTicket(db: Db, p: Partner, input: z.infer<typeof Door
       .select({ i: ticketItem, o: ticketOrder })
       .from(ticketItem)
       .innerJoin(ticketOrder, eq(ticketOrder.id, ticketItem.orderId))
-      .where(and(eq(ticketItem.placeId, place.id), eq(ticketItem.code, code), eq(ticketOrder.status, 'paid')))
+      .where(and(eq(ticketItem.placeId, place.id), eq(ticketItem.seller, 'own'), eq(ticketItem.code, code), eq(ticketOrder.status, 'paid')))
       .for('update');
     if (!row) return { result: 'unknown' as const };
     const { i, o } = row;

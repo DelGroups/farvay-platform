@@ -299,7 +299,7 @@
           sug: q.shown,
           ask: q.shown,
           cls: `${esc(q.room.name)}${q.breakfast ? ' with breakfast' : ''}`,
-          need: q.children ? [plural(q.children, 'child') + ' in the room'] : [],
+          need: [...(q.children ? [plural(q.children, 'child') + ' in the room'] : []), ...(q.wishes || []).map(esc)],
           nights: q.nights,
         };
       }),
@@ -840,8 +840,13 @@
       if (s.offersSent) L.offersBooked = [s.offersBooked, s.offersSent];
     }
     if (MONEY) {
-      const own = MONEY.sharePercent != null;
-      L.weeks = MONEY.weeks.map((w) => Math.round((own ? w.yours : w.total) || 0));
+      // The design's bars are money paid each week, the last one the next payment. Payouts start only with real card
+      // payments, so until then every bar is 0; rides done but not paid show in "on hold" instead.
+      L.weeks = MONEY.weeks.map((w, i) => {
+        const to = Date.parse(w.until), from = to - 7 * 864e5;
+        if (i === MONEY.weeks.length - 1) return 0; // nothing is ready to pay before real payments
+        return Math.round(MONEY.payouts.filter((x) => Date.parse(x.at) > from && Date.parse(x.at) <= to).reduce((a, x) => a + (x.yours || 0), 0));
+      });
       L.payments = MONEY.payouts.map((x) => ({ date: day(x.at), rides: x.rides, account: '', az: x.yours }));
     }
     window.PANEL_LIVE = L;
