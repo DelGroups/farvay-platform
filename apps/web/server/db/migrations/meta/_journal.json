@@ -309,6 +309,13 @@
       "when": 1798808440748,
       "tag": "0043_community_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798809936464,
+      "tag": "0044_driver_sign_in_backfill",
+      "breakpoints": true
     }
   ]
 }

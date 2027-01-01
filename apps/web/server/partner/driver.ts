@@ -29,9 +29,9 @@ export async function myDriverId(db: Db, p: Partner): Promise<string | null> {
 /** A driver sign-in may touch only the rides given to them: anything else is "not found", like another company's. */
 export async function onlyOwnRide(db: Db, p: Partner, bookingId: string) {
   if (p.role !== 'driver') return;
-  // Not linked yet: the panel has no linking control until its design comes, so such a sign-in keeps what team drivers
-  // could always do (move the company's rides from the job page). Once linked, only the driver's own rides.
-  const mine = await myDriverId(db, p).catch(() => null);
+  // A driver sign-in moves only its own rides. Inviting a driver links the sign-in to a driver row (team.ts); a driver
+  // sign-in without one is refused (myDriverId: 403 no_driver_profile) until the owner or office links it.
+  const mine = await myDriverId(db, p);
   if (!mine) return;
   const [rd] = await db
     .select({ id: ride.bookingId })
