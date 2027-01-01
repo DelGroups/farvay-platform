@@ -126,6 +126,15 @@ test('ask for a better price, book it, and another customer sees none of it', as
   expect(answer!.was).toBe(435);
   expect(answer!.total).toBe(Math.round(435 * 0.93));
 
+  // the lower price is only for the guests it was asked for
+  for (const other of [{ adults: 1 }, { rooms: 2 }, { adults: 1, childAges: [5] }]) {
+    const wrong = await request.post('/api/v1/hotels/bookings', {
+      headers: { 'Idempotency-Key': key() },
+      data: { stay: { ...stay, ...other }, guestName: 'Anna Weber', hotelId: 'lantern', room: 'double', rate: 'low', priceOfferId: answer!.id },
+    });
+    expect((await wrong.json()).error.code, JSON.stringify(other)).toBe('offer_does_not_match');
+  }
+
   // a lower price is always confirmed at once
   const b = await book(request, { hotelId: 'lantern', room: 'double', rate: 'low', priceOfferId: answer!.id, expectedTotal: answer!.total });
   expect(b.payment).toMatchObject({ kind: 'charge', amount: answer!.total });
