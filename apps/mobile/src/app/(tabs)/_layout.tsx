@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router/tabs';
 import { useEffect, useState } from 'react';
 import { TabBar } from '@/components/TabBar';
 import { useAuth } from '@/lib/auth';
+import { IS_DRIVER } from '@/lib/config';
 import { getFlag } from '@/lib/store';
 
 export default function TabsLayout() {
@@ -11,6 +12,7 @@ export default function TabsLayout() {
   useEffect(() => {
     getFlag('welcomed').then(setWelcomed);
   }, []);
+  if (IS_DRIVER) return <Redirect href="/driver" />;
   if (!ready || welcomed === null) return null;
   // First start: the welcome screen, unless the person is already signed in.
   if (!welcomed && !me) return <Redirect href="/welcome" />;

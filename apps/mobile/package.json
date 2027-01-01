@@ -43,7 +43,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "node --experimental-strip-types --test test/*.test.ts",
-    "export:web": "expo export --platform web"
+    "export:web": "expo export --platform web",
+    "start:driver": "APP_VARIANT=driver expo start --clear",
+    "export:driver": "APP_VARIANT=driver expo export --platform web --clear --output-dir dist-driver"
   },
   "private": true,
   "overrides": {

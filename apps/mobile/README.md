@@ -15,6 +15,19 @@ npx expo start          # scan the QR code with Expo Go (iPhone camera or the Ex
 npx expo start --web    # a quick look in the browser (developer tool only; maps show the stand-in picture)
 ```
 
+### The driver app
+
+The same code also builds **Ride2Room Driver**, a separate simple app for transfer companies' drivers (design round 2, approved by Del
+on 2027-01-01). `app.config.ts` switches name, icon scheme and bundle id when `APP_VARIANT=driver`:
+
+```sh
+npm run start:driver      # Expo Go, driver app
+npm run export:driver     # web build in dist-driver/
+```
+
+It signs in with the company's work email (partner team) and uses the partner API: new requests with a countdown, price with the
+bags confirmed first, booked rides, give a ride to a driver and car, the ride steps with the traveller's 4-digit code, money (owner only).
+
 The app talks to `extra.apiBase` in `app.json` (https://ride2room.com). Everything runs inside the free Expo Go app:
 no native code of our own yet.
 
@@ -34,7 +47,8 @@ no native code of our own yet.
 
 ## Not yet
 
-Push notifications (needs a small server part), our own store builds (need Apple and Google developer accounts), Google Maps keys
-(Expo Go shows Apple Maps on iPhone), in-app walking directions (Navigation SDK), the screens of design round 2 (pay, hotel, tour and
-day detail, chat), the driver app, and Community (design not approved). Hotels, tours and the planner open the site's approved pages
-inside the app until their own screens are designed.
+Push from the server (needs `POST /api/v1/me/devices` and the Expo account; reminders are local notifications for now), our own
+store builds (need Apple and Google developer accounts), Google Maps keys (Expo Go shows Apple Maps on iPhone), in-app walking
+directions (Navigation SDK), ride chat (waits for the site's messages endpoint), the driver's own sign-in (today the driver uses the
+company's partner email), Apple and Google sign-in (keys), and Community (waits for the social API). Pay in the car and Apple Pay show
+as "comes with the payment provider".
