@@ -1,6 +1,6 @@
-import { api, body, json } from "@/server/http";
-import { NotifyInput, getNotify, saveNotify } from "@/server/partner/prefs";
-import { partnerOf } from "@/server/partner/service";
+import { api, body, json } from '@/server/http';
+import { NotifyInput, getNotify, saveNotify } from '@/server/partner/prefs';
+import { partnerOf } from '@/server/partner/service';
 
 // What the signed-in person gets a message for (their own choices only). ADR 0038.
 export function GET(request: Request) {

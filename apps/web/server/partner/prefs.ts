@@ -1,11 +1,11 @@
-import { and, eq } from "drizzle-orm";
-import { z } from "zod";
-import type { Db } from "../db";
-import { partnerPref, type transferRequest } from "../db/schema";
-import { ApiError } from "../errors";
-import { record } from "../events";
-import { areaOf } from "./rules";
-import type { Partner } from "./service";
+import { and, eq } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db } from '../db';
+import { partnerPref, type transferRequest } from '../db/schema';
+import { ApiError } from '../errors';
+import { record } from '../events';
+import { areaOf } from './rules';
+import type { Partner } from './service';
 
 /**
  * The partner panel's settings that are not prices (ADR 0038): what each person gets a message for, and where the
@@ -52,26 +52,13 @@ export const AreaInput = z
   })
   .strict();
 export type WorkArea = z.infer<typeof AreaInput>;
-export const AREA_DEFAULT: WorkArea = { base: "", km: 60, air: 1, far: 1 };
+export const AREA_DEFAULT: WorkArea = { base: '', km: 60, air: 1, far: 1 };
 
-async function load<T extends object>(
-  db: Db,
-  providerId: string,
-  userId: string,
-  kind: "notify" | "area",
-  schema: z.ZodType<T>,
-  fallback: T,
-) {
+async function load<T extends object>(db: Db, providerId: string, userId: string, kind: 'notify' | 'area', schema: z.ZodType<T>, fallback: T) {
   const [row] = await db
     .select()
     .from(partnerPref)
-    .where(
-      and(
-        eq(partnerPref.providerId, providerId),
-        eq(partnerPref.userId, userId),
-        eq(partnerPref.kind, kind),
-      ),
-    );
+    .where(and(eq(partnerPref.providerId, providerId), eq(partnerPref.userId, userId), eq(partnerPref.kind, kind)));
   if (!row) return { ...fallback, updatedAt: null as string | null };
   const ok = schema.safeParse(row.data);
   return {
@@ -80,14 +67,7 @@ async function load<T extends object>(
   };
 }
 
-async function save(
-  db: Db,
-  p: Partner,
-  userId: string,
-  kind: "notify" | "area",
-  data: Record<string, unknown>,
-  now: Date,
-) {
+async function save(db: Db, p: Partner, userId: string, kind: 'notify' | 'area', data: Record<string, unknown>, now: Date) {
   await db.transaction(async (tx) => {
     await tx
       .insert(partnerPref)
@@ -96,75 +76,38 @@ async function save(
         target: [partnerPref.providerId, partnerPref.userId, partnerPref.kind],
         set: { data, updatedAt: now },
       });
-    await record(
-      tx,
-      "partner_pref",
-      `${p.company.id}:${kind}`,
-      "partner_pref.saved",
-      `user:${p.userId}`,
-      { kind, data, person: userId || null },
-    );
+    await record(tx, 'partner_pref', `${p.company.id}:${kind}`, 'partner_pref.saved', `user:${p.userId}`, { kind, data, person: userId || null });
   });
 }
 
 /** Each person sets their own; nobody reads or changes another person's. */
-export const getNotify = (db: Db, p: Partner) =>
-  load(db, p.company.id, p.userId, "notify", NotifyInput, NOTIFY_DEFAULT);
-export async function saveNotify(
-  db: Db,
-  p: Partner,
-  input: Notify,
-  now = new Date(),
-) {
-  await save(db, p, p.userId, "notify", input, now);
+export const getNotify = (db: Db, p: Partner) => load(db, p.company.id, p.userId, 'notify', NotifyInput, NOTIFY_DEFAULT);
+export async function saveNotify(db: Db, p: Partner, input: Notify, now = new Date()) {
+  await save(db, p, p.userId, 'notify', input, now);
   return getNotify(db, p);
 }
 
 /** The work area belongs to the company: owner and office staff change it, drivers don't see it. */
 function office(p: Partner) {
-  if (p.role === "driver")
-    throw new ApiError(
-      403,
-      "role_cannot_see",
-      "Only the owner and office staff set the work area.",
-    );
-  if (p.company.service !== "transfer" && p.company.service !== "tour")
-    throw new ApiError(
-      422,
-      "not_for_this_service",
-      "A work area is for car and tour companies.",
-    );
+  if (p.role === 'driver') throw new ApiError(403, 'role_cannot_see', 'Only the owner and office staff set the work area.');
+  if (p.company.service !== 'transfer' && p.company.service !== 'tour')
+    throw new ApiError(422, 'not_for_this_service', 'A work area is for car and tour companies.');
 }
-export const loadArea = (db: Db, providerId: string) =>
-  load(db, providerId, "", "area", AreaInput, AREA_DEFAULT);
+export const loadArea = (db: Db, providerId: string) => load(db, providerId, '', 'area', AreaInput, AREA_DEFAULT);
 export async function getArea(db: Db, p: Partner) {
   office(p);
   return loadArea(db, p.company.id);
 }
-export async function saveArea(
-  db: Db,
-  p: Partner,
-  input: WorkArea,
-  now = new Date(),
-) {
+export async function saveArea(db: Db, p: Partner, input: WorkArea, now = new Date()) {
   office(p);
-  await save(db, p, "", "area", input, now);
+  await save(db, p, '', 'area', input, now);
   return loadArea(db, p.company.id);
 }
 
 /** Does a request fall inside the company's area? Airport trips need "air"; trips to or from further away need "far". */
-export function inArea(
-  a: Pick<WorkArea, "air" | "far">,
-  r: Pick<
-    typeof transferRequest.$inferSelect,
-    "fromPlace" | "toPlace" | "kind" | "outsideCity"
-  >,
-) {
-  const ends = [
-    areaOf(r.fromPlace),
-    r.kind === "hourly" ? null : areaOf(r.toPlace),
-  ];
-  if (!a.air && ends.includes("gyd")) return false;
-  if (!a.far && (ends.includes("az") || r.outsideCity)) return false;
+export function inArea(a: Pick<WorkArea, 'air' | 'far'>, r: Pick<typeof transferRequest.$inferSelect, 'fromPlace' | 'toPlace' | 'kind' | 'outsideCity'>) {
+  const ends = [areaOf(r.fromPlace), r.kind === 'hourly' ? null : areaOf(r.toPlace)];
+  if (!a.air && ends.includes('gyd')) return false;
+  if (!a.far && (ends.includes('az') || r.outsideCity)) return false;
   return true;
 }

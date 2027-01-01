@@ -1,46 +1,44 @@
-import type { Db } from "./db";
-import { event } from "./db/schema";
-import { newId } from "./ids";
+import type { Db } from './db';
+import { event } from './db/schema';
+import { newId } from './ids';
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /** Writes one line of history. History is append-only: never updated, never deleted. */
 export async function record(
   db: Db | Tx,
   entity:
-    | "request"
-    | "trip"
-    | "offer"
-    | "booking"
-    | "payment"
-    | "hotel_booking"
-    | "hotel_payment"
-    | "price_request"
-    | "user"
-    | "partner_application"
-    | "partner_member"
-    | "staff_member"
-    | "setting"
-    | "ticket_order"
-    | "ticket_payment"
-    | "tour_booking"
-    | "tour_payment"
-    | "tour_offer"
-    | "auto_price"
-    | "price_rules"
-    | "partner_pref"
-    | "partner_car"
-    | "partner_driver"
-    | "review"
-    | "support_case"
-    | "knowledge_note"
-    | "price_offer",
+    | 'request'
+    | 'trip'
+    | 'offer'
+    | 'booking'
+    | 'payment'
+    | 'hotel_booking'
+    | 'hotel_payment'
+    | 'price_request'
+    | 'user'
+    | 'partner_application'
+    | 'partner_member'
+    | 'staff_member'
+    | 'setting'
+    | 'ticket_order'
+    | 'ticket_payment'
+    | 'tour_booking'
+    | 'tour_payment'
+    | 'tour_offer'
+    | 'auto_price'
+    | 'price_rules'
+    | 'partner_pref'
+    | 'partner_car'
+    | 'partner_driver'
+    | 'review'
+    | 'support_case'
+    | 'knowledge_note'
+    | 'price_offer',
   entityId: string,
   type: string,
   actor: string,
   data: Record<string, unknown> = {},
 ) {
-  await db
-    .insert(event)
-    .values({ id: newId(), entity, entityId, type, actor, data });
+  await db.insert(event).values({ id: newId(), entity, entityId, type, actor, data });
 }
