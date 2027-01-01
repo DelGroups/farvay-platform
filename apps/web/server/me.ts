@@ -1,3 +1,4 @@
+import { cityDay, cityClock } from '@/lib/destinations';
 import { tripName } from '@/lib/trip';
 import { and, desc, eq, inArray, isNotNull, isNull, lt, notLike } from 'drizzle-orm';
 import { z } from 'zod';
@@ -83,7 +84,7 @@ function withReview(r: { review?: 'can' | 'done'; rl?: string }) {
 }
 
 function bakuDate(d: Date) {
-  return new Date(d.getTime() + 4 * 3600e3).toISOString().slice(0, 10);
+  return cityDay(null, d);
 }
 
 /** Trips in the account: transfers, hotels and tickets, split the way the account page shows them. */
@@ -110,10 +111,15 @@ export async function trips(db: Db, userId: string, now = new Date()) {
     .where(and(eq(transferRequest.customerId, userId), eq(transferRequest.status, 'open')))
     .orderBy(desc(transferRequest.createdAt));
 
+  // A request sent from the trip planner opens its whole plan there, with every part's offers (ADR 0040).
+  const tripIds = [...new Set(open.map((r) => r.tripId).filter((x): x is string => !!x))];
+  const plans = tripIds.length ? await db.select({ id: trip.id, plan: trip.plan }).from(trip).where(and(inArray(trip.id, tripIds), eq(trip.customerId, userId))) : [];
+  const planLink = new Map(plans.map((t) => [t.id, `/plan?trip=${t.id}${(t.plan as { addr?: string | null }).addr ? `#${(t.plan as { addr: string }).addr}` : ''}`]));
+
   const list: Trip[] = [
     ...rides.map(({ b, r }): Trip => {
       const date = bakuDate(r.pickupAt);
-      const time = new Date(r.pickupAt.getTime() + 4 * 3600e3).toISOString().slice(11, 16);
+      const time = cityClock(null, r.pickupAt).hhmm;
       return {
         id: b.id,
         kind: 'transfer',
@@ -203,7 +209,11 @@ export async function trips(db: Db, userId: string, now = new Date()) {
       title: tripName(r),
       date: bakuDate(r.pickupAt),
       offersCloseAt: r.offersCloseAt.toISOString(),
-      links: { self: `/api/v1/transfers/requests/${r.id}`, offers: `/api/v1/transfers/requests/${r.id}/offers` },
+      links: {
+        self: `/api/v1/transfers/requests/${r.id}`,
+        offers: `/api/v1/transfers/requests/${r.id}/offers`,
+        ...(r.tripId && planLink.has(r.tripId) ? { plan: planLink.get(r.tripId)! } : {}),
+      },
     })),
     upcoming: list.filter((t) => t.tab === 'upcoming').sort(byDate),
     past: list.filter((t) => t.tab === 'past').sort(byDate).reverse(),

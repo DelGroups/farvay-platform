@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/server/db';
 import { offer, payment, provider, user, wayOffer } from '@/server/db/schema';
-import { type Partner } from '@/server/partner/service';
+import { myOffers, type Partner } from '@/server/partner/service';
 import { settlePayment } from '@/server/payments';
 import { settleHotelPayment } from '@/server/hotels/service';
 import { cancelBooking, holdOffer } from '@/server/transfers/service';
@@ -106,6 +106,10 @@ test('a company prices the whole trip, the traveller takes it with a hotel on on
   expect(after.wdone).toBe(again.id);
   expect(Object.keys(after.done)).toEqual(expect.arrayContaining(['r0', 'r1', 'h0']));
   expect((await db.select().from(wayOffer).where(eq(wayOffer.id, again.id)))[0]!.status).toBe('taken');
+  // The company's won rides list both parts, marked as part of a whole trip.
+  const won = (await myOffers(db, p, later)).filter((o) => o.status === 'taken');
+  expect(won.map((o) => o.total).sort()).toEqual([34, 62]);
+  expect(won.every((o) => o.wholeTrip)).toBe(true);
 
   // Cancelling one ride (free until 24 h before) gives back only that ride's share.
   const first = g.cars.find((c) => c.b.totalMinor === 3400)!;

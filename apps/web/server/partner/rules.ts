@@ -1,3 +1,4 @@
+import { cityClock } from '@/lib/destinations';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { capacityOf, CARS, CLASSES, findRoad, LEVELS, overCapacity, placeId, type CapacityTable, type CarType, type Level } from '@/lib/transfers';
@@ -144,8 +145,7 @@ export async function readyCars(db: Db, providerId: string): Promise<ReadyCar[]>
 type Req = Pick<typeof transferRequest.$inferSelect, 'fromPlace' | 'toPlace' | 'car' | 'level' | 'people' | 'luggage' | 'childSeats' | 'pickupAt'> &
   Partial<Pick<typeof transferRequest.$inferSelect, 'kind' | 'returnAt' | 'stops'>>;
 
-const baku = (d: Date) => new Date(d.getTime() + 4 * 3600e3);
-const hhmm = (d: Date) => baku(d).toISOString().slice(11, 16);
+const hhmm = (d: Date) => cityClock(null, d).hhmm;
 
 /**
  * One rule's price for one class, seats included. Each leg is priced on its own (a night leg adds the night %), a return
@@ -191,9 +191,9 @@ export function priceFromRules(
   const a = areaOf(r.fromPlace),
     b = areaOf(r.toPlace);
   if (!road || !a || !b) return { skip: 'unknown_road' };
-  const day = baku(r.pickupAt).toISOString().slice(0, 10);
+  const day = cityClock(null, r.pickupAt).day;
   if (set.daysOff.some((d) => d.day === day)) return { skip: 'day_off' };
-  const weekday = (baku(r.pickupAt).getUTCDay() + 6) % 7;
+  const weekday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
   const at = hhmm(r.pickupAt);
   const isNight = (d: Date) => {
     const t = hhmm(d);

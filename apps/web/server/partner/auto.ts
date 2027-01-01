@@ -1,3 +1,5 @@
+import { servesCity } from '@/lib/destinations';
+import { cityClock } from '@/lib/destinations';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { capacityOf, CARS, findRoad, LEVELS, overCapacity, type CapacityTable, type CarType, type Level } from '@/lib/transfers';
@@ -106,7 +108,7 @@ export function ruledPrice(rules: Pick<AutoInput, 'low' | 'perKm'>, car: CarType
 
 /** Whether the rules are working at this moment (Baku time). */
 export function inHours(hours: AutoInput['hours'], now = new Date()) {
-  const h = new Date(now.getTime() + 4 * 3600e3).getUTCHours();
+  const h = cityClock(null, now).hour;
   const day = h >= 7 && h < 23;
   return hours === 'all' || (hours === 'day' ? day : !day);
 }
@@ -162,6 +164,8 @@ export async function sendAutoOffers(db: Db, r: typeof transferRequest.$inferSel
   let sent = 0;
   for (const { a, p } of rows) {
     if (taken.some((t) => t.providerId === p.id)) continue;
+    // Only companies working in the request's city (ADR 0053).
+    if (!servesCity(p.cities, r.city)) continue;
     // One company's rules can never stop the traveller's request: each runs in its own savepoint, and a failure is skipped.
     try {
       // Outside the company's work area, no automatic price goes out (ADR 0038).

@@ -49,5 +49,9 @@ test('a planned trip sends real requests to drivers and Baku hotels', async ({ p
   // The traveller's own trips list it.
   const mine = await (await page.request.get('/api/v1/trips')).json();
   expect(mine.trips[0].id).toBe(trip.id);
+  // My trips opens the whole plan for a request sent from it, not the single ride.
+  const reqs = (await (await page.request.get('/api/v1/me/trips')).json()).requests as { links: { plan?: string } }[];
+  expect(reqs.length).toBeGreaterThan(0);
+  for (const r of reqs) expect(r.links.plan).toMatch(new RegExp(`^/plan\\?trip=${trip.id}(#|$)`));
   w.check();
 });

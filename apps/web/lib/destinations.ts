@@ -81,6 +81,15 @@ export function countryOf(city: City | string): Country {
 
 export const currencyOf = (city?: City | string | null) => countryOf(typeof city === 'object' && city ? city : cityOf(city)).currency;
 
+/** Whether a company working in these cities serves this one (companies made before ADR 0053 work in the launch city). */
+export const servesCity = (cities: readonly string[] | null | undefined, city: string) => (cities?.length ? cities : [DEFAULT_CITY]).includes(city);
+
+/** The city a request names, checked: live and offering the service. Left out, the launch city. Null when not served. */
+export function servedCity(id: string | null | undefined, service: ServiceId): City | null {
+  const c = findCity(id ?? DEFAULT_CITY);
+  return c && c.live && c.services.includes(service) ? c : null;
+}
+
 export const offers = (city: City | string, service: ServiceId) => (typeof city === 'string' ? cityOf(city) : city).services.includes(service);
 
 /* ---------- Time in the city ---------- */
@@ -114,3 +123,15 @@ export const cityDay = (city: City | string | null | undefined, now = new Date()
 /** Formats a moment as the city's clock shows it (English, as the whole site). */
 export const inCity = (city: City | string | null | undefined, d: Date, opts: Intl.DateTimeFormatOptions) =>
   d.toLocaleString('en-GB', { ...opts, timeZone: zoneOf(city) });
+
+/** The city's wall clock at that moment: its day "YYYY-MM-DD", "HH:MM" (24 h), the hour and the minute. */
+export function cityClock(city: City | string | null | undefined, d: Date) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: zoneOf(city), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  const hour = Number(p.hour) % 24;
+  const minute = Number(p.minute);
+  return { day: `${p.year}-${p.month}-${p.day}`, hhmm: `${String(hour).padStart(2, '0')}:${p.minute}`, hour, minute };
+}

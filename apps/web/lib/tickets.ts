@@ -1,3 +1,4 @@
+import { cityClock } from './destinations';
 import { addDays, bakuToday } from './hotels';
 import { COMBOS, KINDS, PLACES, type Combo, type Place } from './ticket-data';
 
@@ -18,8 +19,8 @@ export const comboById = (id: string) => COMBOS.find((c) => c.id === id);
 
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const bakuMinutes = (now: Date) => {
-  const b = new Date(now.getTime() + 4 * 3600e3);
-  return b.getUTCHours() * 60 + b.getUTCMinutes();
+  const c = cityClock(null, now);
+  return c.hour * 60 + c.minute;
 };
 /** Monday first, as the page's hours. */
 const weekday = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;

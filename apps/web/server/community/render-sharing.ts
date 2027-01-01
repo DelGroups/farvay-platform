@@ -3,7 +3,7 @@ import { AREAS, clockOf, FROM, TO, type Intent, type Match } from './sharing';
 import type { Profile } from './people';
 import { av, back, CAV, dots, h1, I, sec, who, type Viewer } from './render';
 import { esc as e } from './text';
-import { cityMoment } from '@/lib/destinations';
+import { cityClock, cityDay, cityMoment } from '@/lib/destinations';
 
 /*
  * Trip sharing screens from real data, in the approved design's markup (ADR 0041 part 4): #sharing, #verify,
@@ -205,7 +205,7 @@ export type GroupData = {
 };
 
 const money = (minor: number) => `${Math.round(minor / 100)} AZN`;
-const at = (d: Date) => new Date(d.getTime() + 4 * 3600_000).toISOString().slice(11, 16) + ', ' + DAY(new Date(d.getTime() + 4 * 3600_000).toISOString().slice(0, 10));
+const at = (d: Date) => cityClock(null, d).hhmm + ', ' + DAY(cityDay(null, d));
 
 /** What the group does now: ask drivers, pick an offer, pay each part, or booked. */
 function stage(g: GroupData) {
