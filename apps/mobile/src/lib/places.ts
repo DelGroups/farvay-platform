@@ -9,7 +9,6 @@ export const SIGHTS: Sight[] = [
   { id: 'boulevard', name: 'Seafront Boulevard', lat: 40.36658, lng: 49.84411, note: 'The long park along the Caspian shore.' },
   { id: 'flame-towers', name: 'Flame Towers', lat: 40.35954, lng: 49.82627, note: 'Three glass towers, lit as flames at night.' },
 ];
-export const BAKU = { lat: 40.3685, lng: 49.8385 };
 
 /** Walking distance is not a straight line; this gives a rough straight-line km for sorting only. */
 export function kmBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
