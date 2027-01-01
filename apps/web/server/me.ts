@@ -5,7 +5,7 @@ import { bakuToday, hotelById, nightsOf } from '@/lib/hotels';
 import type { Db } from './db';
 import { placeById, comboById } from '@/lib/tickets';
 import { eventById } from '@/lib/events';
-import { account, booking, bookingMessage, event, userDevice, hotelBooking, priceRequest, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, tourBooking, tourOffer, transferRequest, trip, user } from './db/schema';
+import { account, booking, bookingMessage, event, userDevice, hotelBooking, priceRequest, provider, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, tourBooking, tourOffer, transferRequest, trip, user } from './db/schema';
 import { tourById } from '@/lib/tours';
 import { textsFor } from './sms';
 import { caseView } from './support/service';
@@ -66,12 +66,21 @@ type Trip = {
   currency: string;
   tab: 'upcoming' | 'past' | 'cancelled';
   links: { self: string; cancel?: string; page: string };
+  /** After a ride, tour or stay with a company on Ride2Room: can = a review may be written, done = already written. */
+  review?: 'can' | 'done';
+  /** GET reads the traveller's review, POST writes it once. */
+  reviewLink?: string;
 };
 
 const GONE_TRANSFER = ['cancelled', 'expired'];
 const GONE_HOTEL = ['cancelled', 'declined', 'expired'];
 const GONE_TICKET = ['cancelled', 'expired'];
 const GONE_TOUR = ['cancelled', 'withdrawn', 'expired'];
+
+/** Puts the review state and its address on a trip (the links stay one object). */
+function withReview(r: { review?: 'can' | 'done'; rl?: string }) {
+  return r.review ? { review: r.review, reviewLink: r.rl } : {};
+}
 
 function bakuDate(d: Date) {
   return new Date(d.getTime() + 4 * 3600e3).toISOString().slice(0, 10);
@@ -90,6 +99,12 @@ export async function trips(db: Db, userId: string, now = new Date()) {
   const orders = await db.select().from(ticketOrder).where(eq(ticketOrder.customerId, userId)).orderBy(desc(ticketOrder.createdAt)).limit(100);
   const items = orders.length ? await db.select().from(ticketItem).where(inArray(ticketItem.orderId, orders.map((o) => o.id))) : [];
   const tours = await db.select().from(tourBooking).where(eq(tourBooking.customerId, userId)).orderBy(desc(tourBooking.createdAt)).limit(100);
+  const written = new Set((await db.select({ k: review.kind, id: review.bookingId }).from(review).where(eq(review.customerId, userId))).map((r) => `${r.k}:${r.id}`));
+  const joined = stays.length
+    ? new Set((await db.select({ l: provider.listing }).from(provider).where(inArray(provider.listing, [...new Set(stays.map((h) => h.hotelId))]))).map((r) => r.l))
+    : new Set<string | null>();
+  const rate = (kind: 'ride' | 'tour' | 'hotel', id: string, can: boolean, base: string) =>
+    written.has(`${kind}:${id}`) ? { review: 'done' as const, rl: `${base}/review` } : can ? { review: 'can' as const, rl: `${base}/review` } : {};
   const open = await db
     .select()
     .from(transferRequest)
@@ -112,6 +127,7 @@ export async function trips(db: Db, userId: string, now = new Date()) {
         currency: b.currency,
         tab: GONE_TRANSFER.includes(b.status) ? 'cancelled' : date < today ? 'past' : 'upcoming',
         links: { self: `/api/v1/bookings/${b.id}`, cancel: `/api/v1/bookings/${b.id}/cancel`, page: '/baku/transfers' },
+        ...withReview(rate('ride', b.id, b.status === 'completed', `/api/v1/bookings/${b.id}`)),
       };
     }),
     ...stays.map((h): Trip => {
@@ -129,6 +145,7 @@ export async function trips(db: Db, userId: string, now = new Date()) {
         currency: h.currency,
         tab: GONE_HOTEL.includes(h.status) ? 'cancelled' : h.checkOut <= today ? 'past' : 'upcoming',
         links: { self: `/api/v1/hotels/bookings/${h.id}`, cancel: `/api/v1/hotels/bookings/${h.id}/cancel`, page: `/baku/hotels#hotel-${h.hotelId}` },
+        ...withReview(rate('hotel', h.id, h.status === 'confirmed' && h.checkOut <= today && joined.has(h.hotelId), `/api/v1/hotels/bookings/${h.id}`)),
       };
     }),
     ...orders.flatMap((o): Trip[] => {
@@ -175,6 +192,7 @@ export async function trips(db: Db, userId: string, now = new Date()) {
         currency: b.currency,
         tab: GONE_TOUR.includes(status) ? 'cancelled' : last < today ? 'past' : 'upcoming',
         links: { self: `/api/v1/tours/bookings/${b.id}`, cancel: `/api/v1/tours/bookings/${b.id}/cancel`, page: `/baku/tours#tour-${b.tourId}` },
+        ...withReview(rate('tour', b.id, status === 'paid' && !!b.providerId && last < today, `/api/v1/tours/bookings/${b.id}`)),
       };
     }),
   ];

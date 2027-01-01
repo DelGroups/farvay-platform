@@ -710,13 +710,17 @@ export const ride = pgTable('ride', {
 
 /* ---------- Reviews (ADR 0009) ---------- */
 
-/** The traveller's review of a finished ride: one per booking, written once. The company may answer once. */
+/**
+ * The traveller's review of a finished ride, tour or hotel stay: one per booking, written once. The company may answer
+ * once. booking_id is the ride's booking, the tour booking or the hotel booking, as `kind` says (ADR 0045), so it has
+ * no foreign key; every id comes from newId() and never repeats across tables.
+ */
 export const review = pgTable(
   'review',
   {
-    bookingId: text('booking_id')
-      .primaryKey()
-      .references(() => booking.id),
+    bookingId: text('booking_id').primaryKey(),
+    /** ride | tour | hotel */
+    kind: text('kind').notNull().default('ride'),
     providerId: text('provider_id')
       .notNull()
       .references(() => provider.id),

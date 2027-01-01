@@ -54,7 +54,16 @@ test('a private tour: the request brings offers, one is chosen and paid', async 
   await page.locator('#sent').getByRole('link', { name: 'See 3 offers' }).click();
   await expect(page.locator('#offers')).toBeVisible();
   const first = booking.offers[0];
-  await page.getByRole('button', { name: `Choose ${first.company.name} for ${first.price} AZN` }).click();
+  // Del (2027-01-01): open an offer in full with the company's reviews, and compare offers side by side, before choosing.
+  const card = page.locator(`#offer-${first.id}`);
+  await card.getByText('See the whole offer and reviews').click();
+  await expect(card.locator('.rv13 li').first()).toContainText('sample review');
+  await expect(page.locator('#cmp13')).toContainText('Tick “Compare” on two or three offers');
+  await card.getByLabel('Compare').check();
+  await page.locator(`#offer-${booking.offers[1].id}`).getByLabel('Compare').check();
+  await expect(page.locator('#cmp13 table th[scope=col]')).toHaveCount(2);
+  await expect(page.locator('#cmp13 table')).toContainText('Guide speaks');
+  await page.locator('#cmp13').getByRole('button', { name: `Choose ${first.company.name} for ${first.price} AZN` }).click();
   await expect(page.locator('#pay')).toBeVisible();
   await page.getByRole('button', { name: 'The payment goes through' }).click();
   await expect(page.locator('#booked')).toBeVisible();

@@ -206,7 +206,7 @@ export function bookingView(b: typeof tourBooking.$inferSelect, offers: (typeof 
       const c = names.get(o.providerId);
       return {
         id: o.id,
-        company: { id: o.providerId, name: c?.name ?? o.providerId, rating: c?.rating ? c.rating / 10 : null, tours: c?.reviews ?? 0, sample: c?.sample ?? false },
+        company: { id: o.providerId, name: c?.name ?? o.providerId, rating: c?.rating ? c.rating / 10 : null, tours: c?.reviews ?? 0, reviews: c?.reviews ?? 0, sample: c?.sample ?? false },
         price: o.priceMinor / 100,
         includes: o.detail,
         status: o.status === 'open' && o.validUntil <= now ? 'ended' : o.status,

@@ -161,6 +161,41 @@
       .join('');
   };
   const designOffers = L.offers;
+  // Del (2027-01-01): before choosing, the traveller opens each offer in full, compares them, and reads what earlier
+  // travellers wrote about the company (ADR 0045). Reviews load when an offer is opened; compare takes two or three.
+  const CMP = new Set();
+  const OPEN = new Set();
+  const REVS = new Map();
+  const langsOf = (x, o) => {
+    const l = ((x.includes || {}).langs || []).join(', ');
+    return l.includes(o.lang) ? l : [l, o.lang].filter(Boolean).join(' and ');
+  };
+  const rateLine = (c) => {
+    const n = c.reviews ?? c.tours ?? 0;
+    return c.rating ? `${c.rating} of 5 from ${plural(n, 'review')}` : n ? `New on Ride2Room, ${plural(n, 'review')} so far` : 'New on Ride2Room, no reviews yet';
+  };
+  const starsOf = (n) => `<span aria-label="${n} of 5 stars">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`;
+  function revsHtml(cid) {
+    const r = REVS.get(cid);
+    if (!r || r === 'wait') return '<p class="rt13">Loading what travellers wrote…</p>';
+    if (r === 'none') return '<p class="rt13">No reviews yet. This company is new on Ride2Room.</p>';
+    const list = r.list || [];
+    if (!list.length) return `<p class="rt13">${esc(rateLine({ rating: r.rating, reviews: r.reviews }))}. No written reviews yet.</p>`;
+    return `<p class="rt13">${esc(rateLine({ rating: r.rating, reviews: r.reviews }))}. What travellers wrote after their tours:</p><ul class="rv13">${list
+      .slice(0, 6)
+      .map((v) => `<li>${starsOf(v.stars)}${v.text ? `<p>${esc(v.text)}</p>` : ''}${v.answer ? `<p class="an13"><b>The company answered:</b> ${esc(v.answer)}</p>` : ''}<span>${esc([v.by, (v.tags || []).join(', ')].filter(Boolean).join(' · '))}${v.sample ? ', sample review' : ''}</span></li>`)
+      .join('')}</ul>`;
+  }
+  async function loadRevs(cid) {
+    if (REVS.has(cid) && REVS.get(cid) !== 'wait') return;
+    REVS.set(cid, 'wait');
+    try {
+      REVS.set(cid, await call('GET', `/api/v1/companies/${encodeURIComponent(cid)}/reviews?limit=6`));
+    } catch {
+      REVS.set(cid, 'none');
+    }
+    document.querySelectorAll(`[data-live-revs="${CSS.escape(cid)}"]`).forEach((d) => (d.innerHTML = revsHtml(cid)));
+  }
   L.offers = function () {
     if (!R.booking || R.booking.mode !== 'private') return designOffers.call(this);
     const o = S.o;
@@ -170,11 +205,63 @@
       .map((x) => {
         const c = x.company;
         const i = x.includes || {};
-        const langs = (i.langs || []).join(', ');
-        return `<li><h2>${esc(c.name)}</h2><p class="rt13">${c.rating ? `${c.rating} of 5, ${c.tours} tours` : 'New on Ride2Room'}</p><p class="pr13">${az(x.price)}<small>for ${folk(o)}</small></p><dl><div><dt>Tickets</dt><dd>${i.tickets ? 'in the price' : `about ${t.out[0][1]} AZN each on the way`}</dd></div><div><dt>Food</dt><dd>${i.lunch ? 'lunch is in the price' : 'you pay where you eat'}</dd></div><div><dt>Car</dt><dd>${o.car === 'van' ? 'van' : 'SUV'}${i.carYear ? `, ${esc(String(i.carYear))}` : ''}</dd></div><div><dt>Guide speaks</dt><dd>${esc(langs.includes(o.lang) ? langs : [langs, o.lang].filter(Boolean).join(' and '))}</dd></div></dl>${i.note ? `<p class="w13">${esc(String(i.note))}</p>` : ''}<button class="fv-btn fv-btn--primary fv-btn--block" type="button" data-live-pick="${esc(x.id)}" aria-label="Choose ${esc(c.name)} for ${num(x.price)} AZN">Choose</button></li>`;
+        const cmp = CMP.has(x.id);
+        return `<li id="offer-${esc(x.id)}"><h2>${esc(c.name)}</h2><p class="rt13">${esc(rateLine(c))}</p><p class="pr13">${az(x.price)}<small>for ${folk(o)}</small></p><dl><div><dt>Tickets</dt><dd>${i.tickets ? 'in the price' : `about ${t.out[0][1]} AZN each on the way`}</dd></div><div><dt>Food</dt><dd>${i.lunch ? 'lunch is in the price' : 'you pay where you eat'}</dd></div><div><dt>Car</dt><dd>${o.car === 'van' ? 'van' : 'SUV'}${i.carYear ? `, ${esc(String(i.carYear))}` : ''}</dd></div><div><dt>Guide speaks</dt><dd>${esc(langsOf(x, o))}</dd></div></dl>${i.note ? `<p class="w13">${esc(String(i.note))}</p>` : '<p class="w13"></p>'}<details class="more13" data-live-more="${esc(c.id)}"${OPEN.has(x.id) ? ' open' : ''} data-offer="${esc(x.id)}"><summary>See the whole offer and reviews</summary><dl><div><dt>Price</dt><dd>${num(x.price)} AZN for the whole tour, ${folk(o)}</dd></div><div><dt>Open until</dt><dd>${esc(new Date(x.validUntil).toLocaleString('en-GB', { timeZone: 'Asia/Baku', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}</dd></div><div><dt>Free to cancel</dt><dd>${esc(new Date(R.booking.freeCancelUntil).toLocaleString('en-GB', { timeZone: 'Asia/Baku', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}</dd></div></dl><div data-live-revs="${esc(c.id)}">${revsHtml(c.id)}</div></details><label class="ck13"><input type="checkbox" data-live-cmp="${esc(x.id)}"${cmp ? ' checked' : ''}> Compare</label><button class="fv-btn fv-btn--primary fv-btn--block" type="button" data-live-pick="${esc(x.id)}" aria-label="Choose ${esc(c.name)} for ${num(x.price)} AZN">Choose</button></li>`;
       })
       .join('');
   };
+  // Side by side: two or three offers the traveller ticked, one column each, the lowest price marked.
+  function drawCompare() {
+    const ul = document.querySelector('#offers .of13');
+    if (!ul) return;
+    let box = document.getElementById('cmp13');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'cmp13';
+      box.setAttribute('aria-live', 'polite');
+      ul.before(box);
+    }
+    const live = R.booking && R.booking.mode === 'private' && S.o;
+    const all3 = live ? offers() : [];
+    for (const id of [...CMP]) if (!all3.some((x) => x.id === id)) CMP.delete(id);
+    const l = all3.filter((x) => CMP.has(x.id));
+    if (!live || all3.length < 2) return void (box.innerHTML = '');
+    if (l.length < 2) return void (box.innerHTML = `<p class="fv-help">Tick “Compare” on two or three offers to see them side by side.</p>`);
+    const o = S.o,
+      lo = Math.min(...l.map((x) => x.price)),
+      row = (h, f) => `<tr><th scope="row">${h}</th>${l.map(f).join('')}</tr>`;
+    box.innerHTML = `<h2 class="h3">Side by side</h2><div class="tw13"><table><thead><tr><td></td>${l.map((x) => `<th scope="col">${esc(x.company.name)}</th>`).join('')}</tr></thead><tbody>${row('Price', (x) => `<td${x.price === lo ? ' class="best"' : ''}>${num(x.price)} AZN</td>`)}${row('Rating', (x) => `<td>${esc(rateLine(x.company))}</td>`)}${row('Tickets', (x) => `<td>${(x.includes || {}).tickets ? 'in the price' : 'you pay on the way'}</td>`)}${row('Food', (x) => `<td>${(x.includes || {}).lunch ? 'lunch is in the price' : 'you pay where you eat'}</td>`)}${row('Car', (x) => `<td>${o.car === 'van' ? 'Van' : 'SUV'}${(x.includes || {}).carYear ? `, ${esc(String(x.includes.carYear))}` : ''}</td>`)}${row('Guide speaks', (x) => `<td>${esc(langsOf(x, o))}</td>`)}${row('', (x) => `<td><button class="fv-btn fv-btn--primary fv-btn--sm" type="button" data-live-pick="${esc(x.id)}" aria-label="Choose ${esc(x.company.name)} for ${num(x.price)} AZN">Choose</button></td>`)}</tbody></table></div>`;
+  }
+  document.addEventListener('change', (e) => {
+    const c = e.target.closest && e.target.closest('[data-live-cmp]');
+    if (!c) return;
+    const id = c.dataset.liveCmp;
+    if (c.checked && CMP.size >= 3) {
+      c.checked = false;
+      return toast('You can compare up to 3 offers');
+    }
+    if (c.checked) CMP.add(id);
+    else CMP.delete(id);
+    drawCompare();
+  });
+  document.addEventListener(
+    'toggle',
+    (e) => {
+      const d = e.target;
+      if (!d.matches || !d.matches('[data-live-more]')) return;
+      if (d.open) {
+        OPEN.add(d.dataset.offer);
+        loadRevs(d.dataset.liveMore);
+      } else OPEN.delete(d.dataset.offer);
+    },
+    true,
+  );
+  const st = document.createElement('style');
+  st.textContent =
+    '.more13{margin:0 0 12px}.more13 summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font:600 15px/22px var(--font-sans)}.more13 summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}.more13 dl{margin:4px 0 0}.rv13{margin:10px 0 0;padding:0;list-style:none}.rv13 li{display:block;padding:10px 0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}.rv13 p{margin:4px 0}.rv13 span{color:var(--ink-muted);font:400 14px/20px var(--font-sans)}.an13{color:var(--ink-muted)}.ck13{display:flex;align-items:center;gap:10px;min-height:44px;margin:0 0 12px;cursor:pointer}.ck13 input{width:22px;height:22px;margin:0;accent-color:var(--ink)}#cmp13{margin:24px 0 0}.tw13{overflow-x:auto;margin-top:12px;border-radius:24px;background:var(--surface-raised);box-shadow:var(--soft-panel)}.tw13 table{width:100%;border-collapse:collapse;font:400 15px/22px var(--font-sans)}.tw13 th,.tw13 td{padding:12px 16px;text-align:left;vertical-align:top;border-top:1px solid var(--line)}.tw13 thead th,.tw13 thead td{border-top:0;font-weight:650}.tw13 tbody th{color:var(--ink-muted);font-weight:500}.tw13 .best{font-weight:650}';
+  document.head.append(st);
+  addEventListener('hashchange', () => setTimeout(drawCompare));
+  setTimeout(drawCompare);
   const designFacts = L.bkfacts;
   L.bkfacts = function () {
     let html = designFacts.call(this);
@@ -213,6 +300,7 @@
       keep();
       all();
       offersLink();
+      drawCompare();
     } catch {
       /* again on the next tick */
     }
