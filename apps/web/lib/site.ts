@@ -1,3 +1,5 @@
+import { liveCities, type City, type ServiceId } from './destinations';
+
 /**
  * Public address of the site, set in one place. Set SITE_URL (and MAIL_DOMAIN) on Vercel or the server once Ride2Room
  * owns a domain. Until then: the Vercel production address, or localhost. Never an address Ride2Room does not own:
@@ -28,56 +30,60 @@ export function withOwnAddress(text: string): string {
   return out;
 }
 
-/** Every public page, its plain-text twin, and what it is about. One list for sitemap, llms.txt and markdown. */
-export const PAGES = [
+type Page = { path: string; markdown: string; title: string; summary: string };
+
+/** What each service page is called in a city, for the sitemap, llms.txt and the markdown switch (ADR 0053). */
+const SERVICE_TEXT: Partial<Record<ServiceId, (c: City) => Omit<Page, 'path' | 'markdown'>>> = {
+  transfers: (c) => ({
+    title: `Private transfers in ${c.name}`,
+    summary: c.airports[0]
+      ? `Fixed prices from ${c.name} airport (${c.airports[0].code}) to the city, or ask local drivers for offers.`
+      : `Fixed prices across ${c.name}, or ask local drivers for offers.`,
+  }),
+  hotels: (c) => ({ title: `Hotels in ${c.name}`, summary: 'Book a room at the shown price, or ask hotels for a better price.' }),
+  tickets: (c) => ({ title: `Tickets in ${c.name}`, summary: `Tickets for sights, museums and events in ${c.name} at a fixed price.` }),
+  tours: (c) => ({
+    title: `Tours from ${c.name} with a guide`,
+    summary: `Day tours and two-day tours from ${c.name}: a private car with a guide, or a seat in a small group.`,
+  }),
+  events: (c) => ({
+    title: `Concerts, theatre and shows for children in ${c.name}`,
+    summary: 'Events by day: choose the date and your seats on the plan of the hall, pay once, one ticket per seat. Sample programme.',
+  }),
+  map: (c) => ({
+    title: `${c.name} on one map`,
+    summary: `Sights, food, metro and essentials in central ${c.name}, with opening hours, prices and the walking way to each place.`,
+  }),
+};
+const ORDER: ServiceId[] = ['transfers', 'hotels', 'tickets', 'tours', 'events', 'map'];
+
+function cityPages(c: City): Page[] {
+  const city: Page = {
+    path: `/${c.id}`,
+    markdown: `/${c.id}.md`,
+    title: `${c.name}: transfers, hotels and tickets`,
+    summary: `Fixed prices for transfers, tickets and hotels in ${c.name}, the weather by month, and questions answered.`,
+  };
+  const services = ORDER.filter((s) => c.services.includes(s) && SERVICE_TEXT[s]).map((s) => ({
+    path: `/${c.id}/${s}`,
+    markdown: `/${c.id}/${s}.md`,
+    ...SERVICE_TEXT[s]!(c),
+  }));
+  return [city, ...services];
+}
+
+/**
+ * Every public page, its plain-text twin, and what it is about. One list for sitemap, llms.txt and markdown. City pages
+ * come from the destinations registry; a service marked soon has a page but is left out here (not in search yet).
+ */
+export const PAGES: readonly Page[] = [
   {
     path: '/',
     markdown: '/index.md',
     title: 'Ride2Room: transfers, hotels and tickets in Baku',
     summary: 'Start here: say what you need or pick a service in Baku.',
   },
-  {
-    path: '/baku',
-    markdown: '/baku.md',
-    title: 'Baku: transfers, hotels and tickets',
-    summary: 'Fixed prices for transfers, tickets and hotels in Baku, the weather by month, and questions answered.',
-  },
-  {
-    path: '/baku/transfers',
-    markdown: '/baku/transfers.md',
-    title: 'Private transfers in Baku',
-    summary: 'Fixed prices from Baku airport (GYD) to the city, or ask local drivers for offers.',
-  },
-  {
-    path: '/baku/hotels',
-    markdown: '/baku/hotels.md',
-    title: 'Hotels in Baku',
-    summary: 'Book a room at the shown price, or ask hotels for a better price.',
-  },
-  {
-    path: '/baku/tickets',
-    markdown: '/baku/tickets.md',
-    title: 'Tickets in Baku',
-    summary: 'Tickets for sights, museums and events in Baku at a fixed price.',
-  },
-  {
-    path: '/baku/tours',
-    markdown: '/baku/tours.md',
-    title: 'Tours from Baku with a guide',
-    summary: 'Day tours and two-day tours from Baku: a private car with a guide, or a seat in a small group.',
-  },
-  {
-    path: '/baku/events',
-    markdown: '/baku/events.md',
-    title: 'Concerts, theatre and shows for children in Baku',
-    summary: 'Events by day: choose the date and your seats on the plan of the hall, pay once, one ticket per seat. Sample programme.',
-  },
-  {
-    path: '/baku/map',
-    markdown: '/baku/map.md',
-    title: 'Baku on one map',
-    summary: 'Sights, food, metro and essentials in central Baku, with opening hours, prices and the walking way to each place.',
-  },
+  ...liveCities().flatMap(cityPages),
   {
     path: '/plan',
     markdown: '/plan.md',
@@ -96,4 +102,4 @@ export const PAGES = [
     title: 'Help, sign in and your trips',
     summary: 'Answers about cancelling, changing and paying, how to reach a person, and signing in to see your trips.',
   },
-] as const;
+];

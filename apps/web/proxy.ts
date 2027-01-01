@@ -12,4 +12,6 @@ export function proxy(request: NextRequest) {
   return NextResponse.rewrite(url);
 }
 
-export const config = { matcher: ['/', '/baku', '/baku/:path*', '/account', '/community'] };
+// Every page address without a dot (cities and services come from the registry, so the list cannot name them), but not
+// the API or Next's own files.
+export const config = { matcher: ['/((?!api/|_next/|live/|assets/)[^.]*)'] };
