@@ -22,7 +22,7 @@ export async function saveToken(t: string | null): Promise<void> {
  * Each saved ticket carries its owner's id: only the signed-in traveller's tickets are shown, and a new person signing in,
  * a lapsed session or a sign-out wipes them. Android backup is off for the app (app.json allowBackup false). */
 const TICKETS_KEY = 'r2r.tickets.v2';
-export type SavedTicket = { userId: string; orderId: string; ref: string; place: string; placeId: string; day: string; time: string | null; people: number; code: string; savedAt: string };
+export type SavedTicket = { userId: string; orderId: string; ref: string; place: string; placeId: string; day: string; time: string | null; people: number; code: string; savedAt: string; seat?: string | null };
 
 async function allTickets(): Promise<SavedTicket[]> {
   try {

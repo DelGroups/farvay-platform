@@ -13,7 +13,7 @@ export type TripItem = { id: string; kind: string; ref: string; title: string; d
 export type Trips = { requests: { id: string; ref: string; title: string; date: string; offersCloseAt: string }[]; upcoming: TripItem[]; past: TripItem[]; [k: string]: unknown };
 
 export type TicketPlace = { id: string; name: string; kind: { id: string; name: string }; where: string; duration: string; types: { id: string; name: string; who: string; price: number }[]; currency: string; cancelRule: string };
-export type TicketOrder = { id: string; ref: string; status: string; total: number; currency: string; tickets: { id: string; place: { id: string; name: string }; day: string; time: string | null; people: number; price: number; code: string | null; quantities: Record<string, number> }[] };
+export type TicketOrder = { id: string; ref: string; status: string; total: number; currency: string; tickets: { id: string; place: { id: string; name: string }; day: string; time: string | null; people: number; price: number; code: string | null; quantities: Record<string, number>; seat?: { id: string; label: string } | null }[] };
 
 export type Hotel = { id: string; name: string; area: { id: string; name: string }; stars: number; score: number; reviews: number; payAtHotel: string | null; from: { total: number; perNight: number; currency: string }; sample: boolean };
 export type Tour = { id: string; name: string; days: number; km: number; start: string; back: string; group: { pricePerAdult: number; maxPeople: number; meet: string } | null; freeCancel: string; currency: string };

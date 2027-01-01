@@ -34,6 +34,7 @@ export default function Privacy() {
       <T size={15} color={C.muted}>Nothing yet. Today Chista uses what you type only to answer you, and keeps no memory of you between visits. When she starts remembering your wishes, you will see each thing here and can delete it.</T>
       <T size={20} w={700} a11y="header">A copy of your data</T>
       <T size={15} color={C.muted}>Everything we keep about you: account, requests, bookings, payments, messages and reviews, as a file you can save or send.</T>
+      <T size={13} color={C.muted}>This is a copy of your personal data. Share it only with yourself, for example to your own email or files.</T>
       <SoftButton label={busy ? 'Preparing…' : 'Export my data'} icon="share" onPress={exportData} />
       {counts ? (
         <Card style={{ paddingHorizontal: 16 }}>

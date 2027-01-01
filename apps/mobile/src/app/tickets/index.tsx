@@ -5,7 +5,6 @@ import { ScrollView, View } from 'react-native';
 import { Card, Chip, Loading, Note, Screen, T, TopBar, s } from '@/components/ui';
 import { azn } from '@/lib/format';
 import { photoFor } from '@/lib/images';
-import { openSite } from '@/lib/site';
 import { C } from '@/lib/theme';
 import type { TicketPlace } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -23,7 +22,7 @@ export default function Tickets() {
         {kinds.map(([id, name]) => (
           <Chip key={id} label={name} on={kind === id} onPress={() => setKind(id)} />
         ))}
-        <Chip label="Concerts and theatre" onPress={() => openSite('/baku/events')} />
+        <Chip label="Concerts and theatre" onPress={() => router.push('/events')} />
       </ScrollView>
       {loading && !data ? <Loading /> : null}
       {error && !data ? <Note tone="bad">{error.message}</Note> : null}
