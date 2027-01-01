@@ -1287,3 +1287,100 @@ export const communityRead = pgTable(
   },
   (t) => [primaryKey({ columns: [t.threadId, t.userId] })],
 );
+
+/* ---------- Community, part 4: trip sharing (ADR 0041; rules in trip-sharing-rules, agreed by Del 2027-01-01). Owned by the community thread; append below. ---------- */
+
+/**
+ * A traveller's "I am going there that day, share with me": from, to, day, people and bags, before anything is booked.
+ * Others see only the first name, the road, the day, people, bags, a town area and the leaving window.
+ */
+export const shareIntent = pgTable(
+  'share_intent',
+  {
+    id: id(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    what: text('what').notNull().default('car'), // car (tours and tickets later)
+    fromPlace: text('from_place').notNull(),
+    toPlace: text('to_place').notNull(),
+    day: text('day').notNull(), // YYYY-MM-DD, Baku
+    flexible: boolean('flexible').notNull().default(false),
+    people: integer('people').notNull(),
+    bags: jsonb('bags').$type<{ small: number; medium: number; large: number }>().notNull(),
+    area: text('area').notNull(),
+    leaveFrom: integer('leave_from').notNull(), // minutes after midnight
+    leaveTo: integer('leave_to').notNull(),
+    language: text('language'),
+    /** Set once all members said yes to this traveller joining. */
+    groupId: text('group_id'),
+    status: text('status').notNull().default('on'), // on | off
+    sample: boolean('sample').notNull().default(false),
+    createdAt: created(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+  },
+  (t) => [index('share_intent_match').on(t.toPlace, t.day, t.status), index('share_intent_user').on(t.userId)],
+);
+
+/** Travellers who all said yes to each other: one car request goes out for the whole group (next step). */
+export const shareGroup = pgTable('share_group', {
+  id: id(),
+  toPlace: text('to_place').notNull(),
+  fromPlace: text('from_place').notNull(),
+  day: text('day').notNull(),
+  status: text('status').notNull().default('open'), // open | ended
+  createdAt: created(),
+});
+
+/** A request to join someone's trip: every traveller already in it says yes or no within 24 hours; no answer counts as no. */
+export const shareAsk = pgTable(
+  'share_ask',
+  {
+    id: id(),
+    intentId: text('intent_id')
+      .notNull()
+      .references(() => shareIntent.id, { onDelete: 'cascade' }),
+    /** The intent asked (it starts a group once everyone agrees). */
+    targetId: text('target_id')
+      .notNull()
+      .references(() => shareIntent.id, { onDelete: 'cascade' }),
+    message: text('message').notNull().default(''),
+    status: text('status').notNull().default('waiting'), // waiting | yes | no | withdrawn
+    createdAt: created(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+  },
+  (t) => [index('share_ask_target').on(t.targetId), index('share_ask_intent').on(t.intentId)],
+);
+
+/** One traveller's answer to a request to join. */
+export const shareVote = pgTable(
+  'share_vote',
+  {
+    askId: text('ask_id')
+      .notNull()
+      .references(() => shareAsk.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    yes: boolean('yes').notNull(),
+    at: created(),
+  },
+  (t) => [primaryKey({ columns: [t.askId, t.userId] })],
+);
+
+/** The group chat: opens only after everyone said yes; numbers, emails and links are always removed. */
+export const shareMessage = pgTable(
+  'share_message',
+  {
+    id: id(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => shareGroup.id, { onDelete: 'cascade' }),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    createdAt: created(),
+  },
+  (t) => [index('share_message_group').on(t.groupId, t.createdAt)],
+);

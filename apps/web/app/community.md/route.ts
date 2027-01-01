@@ -40,6 +40,7 @@ Phone numbers, emails and links are removed from everything people write here. A
 - Posts from a place: GET ${SITE_URL}/api/v1/community/posts?place=Sheki; stories: ?kind=story
 - A person: GET ${SITE_URL}/api/v1/community/people/{handle}
 - Plan this with Chista: GET ${SITE_URL}/api/v1/community/posts/{id}/plan?day=&adults=&kids=&nights=&cheaper=1&extra=1&share=1 (a draft trip to the post's town with today's estimate and a link that opens the trip planner; no sign-in, nothing stored or booked)
+- Trip sharing (before booking): GET ${SITE_URL}/api/v1/community/sharing/find?from=baku&to=shahdag&day=YYYY-MM-DD&people=1 shows how many travellers share that road that day and today's estimate per seat (no names, no sign-in). Signed in: POST /api/v1/community/sharing turns sharing on; matches, requests (identity check first, everyone in the trip says yes within 24 hours) and the group chat follow. Nothing is booked or paid yet.
 - Signed in: POST /api/v1/community/posts (Idempotency-Key), PUT /api/v1/community/posts/{id}/like, POST /api/v1/community/posts/{id}/comments, PUT /api/v1/community/people/{handle}/follow, POST /api/v1/community/reports
 - Full description: ${SITE_URL}/openapi.json
 

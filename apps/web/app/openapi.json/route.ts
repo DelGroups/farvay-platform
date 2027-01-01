@@ -89,6 +89,35 @@ const COMMUNITY = {
       responses: { '200': ok, '404': err, '422': err },
     },
   },
+  '/api/v1/community/sharing': {
+    get: { operationId: 'mySharing', summary: 'Your trip sharing (on), each with its matches (up to 3), waiting requests and group id.', security: me, responses: { '200': ok, '401': err } },
+    post: {
+      operationId: 'turnSharingOn',
+      summary:
+        'Turn sharing on for a road and a day, before booking: { from (baku, gyd, gabala, sheki, quba), to (shahdag, gabala, sheki, quba, lankaran, gobustan, baku), day YYYY-MM-DD (tomorrow to 180 days), flexible (a day either side, matches only others who are flexible too), people (1-7), bags { small, medium, large }, area (a town area, never an address), leaveFrom, leaveTo (HH:MM), language? }. Up to 10 at a time.',
+      security: me,
+      parameters: [idem],
+      responses: { '201': ok, '401': err, '422': err, '429': err },
+    },
+  },
+  '/api/v1/community/sharing/{id}': { delete: { operationId: 'turnSharingOff', summary: 'Turn it off: leaves its group and withdraws its waiting requests.', security: me, parameters: [pid], responses: { '200': ok, '404': err } } },
+  '/api/v1/community/sharing/{id}/matches': {
+    get: { operationId: 'sharingMatches', summary: 'Up to 3 trips that go your way: same road and day, leaving windows overlapping at least 1 hour, everyone and every bag fits one car, a shared language when asked. Each with first names, areas, the car and today’s estimate (alone vs your part, by seats).', security: me, parameters: [pid], responses: { '200': ok, '404': err } },
+  },
+  '/api/v1/community/sharing/{id}/asks': {
+    post: { operationId: 'askToShare', summary: '{ target (a match’s target), area?, message (300) }. Needs the identity check first (403 identity_check_needed). Everyone in that trip must say yes within 24 hours; at most 3 waiting requests.', security: me, parameters: [pid, idem], responses: { '201': ok, '403': err, '404': err, '409': err, '429': err } },
+  },
+  '/api/v1/community/sharing/asks': { get: { operationId: 'sharingAsksForMe', summary: 'Requests to join a trip you are in that wait for your answer.', security: me, responses: { '200': ok, '401': err } } },
+  '/api/v1/community/sharing/asks/{id}/answer': { post: { operationId: 'answerShareAsk', summary: '{ yes: boolean }. One no ends the request; the asker is not told who said it.', security: me, parameters: [pid], responses: { '200': ok, '404': err, '409': err } } },
+  '/api/v1/community/sharing/groups/{id}': {
+    get: { operationId: 'sharingGroup', summary: 'Your group: who goes, the car, your part of today’s estimate and the chat (?after=<message id>). Only its members; others get 404.', security: me, parameters: [pid], responses: { '200': ok, '404': err } },
+    delete: { operationId: 'leaveSharingGroup', summary: 'Leave the group (free until a car is booked). A group with one member left ends.', security: me, parameters: [pid], responses: { '200': ok, '404': err } },
+  },
+  '/api/v1/community/sharing/groups/{id}/messages': { post: { operationId: 'sharingGroupMessage', summary: '{ text (500) }. Numbers, emails and links are always removed.', security: me, parameters: [pid, idem], responses: { '201': ok, '404': err } } },
+  '/api/v1/community/sharing/find': {
+    get: { operationId: 'findSharing', summary: 'No sign-in: how many travellers share a road on a day (?from&to&day&people) and today’s estimate per seat. No names.', responses: { '200': ok, '422': err } },
+  },
+  '/api/v1/community/me/identity': { post: { operationId: 'checkIdentity', summary: '{ adult: true }. The identity check stand-in until a licensed identity company is chosen: only the answer and its time are kept.', security: me, responses: { '200': ok, '401': err, '422': err } } },
   '/api/v1/community/threads': {
     get: { operationId: 'communityThreads', summary: 'Your conversations, newest first, with state (open, request = to you and not yet accepted, sent = yours not yet accepted) and unread counts.', security: me, responses: { '200': ok, '401': err } },
     post: {

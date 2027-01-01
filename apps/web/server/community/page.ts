@@ -6,6 +6,8 @@ import { listPosts, type Card } from './posts';
 import { activity, messagesOf, threads, type ThreadView } from './messages';
 import * as R from './render';
 import { townOf } from './chista';
+import * as RS from './render-sharing';
+import { asksForMe, groupOf, mySharing } from './sharing';
 
 /*
  * The /community page (ADR 0041): the approved design, with its sample feed, posts, stories and profiles taken out and
@@ -15,7 +17,7 @@ import { townOf } from './chista';
  */
 
 /** Screens this page makes from data; the design's sample copies of them are removed. */
-const MADE = [/^community$/, /^post-/, /^story-/, /^discover$/, /^profile-/, /^me$/, /^edit-profile$/, /^new-post$/, /^following$/, /^messages$/, /^chat-/, /^activity$/, /^chista-/];
+const MADE = [/^community$/, /^post-/, /^story-/, /^discover$/, /^profile-/, /^me$/, /^edit-profile$/, /^new-post$/, /^following$/, /^messages$/, /^chat-/, /^activity$/, /^chista-/, /^sharing$/, /^verify$/, /^match-shahdag$/, /^ask-shahdag$/, /^group-shahdag$/];
 /** Design screens that are only for the design review. */
 const DROP = [/^admin-/, /^pages$/];
 
@@ -182,12 +184,47 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
   }
   out.push(R.activitySection(viewer, profile ? await activity(db, profile, now) : [], now));
 
+  // Trip sharing (part 4): the form and your sharing, one match and ask screen per sharing, your groups, the identity check.
+  const mine = profile ? await mySharing(db, profile, now) : [];
+  const tomorrow = new Date(now.getTime() + 4 * 3600_000 + 864e5).toISOString().slice(0, 10);
+  out.push(RS.sharingSection(viewer, { signedIn: Boolean(profile), mine, asks: profile ? await asksForMe(db, profile, now) : [], tomorrow, unread }));
+  out.push(RS.verifySection(Boolean(profile?.idCheckedAt)));
+  if (profile) {
+    const groups = new Set<string>();
+    for (const x of mine) {
+      out.push(RS.matchSection(viewer, profile, x));
+      for (const m of x.matches) out.push(RS.askSection(profile, x, m));
+      if (x.groupId) groups.add(x.groupId);
+    }
+    for (const gid of groups) {
+      const g = await groupOf(db, profile, gid);
+      out.push(
+        RS.groupSection(viewer, {
+          id: gid,
+          fromPlace: g.group.fromPlace,
+          toPlace: g.group.toPlace,
+          day: g.group.day,
+          members: g.members,
+          mineUser: profile.userId,
+          people: g.people,
+          car: g.car,
+          leave: g.leave.from,
+          est: g.est,
+          messages: g.messages,
+          names: g.names,
+        }),
+      );
+    }
+  }
+
   const cut = cutSections(design, (id) => MADE.some((r) => r.test(id)) || DROP.some((r) => r.test(id)));
   let html = cut.html.slice(0, cut.at) + out.join('') + cut.html.slice(cut.at);
   out = [];
 
   // The design's sample screens (trip sharing) link to "new message" screens: one conversation screen per person now.
   html = html.replace(/href="#chat-new-([a-z0-9]+)"/g, 'href="#chat-$1"');
+  // Its sample sharing screens for Shahdag are real screens now: their links go to Trip sharing.
+  html = html.replace(/href="#(?:match|ask|group)-shahdag"/g, 'href="#sharing"');
   // The messages button shows unread conversations and requests (the design's own badge is its sample).
   html = html.replace(/<span class="n" data-msgn>\d+<\/span>/g, '');
   if (unread) html = html.replace(/(data-msgbtn>)(<svg[^]*?<\/svg>)/g, `$1$2<span class="n" data-lmsgn>${unread}</span>`);

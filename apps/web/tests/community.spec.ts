@@ -10,8 +10,9 @@ import { comment, commentsOf, createPost, deleteComment, deletePost, getPost, li
 import { scrub } from '@/server/community/text';
 import { draft, townOfPlace } from '@/lib/chista-trip';
 import { accept, activity, decline, messagesOf, reply, send, threads } from '@/server/community/messages';
+import { answer, ask, asksForMe, checkIdentity, groupOf, groupSay, leaveGroup, lookAround, matchesFor, mySharing, turnOff, turnOn } from '@/server/community/sharing';
 import { getDb } from '@/server/db';
-import { communityPost, event, user } from '@/server/db/schema';
+import { communityPost, communityProfile, event, user } from '@/server/db/schema';
 import { deleteAccount, purgeDeleted } from '@/server/me';
 import { ownAddress } from './helpers';
 
@@ -178,6 +179,92 @@ test('messages: requests, accepting, deleting, blocks and who may read', async (
   expect(act.map((a) => a.kind)).toContain('follow');
 });
 
+test('trip sharing: who matches, the identity check, everyone says yes, leaving', async ({}, info) => {
+  test.skip(info.project.name !== 'laptop', 'server rules: runs once');
+  delete process.env.DATABASE_URL;
+  const db = await getDb();
+  const tag = `sh-${Date.now()}`;
+  const ids = ['ana', 'bo', 'cy', 'di', 'ed'].map((n) => `${n}-${tag}`);
+  for (const id of ids) await db.insert(user).values({ id, name: id, email: `${id}@example.com`, emailVerified: true });
+  let [ana, bo, cy, di, ed] = (await Promise.all(ids.map((id, i) => join(db, id, { name: ['Ana Ray', 'Bo Lund', 'Cy Vega', 'Di Holm', 'Ed Park'][i]!, home: '', languages: 'English', about: '' }))))!;
+  const now = new Date();
+  const day = new Date(now.getTime() + 40 * 864e5).toISOString().slice(0, 10);
+  const next = new Date(now.getTime() + 41 * 864e5).toISOString().slice(0, 10);
+  const base = { what: 'car' as const, from: 'baku', to: 'gabala', day, flexible: false, people: 1, bags: { small: 0, medium: 1, large: 0 }, area: 'City centre area', leaveFrom: '08:00', leaveTo: '10:00', language: null };
+
+  // The rules on the form.
+  await expect(turnOn(db, ana!, { ...base, to: 'baku' })).rejects.toMatchObject({ code: 'same_place' });
+  await expect(turnOn(db, ana!, { ...base, day: now.toISOString().slice(0, 10) })).rejects.toMatchObject({ code: 'day_passed' });
+  await expect(turnOn(db, ana!, { ...base, leaveTo: '07:00' })).rejects.toMatchObject({ code: 'bad_window' });
+  await expect(turnOn(db, ana!, { ...base, people: 7, bags: { small: 0, medium: 0, large: 6 } })).rejects.toMatchObject({ code: 'too_big' });
+
+  const a = await turnOn(db, ana!, { ...base, people: 2 });
+  const b = await turnOn(db, bo!, { ...base, leaveFrom: '09:00', leaveTo: '11:00' }); // overlaps one hour
+  const c = await turnOn(db, cy!, { ...base, leaveFrom: '09:30', leaveTo: '12:00' }); // overlaps Ana by 30 minutes only
+  const d = await turnOn(db, di!, { ...base, day: next, flexible: true }); // the next day, flexible
+  const e = await turnOn(db, ed!, { ...base, people: 3, bags: { small: 0, medium: 0, large: 5 } }); // with Ana: more than a van takes
+  const m = await matchesFor(db, ana!, a.id);
+  expect(m.map((x) => x.target.id)).toEqual([b.id]);
+  expect(m[0]!.est.part).toBeLessThan(m[0]!.est.alone);
+  // Di is flexible; Ana is not: no match. Once Ana is flexible too, they match.
+  const a2 = await turnOn(db, ana!, { ...base, flexible: true, area: 'Old City area' });
+  expect((await matchesFor(db, ana!, a2.id)).map((x) => x.target.id)).toContain(d.id);
+  // Someone else's sharing is not yours to read.
+  await expect(matchesFor(db, bo!, a.id)).rejects.toMatchObject({ status: 404 });
+  // The public look: a count and an estimate, no names.
+  const look = await lookAround(db, { from: 'baku', to: 'gabala', day, people: 1 });
+  expect(look.travellers).toBeGreaterThanOrEqual(4);
+  expect(JSON.stringify(look)).not.toContain('Ana');
+
+  // A request needs the identity check first.
+  await expect(ask(db, ana!, a.id, { target: b.id, message: '' })).rejects.toMatchObject({ status: 403, code: 'identity_check_needed' });
+  await expect(checkIdentity(db, ana!, false)).rejects.toMatchObject({ code: 'adult_only' });
+  await checkIdentity(db, ana!, true);
+  const fresh = async (id: string) => (await db.select().from(communityProfile).where(eq(communityProfile.userId, id)))[0]!;
+  ana = await fresh(ana!.userId);
+  const s1 = await ask(db, ana!, a.id, { target: b.id, message: 'Hi Bo, call me +994 50 111 22 33' });
+  expect(s1.ask.message).toBe('Hi Bo, call me [removed]');
+  await expect(ask(db, ana!, a.id, { target: b.id, message: '' })).rejects.toMatchObject({ code: 'already_asked' });
+  await expect(ask(db, ana!, a.id, { target: c.id, message: '' })).rejects.toMatchObject({ status: 404 }); // not a match
+  // Bo sees it and says yes: the group opens with both of them.
+  const waiting = await asksForMe(db, bo!);
+  expect(waiting.map((w) => w.ask.id)).toEqual([s1.ask.id]);
+  await expect(answer(db, cy!, s1.ask.id, true)).rejects.toMatchObject({ status: 404 });
+  expect((await answer(db, bo!, s1.ask.id, true)).status).toBe('yes');
+  const mine = (await mySharing(db, ana!)).find((x) => x.intent.id === a.id)!;
+  expect(mine.groupId).toBeTruthy();
+  const g = await groupOf(db, bo!, mine.groupId!);
+  expect(g.people).toBe(3);
+  expect(g.est!.part).toBeLessThan(g.est!.alone);
+  await expect(groupOf(db, cy!, mine.groupId!)).rejects.toMatchObject({ status: 404 });
+  await expect(groupSay(db, cy!, mine.groupId!, 'hi')).rejects.toMatchObject({ status: 404 });
+  expect((await groupSay(db, bo!, mine.groupId!, 'See you at 9, bo@mail.com')).message.text).toBe('See you at 9, [removed]');
+
+  // A third traveller needs a yes from both; one no ends it, and the asker is not told who.
+  await checkIdentity(db, di!, true);
+  di = await fresh(di!.userId);
+  const d2 = await turnOn(db, di!, { ...base, leaveFrom: '09:00', leaveTo: '10:30' });
+  const r3 = await ask(db, di!, d2.id, { target: a.id, message: '' });
+  expect((await answer(db, ana!, r3.ask.id, true)).status).toBe('waiting');
+  expect((await answer(db, bo!, r3.ask.id, false)).status).toBe('no');
+  await expect(answer(db, ana!, r3.ask.id, true)).rejects.toMatchObject({ code: 'request_closed' });
+
+  // Leaving: with one member left the group ends; turning sharing off withdraws waiting requests.
+  await leaveGroup(db, bo!, mine.groupId!);
+  await expect(groupOf(db, ana!, mine.groupId!)).rejects.toMatchObject({ status: 404 });
+  const r4 = await ask(db, di!, d2.id, { target: b.id, message: '' });
+  await turnOff(db, bo!, b.id);
+  expect((await asksForMe(db, bo!)).map((w) => w.ask.id)).not.toContain(r4.ask.id);
+  // Blocked people never match.
+  expect((await matchesFor(db, di!, d2.id)).map((x) => x.target.id)).toContain(c.id);
+  await block(db, cy!, di!.handle, true);
+  expect((await matchesFor(db, di!, d2.id)).map((x) => x.target.id)).not.toContain(c.id);
+  expect(e.people).toBe(3);
+  // Every step is in the event log.
+  const ev = await db.select().from(event).where(eq(event.entityId, s1.ask.id));
+  expect(ev.map((x) => x.type)).toEqual(expect.arrayContaining(['share_ask.sent', 'share_ask.vote_yes', 'share_ask.yes']));
+});
+
 async function signIn(request: APIRequestContext, email: string) {
   expect((await request.post('/api/auth/email-otp/send-verification-otp', { data: { email, type: 'sign-in' } })).status()).toBe(200);
   const res = await request.post('/api/auth/sign-in/email-otp', { data: { email, otp: '123456' } });
@@ -263,6 +350,60 @@ test.describe('API', () => {
     expect((await request.get(`/api/v1/community/posts/${post.id}`)).status()).toBe(404);
     await other.dispose();
   });
+  test('trip sharing: a public look with no names; only the group’s own people read its chat', async ({ request, playwright, baseURL }) => {
+    const day = '2027-02-06';
+    const look = await request.get(`/api/v1/community/sharing/find?from=baku&to=shahdag&day=${day}&people=1`);
+    expect(look.status(), await look.text()).toBe(200);
+    const lj = await look.json();
+    expect(lj.travellers).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(lj)).not.toMatch(/Mariam|Jonas/);
+    const body = { from: 'baku', to: 'shahdag', day, flexible: false, people: 1, bags: { small: 0, medium: 1, large: 0 }, area: 'Old City area', leaveFrom: '08:00', leaveTo: '10:00', language: null };
+    expect((await request.post('/api/v1/community/sharing', { headers: { 'Idempotency-Key': key() }, data: body })).status()).toBe(401);
+
+    const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.150' } });
+    await signIn(ctx, `sh-a-${Date.now()}@example.com`);
+    await ctx.patch('/api/v1/community/me', { data: { name: 'Sara Moor', home: '', languages: 'English', about: '' } });
+    const on = await ctx.post('/api/v1/community/sharing', { headers: { 'Idempotency-Key': key() }, data: body });
+    expect(on.status(), await on.text()).toBe(201);
+    const id = (await on.json()).sharing.id;
+    const m = await (await ctx.get(`/api/v1/community/sharing/${id}/matches`)).json();
+    const sample = m.items.find((x: { travellers: { person: { sample: boolean } }[] }) => x.travellers.every((t) => t.person.sample));
+    expect(sample, JSON.stringify(m)).toBeTruthy();
+    expect(sample.estimate.together).toBeLessThan(sample.estimate.alone);
+    // The identity check comes first; sample travellers then say yes at once.
+    const first = await ctx.post(`/api/v1/community/sharing/${id}/asks`, { headers: { 'Idempotency-Key': key() }, data: { target: sample.target, message: 'Hello!' } });
+    expect((await first.json()).error.code).toBe('identity_check_needed');
+    expect((await ctx.post('/api/v1/community/me/identity', { data: { adult: true } })).status()).toBe(200);
+    const asked = await ctx.post(`/api/v1/community/sharing/${id}/asks`, { headers: { 'Idempotency-Key': key() }, data: { target: sample.target, message: 'Hello!' } });
+    expect(asked.status(), await asked.text()).toBe(201);
+    expect(await asked.json()).toMatchObject({ sample: true, ask: { status: 'yes' } });
+    const list = await (await ctx.get('/api/v1/community/sharing')).json();
+    const gid = list.items.find((x: { id: string }) => x.id === id).group;
+    expect(gid).toBeTruthy();
+    expect((await ctx.post(`/api/v1/community/sharing/groups/${gid}/messages`, { headers: { 'Idempotency-Key': key() }, data: { text: 'See you at 8' } })).status()).toBe(201);
+    const g = await (await ctx.get(`/api/v1/community/sharing/groups/${gid}`)).json();
+    expect(g.travellers.length).toBeGreaterThanOrEqual(3);
+    expect(g.messages.at(-1)).toMatchObject({ mine: true, text: 'See you at 8' });
+
+    // Someone else: no group, no chat, no turning your sharing off. Signed out: nothing.
+    const other = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.151' } });
+    await signIn(other, `sh-b-${Date.now()}@example.com`);
+    await other.patch('/api/v1/community/me', { data: { name: 'Tom Reed', home: '', languages: '', about: '' } });
+    expect((await other.get(`/api/v1/community/sharing/groups/${gid}`)).status()).toBe(404);
+    expect((await other.post(`/api/v1/community/sharing/groups/${gid}/messages`, { headers: { 'Idempotency-Key': key() }, data: { text: 'x' } })).status()).toBe(404);
+    expect((await other.delete(`/api/v1/community/sharing/${id}`)).status()).toBe(404);
+    expect((await other.get(`/api/v1/community/sharing/${id}/matches`)).status()).toBe(404);
+    const anon = await playwright.request.newContext({ baseURL });
+    expect((await anon.get(`/api/v1/community/sharing/groups/${gid}`)).status()).toBe(401);
+    expect((await anon.get('/api/v1/community/sharing/asks')).status()).toBe(401);
+    await anon.dispose();
+    await other.dispose();
+
+    // Leave, then turn sharing off: the sample group goes on with its own two.
+    expect((await ctx.delete(`/api/v1/community/sharing/groups/${gid}`)).status()).toBe(200);
+    expect((await ctx.delete(`/api/v1/community/sharing/${id}`)).status()).toBe(200);
+    await ctx.dispose();
+  });
 });
 
 test.describe('page', () => {
@@ -280,6 +421,25 @@ test.describe('page', () => {
     const md = await request.get('/community', { headers: { accept: 'text/markdown' } });
     expect(md.headers()['content-type']).toContain('text/markdown');
     expect(await md.text()).toContain('Make the same plan');
+    expect(errors).toEqual([]);
+  });
+
+  test('Trip sharing on the page: the form shows who goes that way, and its screens are real', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/community#sharing');
+    const s = page.locator('#sharing');
+    await expect(s.locator('h1')).toBeVisible();
+    await s.getByLabel('To', { exact: true }).selectOption('shahdag');
+    await s.getByLabel('Day', { exact: true }).fill('2027-02-06');
+    await s.getByLabel('Day', { exact: true }).dispatchEvent('change');
+    await expect(s.locator('[data-lshlook]')).toContainText('share this road that day');
+    // The design's sample screens for Shahdag are gone; their links lead to Trip sharing.
+    await expect(page.locator('section#match-shahdag, section#group-shahdag')).toHaveCount(0);
+    await expect(page.locator('a[href="#match-shahdag"]')).toHaveCount(0);
+    // Turning it on asks to sign in first.
+    await s.getByRole('button', { name: /turn sharing on/ }).click();
+    await expect(page.locator('#c-sign')).toBeVisible();
     expect(errors).toEqual([]);
   });
 

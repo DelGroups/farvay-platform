@@ -15,8 +15,8 @@ import { esc as e } from './text';
 
 export type Viewer = { id: string; profile: Profile | null } | null;
 
-const I = (n: string, c = '') => `<svg class="fv-icon ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] ?? ''}</svg>`;
-const CAV = '<span class="fv-avatar fv-avatar--sm fv-avatar--chista" aria-hidden="true">C</span>';
+export const I = (n: string, c = '') => `<svg class="fv-icon ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] ?? ''}</svg>`;
+export const CAV = '<span class="fv-avatar fv-avatar--sm fv-avatar--chista" aria-hidden="true">C</span>';
 const first = (p: Profile) => p.name.split(' ')[0] ?? p.name;
 const mine = (v: Viewer, p: Profile) => Boolean(v && v.id === p.userId);
 export const purl = (v: Viewer, p: Profile) => (mine(v, p) ? '#me' : `#profile-${p.handle}`);
@@ -36,10 +36,10 @@ export function who(v: Viewer, p: Profile, sub?: string, link = true, size = '')
   return `${open}${av(p, size)}<span><b>${e(p.name)}${chk}${p.sample ? SAMPLE : ''}</b><small>${s}</small></span>${link ? '</a>' : '</span>'}`;
 }
 
-const dots = (kind: string, name: string, person = '') =>
+export const dots = (kind: string, name: string, person = '') =>
   `<button class="dots" type="button" data-more data-kind="${e(kind)}" data-name="${e(name)}" data-person="${e(person)}" aria-label="More about ${e(name)}">${I('more')}</button>`;
-const h1 = (id: string, t: string, cls = '') => `<h1 class="title ${cls}" id="h-${id}" tabindex="-1">${t}</h1>`;
-const back = (href: string, t: string) => `<a class="back" href="${href}">${I('back', 'fv-icon--sm')}${e(t)}</a>`;
+export const h1 = (id: string, t: string, cls = '') => `<h1 class="title ${cls}" id="h-${id}" tabindex="-1">${t}</h1>`;
+export const back = (href: string, t: string) => `<a class="back" href="${href}">${I('back', 'fv-icon--sm')}${e(t)}</a>`;
 export const sec = (id: string, title: string, body: string, cls = '') =>
   `<section class="v ${cls}" id="${e(id)}" data-title="${e(title)}" data-area="community" aria-labelledby="h-${e(id)}"><div class="wrap pg">\n${body}\n</div></section>\n`;
 const azn = (n: number) => `${Math.round(n).toLocaleString('en-US')} AZN`;
@@ -102,7 +102,7 @@ function cta(c: Card, main = false) {
       `<div class="pb"><a class="${b}" href="#chista-${e(c.post.id)}">Plan this with Chista</a></div></div>`
     );
   if (a?.kind === 'share')
-    return `<div class="plan"><div><ol class="way" aria-label="The road"><li>Baku</li><li>${e(a.to)}</li></ol><b>Sat 6 Feb. 3 travellers so far, sharing is on</b><small>About <span class="num">43 AZN</span> each in one van, in place of 118 AZN alone.</small></div><div class="pb"><a class="${b}" href="#match-shahdag">I am going too</a></div></div>`;
+    return `<div class="plan"><div><ol class="way" aria-label="The road"><li>Baku</li><li>${e(a.to)}</li></ol><b>Sat 6 Feb. 3 travellers so far, sharing is on</b><small>About <span class="num">43 AZN</span> each in one van, in place of 118 AZN alone.</small></div><div class="pb"><a class="${b}" href="#sharing">I am going too</a></div></div>`;
   if (a?.kind === 'ticket')
     return `<div class="plan"><div><b>${e(a.name)}</b><small>Tickets from <span class="num">${azn(a.from)}</span>, at the seller’s own price.</small></div><div class="pb"><a class="${b}" href="/baku/tickets">See tickets</a></div></div>`;
   return '';

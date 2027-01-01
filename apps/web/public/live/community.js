@@ -522,4 +522,172 @@
     },
     true,
   );
+
+  /* ---- Trip sharing (part 4): the form, requests, answers, the group and its chat ---- */
+  const cap = (ev) => {
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  };
+  document.addEventListener(
+    'click',
+    async (ev) => {
+      const t = ev.target.closest('[data-lstep],[data-lshoff],[data-lshyes],[data-lshno],[data-lsay],[data-lgleave]');
+      if (!t) return;
+      cap(ev);
+      const d = t.dataset;
+      if (d.lstep) {
+        const box = t.closest('.cnt');
+        const inp = box.querySelector('input[type=hidden]');
+        const v = Math.max(+inp.dataset.min, Math.min(+inp.dataset.max, +inp.value + +d.lstep));
+        inp.value = String(v);
+        box.querySelector('output').textContent = String(v);
+        look(t.closest('form'));
+        return;
+      }
+      if (d.lsay) {
+        const ta = t.closest('form').querySelector('textarea');
+        ta.value = (ta.value ? ta.value + ' ' : '') + t.textContent;
+        ta.focus();
+        return;
+      }
+      try {
+        if (d.lshoff) {
+          await call('DELETE', `${API}/sharing/${encodeURIComponent(d.lshoff)}`);
+          sessionStorage.setItem('r2r-c-toast', 'Sharing is off for that trip.');
+          return again('#sharing');
+        }
+        if (d.lshyes || d.lshno) {
+          const r = await call('POST', `${API}/sharing/asks/${encodeURIComponent(d.lshyes || d.lshno)}/answer`, { yes: Boolean(d.lshyes) });
+          sessionStorage.setItem('r2r-c-toast', d.lshno ? 'You said no. They are not told who said it.' : r.status === 'yes' ? 'Everyone said yes. The group is open.' : 'You said yes. We wait for the others.');
+          return again('#sharing');
+        }
+        if (d.lgleave) {
+          await call('DELETE', `${API}/sharing/groups/${encodeURIComponent(d.lgleave)}`);
+          sessionStorage.setItem('r2r-c-toast', 'You left the group. Sharing stays on for your trip.');
+          return again('#sharing');
+        }
+      } catch (e) {
+        failed(e);
+      }
+    },
+    true,
+  );
+
+  /** Under the form: how many share that road that day, and the estimate, before anything is sent. */
+  let lookTimer = 0;
+  function look(f) {
+    if (!f || !f.matches('[data-lshf]')) return;
+    clearTimeout(lookTimer);
+    lookTimer = setTimeout(async () => {
+      const out = f.querySelector('[data-lshlook]');
+      try {
+        const q = new URLSearchParams({ from: f.from.value, to: f.to.value, day: f.day.value, people: f.people.value });
+        const r = await call('GET', `${API}/sharing/find?${q}`);
+        const e = r.estimate;
+        out.textContent = r.travellers
+          ? `${r.travellers} ${r.travellers === 1 ? 'traveller shares' : 'travellers share'} this road that day. Together about ${e.part} AZN for you, in place of ${e.alone} AZN alone.`
+          : e
+            ? `Nobody shares this road that day yet. Alone, a car is about ${e.alone} AZN.`
+            : '';
+      } catch {
+        out.textContent = '';
+      }
+    }, 250);
+  }
+  document.addEventListener(
+    'change',
+    (ev) => {
+      const f = ev.target.closest && ev.target.closest('[data-lshf]');
+      if (!f) return;
+      ev.stopImmediatePropagation();
+      look(f);
+    },
+    true,
+  );
+  const shf = document.querySelector('[data-lshf]');
+  if (shf) look(shf);
+
+  document.addEventListener(
+    'submit',
+    async (ev) => {
+      const f = ev.target.closest && ev.target.closest('[data-lshf],[data-lshask],[data-lverify],[data-lgchat]');
+      if (!f) return;
+      cap(ev);
+      if (needSignIn()) return;
+      try {
+        if (f.matches('[data-lshf]')) {
+          const r = await call(
+            'POST',
+            `${API}/sharing`,
+            {
+              from: f.from.value,
+              to: f.to.value,
+              day: f.day.value,
+              flexible: f.flexible.value === '1',
+              people: +f.people.value,
+              bags: { small: +f.small.value, medium: +f.medium.value, large: +f.large.value },
+              area: f.area.value,
+              leaveFrom: f.leaveFrom.value,
+              leaveTo: f.leaveTo.value,
+              language: f.language.value || null,
+            },
+            key(),
+          );
+          sessionStorage.setItem('r2r-c-toast', 'Sharing is on. We tell you when someone goes your way.');
+          return again(`#match-${r.sharing.id}`);
+        }
+        if (f.matches('[data-lshask]')) {
+          const r = await call('POST', `${API}/sharing/${encodeURIComponent(f.dataset.lshask)}/asks`, { target: f.dataset.ltarget, area: f.area.value, message: f.message.value }, key());
+          sessionStorage.setItem(
+            'r2r-c-toast',
+            r.sample ? 'Sample travellers say yes at once in this preview. Your group is open.' : r.removed ? 'Sent. Phone numbers, emails and links were removed.' : 'Sent. They have 24 hours to answer.',
+          );
+          return again(r.ask.status === 'yes' ? '#sharing' : `#match-${f.dataset.lshask}`);
+        }
+        if (f.matches('[data-lverify]')) {
+          if (!f.adult.checked) return toast('Tick the box to confirm you are 18 or older.');
+          await call('POST', `${API}/me/identity`, { adult: true });
+          sessionStorage.setItem('r2r-c-toast', 'Done. Others see a tick beside your name.');
+          return again('#sharing');
+        }
+        if (f.matches('[data-lgchat]')) {
+          const inp = f.message;
+          if (!inp.value.trim()) return;
+          const r = await call('POST', `${API}/sharing/groups/${encodeURIComponent(f.dataset.lgchat)}/messages`, { text: inp.value }, key());
+          inp.value = '';
+          if (r.removed) toast('Phone numbers, emails and links were removed.');
+          await gpoll(f.dataset.lgchat);
+        }
+      } catch (e) {
+        failed(e);
+      }
+    },
+    true,
+  );
+
+  /** The open group's chat asks for newer lines every 4 seconds while the page is visible. */
+  async function gpoll(id) {
+    const box = document.querySelector(`[data-lgroup="${CSS.escape(id)}"]`);
+    if (!box) return;
+    const last = [...box.querySelectorAll('[data-m]')].pop();
+    try {
+      const g = await call('GET', `${API}/sharing/groups/${encodeURIComponent(id)}${last ? `?after=${encodeURIComponent(last.dataset.m)}` : ''}`);
+      if (g.messages.length) box.querySelector('.sys')?.remove();
+      for (const m of g.messages) {
+        if (box.querySelector(`[data-m="${CSS.escape(m.id)}"]`)) continue;
+        const el = document.createElement('div');
+        el.className = 'fv-msg' + (m.mine ? ' fv-msg--user' : '');
+        el.dataset.m = m.id;
+        el.innerHTML = (m.mine ? '' : `<span class="fv-avatar fv-avatar--sm" data-c="${esc(m.by.colour)}" aria-hidden="true">${esc(m.by.initials)}</span>`) + `<div class="fv-msg__body">${esc(m.text)}</div>`;
+        box.append(el);
+      }
+    } catch {
+      /* the next tick tries again */
+    }
+  }
+  setInterval(() => {
+    if (document.hidden) return;
+    const m = /^#group-(.+)$/.exec(location.hash);
+    if (m) gpoll(decodeURIComponent(m[1]));
+  }, 4000);
 })();
