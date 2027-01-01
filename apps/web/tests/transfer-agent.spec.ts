@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { at, watch } from './helpers';
+import { at, watch, ownAddress } from './helpers';
+
+ownAddress(test, 3);
 
 // An AI agent's run through the whole transfer path, using only roles and visible names
 // (no CSS tricks, motion off). Ported from the approved design's own agent test.

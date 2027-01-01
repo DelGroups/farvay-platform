@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { watch } from './helpers';
+import { watch, ownAddress } from './helpers';
+
+ownAddress(test, 2);
 
 // The approved tour pages (W13) on the site (ADR 0027): a seat in a small group is booked and paid for real (the test
 // payment page answers), and a private tour's request brings the companies' offers, one is chosen and paid.

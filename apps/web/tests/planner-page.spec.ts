@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { watch } from './helpers';
+import { watch, ownAddress } from './helpers';
+
+ownAddress(test, 1);
 
 // The trip planner (W35) on the site: "Get offers for all" signs in with an email code and sends the whole plan as real
 // requests (ADR 0026). Baku's hotels are asked; a town with no hotels on Ride2Room yet says so.
