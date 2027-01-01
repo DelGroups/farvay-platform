@@ -1,4 +1,5 @@
 import { currentUser } from '@/server/auth';
+import { safeReturnTo, withOutcome } from '@/lib/return-to';
 import { getDb } from '@/server/db';
 import { hotelById } from '@/lib/hotels';
 import { newId } from '@/server/ids';
@@ -69,5 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const notice = sandboxNotices.read(new Headers({ 'r2r-signature': sandboxNotices.sign(body) }), body);
     await takeNotice(r.db!, 'sandbox', notice).catch(() => null);
   }
+  const to = safeReturnTo(new URL(request.url).searchParams.get('returnTo'));
+  if (to) return new Response(null, { status: 303, headers: { Location: withOutcome(to, id, outcome === 'succeeded' ? 'paid' : 'failed') } });
   return new Response(null, { status: 303, headers: { Location: `/pay/sandbox/group/${id}` } });
 }
