@@ -264,7 +264,7 @@ export async function createBooking(db: Db, userId: string, input: z.infer<typeo
       .insert(hotelBooking)
       .values({
         id,
-        ref: newRef('FH'),
+        ref: newRef('RH'),
         customerId: userId,
         hotelId: h.id,
         roomId: q.room.id,

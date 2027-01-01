@@ -9,6 +9,7 @@ import { booking, event, offer, partnerApplication, partnerMember, provider, set
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { ridesOf } from './ride';
+import { inArea, loadArea } from './prefs';
 import { newId } from '../ids';
 import { getSetting } from '../settings';
 import { sendNotice } from '../email';
@@ -149,9 +150,12 @@ export async function openRequests(db: Db, p: Partner, now = new Date()) {
     : [];
   // The price the company's own rules put on each request, ready to send (ADR 0035). Worked out here, never in the page.
   const set = await loadRules(db, p.company.id);
+  // The work area (ADR 0038): requests outside it are not shown, unless the company already sent a price.
+  const area = await loadArea(db, p.company.id);
   const cars = set.rules.length ? await readyCars(db, p.company.id) : [];
   const cap = set.rules.length ? await getSetting<CapacityTable>(db, 'transfer.capacity').catch(() => null) : null;
-  return rows.map((r) => {
+  const shown = rows.filter((r) => inArea(area, r) || mine.some((x) => x.requestId === r.id));
+  return shown.map((r) => {
     const o = mine.find((x) => x.requestId === r.id);
     const d = cap ? priceFromRules(set, cars, r, cap, now) : null;
     return {

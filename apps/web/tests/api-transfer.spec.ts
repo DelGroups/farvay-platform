@@ -71,7 +71,7 @@ test('an agent asks for offers, holds one, pays on the payment page and cancels'
   const ctx = await browser.newContext({ baseURL, storageState: await request.storageState() });
   const page = await ctx.newPage();
   await page.goto(continueUrl);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Pay for booking FV-/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Pay for booking RB-/);
   await expect(page.getByText('26 AZN')).toBeVisible();
   await page.getByRole('button', { name: 'The payment goes through' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Paid');

@@ -28,6 +28,7 @@ export async function record(
     | 'tour_offer'
     | 'auto_price'
     | 'price_rules'
+    | 'partner_pref'
     | 'partner_car'
     | 'partner_driver'
     | 'review'

@@ -9,6 +9,7 @@ import { getSetting } from '../settings';
 import { readyAutoCars } from './fleet';
 import { autoFromRules, loadRules, readyCars } from './rules';
 import { insertOffer, LEVEL_YEAR, type Partner } from './service';
+import { inArea, loadArea } from './prefs';
 import { plainTrip } from '@/lib/trip';
 
 /*
@@ -163,6 +164,8 @@ export async function sendAutoOffers(db: Db, r: typeof transferRequest.$inferSel
     if (taken.some((t) => t.providerId === p.id)) continue;
     // One company's rules can never stop the traveller's request: each runs in its own savepoint, and a failure is skipped.
     try {
+      // Outside the company's work area, no automatic price goes out (ADR 0038).
+      if (!inArea(await loadArea(db, p.id), r)) continue;
       // A company that wrote price rules (ADR 0035) is priced by them; the switch stays this row's "on".
       const set = await loadRules(db, p.id);
       const d = set.rules.length ? autoFromRules(set, await readyCars(db, p.id), r, cap, now) : autoDecision(view(a), r, cap, now);

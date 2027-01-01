@@ -188,6 +188,7 @@
     S.kind = kind;
     KIND[kind].n = me.company.name;
     await loadTeam();
+    await loadPrefs(kind).catch(() => {});
     if (kind === 'car') {
       const [rq, of, bk] = await Promise.all([
         call('GET', '/api/v1/partner/requests'),
@@ -889,7 +890,55 @@
         },
       );
     }
-    if (d.do === 'notify' || d.do === 'area' || d.do === 'chat') toast('This is kept on this device for now. It reaches the server in the next update');
+    if (d.do === 'chat') toast('This is kept on this device for now. It reaches the server in the next update');
+  });
+
+  /* ---------- notifications and work area, kept on the server (ADR 0038) ---------- */
+  const NT_KEYS = ['push', 'mail', 'near', 'min', 'day', 'autoo', 'chat', 'paid'];
+  let prefsReady = false;
+  async function loadPrefs(kind) {
+    const { notify } = await call('GET', '/api/v1/partner/notify-settings');
+    S.nt = Object.fromEntries(NT_KEYS.map((k) => [k, notify[k]]));
+    if ((kind === 'car' || kind === 'tour') && me.role !== 'driver') {
+      const { area } = await call('GET', '/api/v1/partner/work-area');
+      S.ar = { base: area.base, km: area.km, air: area.air, far: area.far };
+    }
+    prefsReady = true;
+  }
+  const bit = (x) => (x ? 1 : 0);
+  const prefTimers = {};
+  function savePref(what) {
+    if (!me || !prefsReady) return;
+    clearTimeout(prefTimers[what]);
+    prefTimers[what] = setTimeout(() => {
+      const n = S.nt || {};
+      const a = S.ar || {};
+      const req =
+        what === 'notify'
+          ? call('PUT', '/api/v1/partner/notify-settings', { push: bit(n.push), mail: bit(n.mail), near: bit(n.near), min: Math.min(20, Math.max(1, +n.min || 1)), day: bit(n.day), autoo: bit(n.autoo), chat: bit(n.chat), paid: bit(n.paid) })
+          : call('PUT', '/api/v1/partner/work-area', { base: String(a.base || '').slice(0, 120), km: Math.min(500, Math.max(5, Math.round(+a.km || 60))), air: bit(a.air), far: bit(a.far) });
+      req.then(
+        () => {
+          if (what === 'area') reloadRequests();
+        },
+        (err) => {
+          toast(err.message);
+          loadPrefs(S.kind).then(draw, () => {});
+        },
+      );
+    }, 400);
+  }
+  const reloadRequests = async () => {
+    if (S.kind !== 'car') return;
+    const rq = await call('GET', '/api/v1/partner/requests').catch(() => null);
+    if (!rq) return;
+    fill(REQ.car, rq.requests.filter((r) => !r.myOffer || r.myOffer.status === 'active').map((r) => safe(asRequest(r))));
+    fromRules(rq.requests);
+    draw();
+  };
+  document.addEventListener('panel:do', (e) => {
+    const d = e.detail || {};
+    if (d.do === 'notify' || d.do === 'area') savePref(d.do);
   });
   // Taking an offer back.
   if (typeof A === 'object' && A && A.unsend) {

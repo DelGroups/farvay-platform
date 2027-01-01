@@ -105,7 +105,7 @@ export const transferRequest = pgTable(
   'transfer_request',
   {
     id: id(),
-    ref: text('ref').notNull().unique(), // short code the customer sees, e.g. FV-7K2Q9
+    ref: text('ref').notNull().unique(), // short code the customer sees, e.g. RB-7K2Q9 (older ones FV-)
     /** Sent from the trip planner as part of this trip (ADR 0026). */
     tripId: text('trip_id').references(() => trip.id),
     customerId: text('customer_id')
@@ -577,6 +577,25 @@ export const priceRules = pgTable('price_rules', {
   daysOff: jsonb('days_off').$type<{ day: string; label: string }[]>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 });
+
+/**
+ * A company's settings that are not prices (partner panel v3 "Settings"): each person's notification choices
+ * (kind "notify", userId set) and the company's work area (kind "area", userId ''). Every save is also an event
+ * (partner_pref.saved), so the row is only the current copy.
+ */
+export const partnerPref = pgTable(
+  'partner_pref',
+  {
+    providerId: text('provider_id')
+      .notNull()
+      .references(() => provider.id),
+    userId: text('user_id').notNull().default(''),
+    kind: text('kind').notNull(), // notify | area
+    data: jsonb('data').$type<Record<string, unknown>>().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.providerId, t.userId, t.kind] })],
+);
 
 /* ---------- A transfer company's own cars and drivers ---------- */
 

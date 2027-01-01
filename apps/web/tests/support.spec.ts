@@ -82,7 +82,7 @@ test('a traveller reports a problem and the support team answers and closes it',
   expect(c.status(), await c.text()).toBe(201);
   const kase = (await c.json()).case;
   expect(kase).toMatchObject({ status: 'open', urgent: true, why: 'noroom', wish: 'refund' });
-  expect(kase.ref).toMatch(/^FC-/);
+  expect(kase.ref).toMatch(/^RC-/);
   expect((await other.get(`/api/v1/support/cases/${kase.id}`)).status()).toBe(404);
   expect((await other.post(`/api/v1/support/cases/${kase.id}/messages`, { headers: { 'Idempotency-Key': key() }, data: { text: 'Not my case at all' } })).status()).toBe(404);
 
@@ -143,7 +143,7 @@ test('the account page sends "Something is wrong" as a real case', async ({ page
   await page.getByLabel('Tell us what happened').fill('The room has no window, the photos showed a big one.');
   await page.getByRole('radio', { name: 'Money back' }).check();
   await page.locator('#f28 button[type=submit]').click();
-  await expect(page.locator('#problem-sent .sub')).toHaveText(/Case FC-/);
+  await expect(page.locator('#problem-sent .sub')).toHaveText(/Case RC-/);
   const [c] = (await (await page.request.get('/api/v1/support/cases')).json()).cases;
   expect(c).toMatchObject({ about: { kind: 'hotel' }, why: 'room', wish: 'refund', status: 'open' });
   // Back on the form, the case is listed with the traveller's words, and they can add to it there.

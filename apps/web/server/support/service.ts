@@ -83,7 +83,7 @@ export async function createCase(db: Db, userId: string, input: z.infer<typeof C
     const id = newId();
     const [c] = await tx
       .insert(supportCase)
-      .values({ id, ref: newRef('FC'), customerId: userId, aboutKind: input.about.kind, aboutId: input.about.id, why: input.why, wish: input.wish, status: 'open', urgent })
+      .values({ id, ref: newRef('RC'), customerId: userId, aboutKind: input.about.kind, aboutId: input.about.id, why: input.why, wish: input.wish, status: 'open', urgent })
       .returning();
     await tx.insert(supportMessage).values({ id: newId(), caseId: id, author: 'traveller', text: input.text });
     await record(tx, 'support_case', id, 'support_case.opened', `user:${userId}`, { about: input.about, why: input.why, wish: input.wish, urgent });

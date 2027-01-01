@@ -23,6 +23,9 @@
   )
     return;
   document.documentElement.dataset.live = "on";
+  // The design's sample person shows prices in EUR; every other page starts in AZN, and so does this one.
+  S.cur = "AZN";
+  document.querySelectorAll("[data-cur]").forEach((i) => (i.value = "AZN"));
 
   async function call(method, path, body) {
     const headers = { Accept: "application/json" };
