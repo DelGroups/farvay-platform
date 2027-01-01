@@ -1,4 +1,4 @@
-import { LobbyStage } from '@/components/lobby/LobbyStage';
+import { LOBBY_CREDIT, LobbyStage } from '@/components/lobby/LobbyStage';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -8,7 +8,7 @@ import { PostMenu } from '@/components/lobby/PostMenu';
 import { Chip, Icon, Loading, Note, Screen, SoftButton, T, s } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { LOBBY_PLACES, mergePage, type Page, type Post, type StoryGroup } from '@/lib/lobby';
+import { LOBBY_PLACES, mergePage, unreadThreads, type LobbyThread, type Page, type Post, type StoryGroup } from '@/lib/lobby';
 import { C, R } from '@/lib/theme';
 import { useApi } from '@/lib/useApi';
 import { useSignedIn } from '@/lib/useSignedIn';
@@ -32,6 +32,8 @@ export default function Lobby() {
   const [err, setErr] = useState<string | null>(null);
   const [menu, setMenu] = useState<Post | null>(null);
   const stories = useApi<Page<StoryGroup>>('/api/v1/community/stories', 60_000);
+  const threads = useApi<Page<LobbyThread>>(me && !me.guest ? '/api/v1/community/threads' : null, 30_000);
+  const unread = unreadThreads(threads.data?.items ?? []);
   const base = tab === 'feed' ? `/api/v1/community/feed?limit=10${following ? '&following=1' : ''}` : `/api/v1/community/posts?limit=10&place=${encodeURIComponent(place)}`;
   const ask = useRef(0);
 
@@ -72,6 +74,14 @@ export default function Lobby() {
               </Pressable>
             ))}
           </View>
+          <Pressable onPress={() => signedIn(() => router.push('/lobby/messages'))} accessibilityRole="button" accessibilityLabel={unread ? `Messages, ${unread} new` : 'Messages'} style={[s.soft, { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' }]}>
+            <Icon name="msg" />
+            {unread ? (
+              <View style={{ position: 'absolute', top: -2, right: -2, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: C.bad, borderWidth: 2, borderColor: C.white, alignItems: 'center', justifyContent: 'center' }}>
+                <T size={11} w={700} color={C.white}>{unread > 9 ? '9+' : String(unread)}</T>
+              </View>
+            ) : null}
+          </Pressable>
           <Pressable onPress={() => signedIn(() => router.push('/lobby/new'))} accessibilityRole="button" accessibilityLabel="New post" style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="plus" color={C.white} />
           </Pressable>
@@ -129,7 +139,7 @@ export default function Lobby() {
             <SoftButton label={loading ? 'Loading…' : 'Show more'} onPress={() => load(next)} />
           </View>
         ) : null}
-        <View style={{ height: 24 }} />
+        <T size={13} color={C.muted} style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24 }}>{LOBBY_CREDIT}</T>
       </View>
       <PostMenu post={menu} onClose={() => setMenu(null)} onGone={drop} />
     </Screen>

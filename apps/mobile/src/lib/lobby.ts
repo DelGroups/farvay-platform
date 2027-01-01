@@ -64,3 +64,19 @@ export function mergePage<T extends { id: string }>(have: T[], page: T[]): T[] {
 }
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** A conversation as the list shows it: open, a request to you, or your request not yet accepted. */
+export type LobbyThread = { id: string; state: 'open' | 'request' | 'sent'; with: Author; last: LobbyMessage | null; unread: number; lastAt: string };
+export type LobbyMessage = { id: string; mine: boolean; text: string; post: { id: string; url: string; author: Author; caption: string } | null; createdAt: string };
+export type LobbyChat = { id: string; state: LobbyThread['state']; with: Author; messages: LobbyMessage[] };
+
+/** The red count on the messages button: conversations with something unread, plus requests waiting for you. */
+export function unreadThreads(list: LobbyThread[]): number {
+  return list.filter((t) => t.unread > 0 || t.state === 'request').length;
+}
+
+/** Adds newer messages (from ?after=) without doubles, oldest first. */
+export function addMessages(have: LobbyMessage[], more: LobbyMessage[]): LobbyMessage[] {
+  const seen = new Set(have.map((m) => m.id));
+  return [...have, ...more.filter((m) => !seen.has(m.id))];
+}

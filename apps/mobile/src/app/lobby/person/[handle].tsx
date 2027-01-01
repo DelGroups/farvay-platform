@@ -57,7 +57,12 @@ export default function PersonScreen() {
           </View>
           {p.about ? <T size={15}>{p.about}</T> : null}
           {p.home || p.languages ? <T size={13} color={C.muted}>{[p.home ? `Lives in ${p.home}` : null, p.languages ? `Speaks ${p.languages}` : null].filter(Boolean).join(' · ')}</T> : null}
-          {p.me ? null : <SoftButton label={busy ? '…' : on ? 'Following' : 'Follow'} primary={!on} icon={on ? 'check' : 'plus'} onPress={() => signedIn(toggle)} />}
+          {p.me ? null : (
+            <View style={[s.row, { gap: 10 }]}>
+              <View style={{ flex: 1 }}><SoftButton label={busy ? '…' : on ? 'Following' : 'Follow'} primary={!on} icon={on ? 'check' : 'plus'} onPress={() => signedIn(toggle)} /></View>
+              <View style={{ flex: 1 }}><SoftButton label="Message" icon="msg" onPress={() => signedIn(() => router.push({ pathname: '/lobby/chat/[id]', params: { id: 'new', to: p.handle } }))} /></View>
+            </View>
+          )}
           <T size={17} w={600} a11y="header">Posts</T>
           {posts.data && !posts.data.items.length ? <T size={15} color={C.muted}>No posts yet.</T> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>

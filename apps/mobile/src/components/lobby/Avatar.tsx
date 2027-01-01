@@ -9,7 +9,6 @@ import { C } from '@/lib/theme';
 /** Generated sample faces (not real people) for the Lobby's sample travellers, as on the approved design. Real people show initials until the server has their photo. */
 const SAMPLE_FACES: Record<string, number> = {
   aiko: require('../../../assets/lobby/aiko.webp'),
-  anna: require('../../../assets/lobby/anna.webp'),
   farid: require('../../../assets/lobby/farid.webp'),
   jonas: require('../../../assets/lobby/jonas.webp'),
   leyla: require('../../../assets/lobby/leyla.webp'),
