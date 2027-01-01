@@ -16,10 +16,10 @@ Del tried the app (2027-01-01) and asked, for every service except perhaps ticke
 - **API:** `GET`/`POST /api/v1/tours/bookings/{id}/review` and `/api/v1/hotels/bookings/{id}/review`, the same body as rides. `GET /api/v1/me/trips` marks each past trip `review: can | done` with `reviewLink`. `GET /api/v1/companies/{id}/reviews` also takes a hotel's id and finds the company that sells it, and each review says its `kind`.
 - **The account page** shows "Write a review" on a past tour or stay that can be reviewed and opens the approved review page (W29) for it; a tour gets "How was the tour?" and the tour choices.
 - **The tour offers page**: each offer opens in full ("See the whole offer and reviews": price, open until, free cancel, and what travellers wrote about the company, loaded when opened), and "Compare" on two or three offers shows them side by side with a Choose button under each. Built from the approved tour page's own parts and the transfer page's compare pattern; no new look.
+- **Hotels side by side**: each hotel already opens in full with its rooms and reviews; "Compare" on two or three hotels in the results shows them side by side above the list (price for the stay, a night, stars, guests' score, where, room, breakfast, free cancel, pay at the hotel, how fast it is confirmed), each with a way into its page.
 - **Sample companies** show labelled sample words ("Sample traveller, Month Year", `sample: true`) until real travellers write; they never count in a rating. The car companies' words are the approved transfer page's own; the tour companies' are new (`lib/sample-reviews.ts`).
 
 ## Not yet
 
-- Hotels compare: the hotel list already opens each hotel in full with its reviews; a side-by-side view for hotels is next.
 - The checked car photo in a ride offer (asked by the apps thread).
 - A review counts as soon as it is written; tying it to the service time is still open (ADR 0025).
