@@ -1,4 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
+import { pushTo } from '../push';
 import { SITE_URL } from '@/lib/site';
 import type { Db } from '../db';
 import { booking, serviceText, transferRequest } from '../db/schema';
@@ -94,6 +95,8 @@ export async function rideText(db: Db, bookingId: string, kind: TextKind): Promi
       .onConflictDoNothing()
       .returning();
     if (!row) return;
+    // The same words to the traveller's app, if they have it (ADR 0043).
+    await pushTo(db, [b.customerId], { title: 'Your ride', body: text, url: `/account#trip-${b.id}` });
     try {
       const sent = await smsProvider().send(to, text);
       const status = smsProvider().name === 'stand_in' ? 'stand_in' : 'sent';

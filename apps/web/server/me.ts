@@ -1,11 +1,11 @@
 import { tripName } from '@/lib/trip';
-import { and, desc, eq, inArray, isNotNull, lt, notLike } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, notLike } from 'drizzle-orm';
 import { z } from 'zod';
 import { bakuToday, hotelById, nightsOf } from '@/lib/hotels';
 import type { Db } from './db';
 import { placeById, comboById } from '@/lib/tickets';
 import { eventById } from '@/lib/events';
-import { account, booking, bookingMessage, event, hotelBooking, priceRequest, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, tourBooking, tourOffer, transferRequest, trip, user } from './db/schema';
+import { account, booking, bookingMessage, event, userDevice, hotelBooking, priceRequest, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, tourBooking, tourOffer, transferRequest, trip, user } from './db/schema';
 import { tourById } from '@/lib/tours';
 import { textsFor } from './sms';
 import { caseView } from './support/service';
@@ -258,6 +258,7 @@ export async function deleteAccount(db: Db, userId: string, now = new Date()) {
   if (!u) throw new ApiError(404, 'not_found', 'No such account.');
   await db.update(user).set({ deletedAt: now, updatedAt: now }).where(eq(user.id, userId));
   await db.delete(session).where(eq(session.userId, userId));
+  await db.update(userDevice).set({ removedAt: now }).where(and(eq(userDevice.userId, userId), isNull(userDevice.removedAt))); // no more notices (ADR 0043)
   await record(db, 'user', userId, 'user.deleted', `user:${userId}`, { restoreUntil: restoreUntil(now) });
   await refreshRatingsOf(db, userId); // their reviews leave the public list and ratings now (ADR 0025)
   return { deleted: true, restoreUntil: restoreUntil(now) };
@@ -298,6 +299,7 @@ export async function purgeDeleted(db: Db, now = new Date()) {
     await record(db, 'user', id, 'user.wiped', 'system', {});
   }
   await db.delete(account).where(inArray(account.userId, ids));
+  await db.delete(userDevice).where(inArray(userDevice.userId, ids)); // push tokens are personal data
   await db.update(booking).set({ passengerName: null, passengerPhone: null }).where(inArray(booking.customerId, ids));
   // Service texts: the words go (they name the driver and the trip); the kind and time stay for the record.
   const theirRides = db.select({ id: booking.id }).from(booking).where(inArray(booking.customerId, ids));

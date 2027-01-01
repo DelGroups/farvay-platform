@@ -88,24 +88,26 @@ test('the traveller and the driver chat about a paid ride, and a driver sign-in 
   expect(a.message).toMatchObject({ from: 'traveller', text: 'I am at exit 2 <b>hi</b>' });
   expect((await postMessage(db, elvinU, held.id, { text: 'Coming, 5 minutes' })).message.from).toBe('driver');
   expect((await postMessage(db, owner, held.id, { text: 'Elvin is on the way' })).message.from).toBe('driver');
+  // Numbers and emails are taken out (the chat is the way to reach each other).
+  expect((await postMessage(db, elvinU, held.id, { text: 'Call me +994 50 123 45 67 or x@y.az' })).message.text).toBe('Call me [removed] or [removed]');
   for (const who of [stranger, nigarU, otherOwner]) {
     await expect(listMessages(db, who, held.id)).rejects.toMatchObject({ status: 404 });
     await expect(postMessage(db, who, held.id, { text: 'x' })).rejects.toMatchObject({ status: 404 });
   }
   const seen = await listMessages(db, rider, held.id);
-  expect(seen.messages.map((m) => m.from)).toEqual(['traveller', 'driver', 'driver']);
+  expect(seen.messages.map((m) => m.from)).toEqual(['traveller', 'driver', 'driver', 'driver']);
   expect(seen).toMatchObject({ you: 'traveller', open: true });
 
   // The panel's list: the office and Elvin see it; Nigar and the other company don't.
   const list = await partnerChats(db, p);
   expect(list[0]).toMatchObject({ id: held.id, who: 'Sam', un: 0 });
-  expect(list[0]!.m.map((x) => x[0])).toEqual(['t', 'u', 'u']);
+  expect(list[0]!.m.map((x) => x[0])).toEqual(['t', 'u', 'u', 'u']);
   expect((await partnerChats(db, elvinP)).map((c) => c.id)).toEqual([held.id]);
   expect(await partnerChats(db, nigarP)).toEqual([]);
   expect(await partnerChats(db, { ...p, company: co2, userId: otherOwner.id })).toEqual([]);
 
   // In the traveller's export; too many at once is refused.
-  expect(((await exportData(db, rider.id)) as { chats: unknown[] }).chats).toHaveLength(3);
+  expect(((await exportData(db, rider.id)) as { chats: unknown[] }).chats).toHaveLength(4);
   for (let i = 0; i < 19; i++) await postMessage(db, rider, held.id, { text: `m${i}` });
   await expect(postMessage(db, rider, held.id, { text: 'one more' })).rejects.toMatchObject({ status: 429 });
 
@@ -118,5 +120,5 @@ test('the traveller and the driver chat about a paid ride, and a driver sign-in 
   const later = new Date(Date.now() + 3 * 3600e3);
   await expect(postMessage(db, rider, held.id, { text: 'Forgot my hat' }, later)).rejects.toMatchObject({ code: 'chat_closed' });
   expect((await listMessages(db, rider, held.id, later)).open).toBe(false);
-  expect(await db.select().from(bookingMessage).where(eq(bookingMessage.bookingId, held.id))).toHaveLength(23);
+  expect(await db.select().from(bookingMessage).where(eq(bookingMessage.bookingId, held.id))).toHaveLength(24);
 });

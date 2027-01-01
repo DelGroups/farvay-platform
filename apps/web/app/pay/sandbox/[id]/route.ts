@@ -1,4 +1,5 @@
 import { currentUser } from '@/server/auth';
+import { safeReturnTo, withOutcome } from '@/lib/return-to';
 import { getDb } from '@/server/db';
 import { getPaymentForCheckout } from '@/server/payments';
 import { getHotelPaymentForCheckout, hotelAnswer, hotelCompanies } from '@/server/hotels/service';
@@ -138,5 +139,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const body = JSON.stringify({ id: newId(), payment: id, outcome: asked === 'succeeded' ? 'succeeded' : 'failed', amountMinor: p.amountMinor, currency: p.currency });
   const notice = sandboxNotices.read(new Headers({ 'r2r-signature': sandboxNotices.sign(body) }), body);
   await takeNotice(r.db!, 'sandbox', notice).catch(() => null);
+  // Back to the app that opened the page (ADR 0043), with what happened; otherwise the page shows it.
+  const to = safeReturnTo(new URL(request.url).searchParams.get('returnTo'));
+  if (to) return new Response(null, { status: 303, headers: { Location: withOutcome(to, id, asked === 'succeeded' ? 'paid' : 'failed') } });
   return back;
 }

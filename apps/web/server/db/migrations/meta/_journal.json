@@ -295,6 +295,13 @@
       "when": 1798807180022,
       "tag": "0041_community",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798807692971,
+      "tag": "0042_user_devices",
+      "breakpoints": true
     }
   ]
 }

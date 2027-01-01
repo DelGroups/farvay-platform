@@ -1200,3 +1200,22 @@ export const bookingMessage = pgTable(
   },
   (t) => [index('booking_message_booking').on(t.bookingId, t.at)],
 );
+
+/* ---------- App devices for push notices (ADR 0043) ---------- */
+
+/** A phone with the Ride2Room app, signed in as this person: its Expo push token. Removed on sign-out, on account deletion, or when Expo says the app is gone. */
+export const userDevice = pgTable(
+  'user_device',
+  {
+    id: id(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id),
+    token: text('token').notNull().unique(),
+    platform: text('platform').notNull(), // ios | android
+    createdAt: created(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+  },
+  (t) => [index('user_device_user').on(t.userId)],
+);

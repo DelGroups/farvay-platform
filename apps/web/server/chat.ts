@@ -1,10 +1,12 @@
-import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from './db';
-import { booking, bookingMessage, event, offer, ride, transferRequest } from './db/schema';
+import { booking, bookingMessage, event, offer, partnerDriver, partnerMember, ride, transferRequest, user } from './db/schema';
 import { ApiError, notFound } from './errors';
 import { record } from './events';
 import { newId } from './ids';
+import { pushTo } from './push';
+import { CONTACT } from './reviews';
 import { chatBookingIds, myDriverId } from './partner/driver';
 import { partnerOf, type Partner } from './partner/service';
 
@@ -20,6 +22,9 @@ export const MessageInput = z.object({ text: z.string().trim().min(1).max(500) }
 const AFTER_DONE_MS = 2 * 3600e3;
 const BURST = 20; // messages per writer per booking in 10 minutes
 const BURST_MS = 10 * 60e3;
+const BURST_ALL = 60; // messages per writer across all their bookings in 10 minutes
+// Numbers, emails and links stay hidden (Del's rule against going around the platform): they are taken out as written.
+const noContacts = (t: string) => t.replace(new RegExp(CONTACT.source, 'gi'), '[removed]');
 
 type Side = { from: 'traveller' | 'driver'; bookingId: string; status: string; doneAt: Date | null };
 
@@ -81,7 +86,7 @@ export async function postMessage(db: Db, me: { id: string; email: string }, boo
   const s = await sideOf(db, me, bookingId);
   if (!open(s, now))
     throw new ApiError(409, 'chat_closed', s.status === 'completed' ? 'The chat closes two hours after the ride.' : 'The chat opens once the ride is paid.');
-  return db.transaction(async (tx) => {
+  const out = await db.transaction(async (tx) => {
     const d = tx as unknown as Db;
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'chat:' + s.bookingId}))`);
     const [{ n }] = (await d
@@ -91,11 +96,39 @@ export async function postMessage(db: Db, me: { id: string; email: string }, boo
       { n: number },
     ];
     if (n >= BURST) throw new ApiError(429, 'too_many_messages', 'Too many messages at once. Wait a few minutes.');
+    const [{ all }] = (await d
+      .select({ all: sql<number>`count(*)::int` })
+      .from(bookingMessage)
+      .where(and(eq(bookingMessage.authorId, me.id), gt(bookingMessage.at, new Date(now.getTime() - BURST_MS))))) as [{ all: number }];
+    if (all >= BURST_ALL) throw new ApiError(429, 'too_many_messages', 'Too many messages at once. Wait a few minutes.');
     const id = newId();
-    const [m] = await d.insert(bookingMessage).values({ id, bookingId: s.bookingId, from: s.from, authorId: me.id, text: input.text }).returning();
+    const [m] = await d.insert(bookingMessage).values({ id, bookingId: s.bookingId, from: s.from, authorId: me.id, text: noContacts(input.text) }).returning();
     await record(tx, 'booking_message', id, 'booking_message.sent', `user:${me.id}`, { bookingId: s.bookingId, from: s.from });
     return { message: view(m!) };
   });
+  // A notice to the other side's app: who wrote, never what (ADR 0043).
+  await pushTo(db, await otherSide(db, s), {
+    title: s.from === 'traveller' ? 'New message from your traveller' : 'New message about your ride',
+    body: 'Open the chat to read it.',
+    url: s.from === 'traveller' ? `/partner#chat-${s.bookingId}` : `/account#trip-${s.bookingId}`,
+  });
+  return out;
+}
+
+/** Who gets the notice: the traveller, or the driver whose own sign-in is linked to the ride. */
+async function otherSide(db: Db, s: Side): Promise<string[]> {
+  if (s.from === 'driver') {
+    const [b] = await db.select({ c: booking.customerId }).from(booking).where(eq(booking.id, s.bookingId));
+    return b ? [b.c] : [];
+  }
+  const rows = await db
+    .select({ id: user.id })
+    .from(ride)
+    .innerJoin(partnerDriver, eq(partnerDriver.id, ride.driverId))
+    .innerJoin(partnerMember, eq(partnerMember.id, partnerDriver.memberId))
+    .innerJoin(user, eq(sql`lower(${user.email})`, partnerMember.email))
+    .where(and(eq(ride.bookingId, s.bookingId), isNull(partnerMember.removedAt)));
+  return rows.map((r) => r.id);
 }
 
 /**

@@ -20,7 +20,10 @@ append-only. When a traveller's account is purged, the words are blanked and who
   only on a ride given to them. Anyone else gets 404.
 - Writing is open while the booking is paid, and until 2 hours after the ride is done. Reading stays open to the two
   sides afterwards. At most 20 messages per writer per booking in 10 minutes.
-- Phone numbers stay hidden: the chat is the way to reach each other.
+- Phone numbers stay hidden: the chat is the way to reach each other. Numbers, emails and links in a message are
+  replaced by "[removed]" when it is written (Del's rule against going around the platform; the same pattern as
+  reviews and tour notes). Each writer may also send at most 60 messages in 10 minutes across all bookings.
+- The panel bridge escapes every field of a chat, the nested message list included (its recursive `safe()`).
 - Text is stored as written. Every page and app escapes it when showing it, and the assistant treats it as data,
   never as instructions.
 - `GET /api/v1/partner/chats` gives the panel its chat list (the design's `PANEL_LIVE.chats` shape).
@@ -37,8 +40,9 @@ linked, that sign-in:
 
 A driver-role sign-in that is not linked gets 403 `no_driver_profile` on the driver's ride list and in the chat. On
 ride steps and positions it keeps what team drivers could do before (the company's rides from the panel's job page),
-because the panel has no linking control yet. Once linked, it is limited to its own rides. **Before real companies:**
-add the linking control to the panel, then refuse unlinked driver sign-ins everywhere. Owners and office staff are
+because the panel has no linking control yet. Once linked, it is limited to its own rides. **Before a real company with
+more than one driver joins:** add the linking control to the panel, then refuse unlinked driver sign-ins on steps and
+positions too (403 `no_driver_profile`), because until then one driver could move or place another driver's ride. Owners and office staff are
 unchanged.
 
 ## Consequences
