@@ -1,3 +1,4 @@
+import { NOW_ASK_MS, NOW_ETA_MINUTES, NOW_FREE_CANCEL_MS } from '@/lib/ride-now';
 import { and, asc, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { capacityOf, CARS, CLASSES, findRoad, LEVELS, luggagePieces, overCapacity, price as fixedPrice, SPECIAL_ITEMS, type CapacityTable, type CarType, type Level, type SpecialItem } from '@/lib/transfers';
@@ -56,8 +57,8 @@ export const RequestInput = z
       .array(z.object({ at: place, minutes: z.union([z.literal(15), z.literal(30), z.literal(60)]) }).strict())
       .max(2, 'Up to 2 stops.')
       .default([]),
-    /** Pickup in Baku time, ISO 8601 with offset, e.g. 2027-02-06T09:30:00+04:00 */
-    pickupAt: z.iso.datetime({ offset: true }),
+    /** Pickup in Baku time, ISO 8601 with offset, e.g. 2027-02-06T09:30:00+04:00. Left out for Ride now (mode "now"). */
+    pickupAt: z.iso.datetime({ offset: true }).optional(),
     car: z.enum(['sedan', 'suv', 'van']).default('sedan'),
     level: z.enum(['economy', 'comfort', 'premium']).default('economy'),
     people: z.number().int().min(1).max(7).default(1),
@@ -73,8 +74,11 @@ export const RequestInput = z
     needs: z.array(z.enum(['english', 'big_item', 'pet', 'wheelchair'])).max(4).default([]),
     flight: z.string().trim().max(12).optional(),
     note: z.string().trim().max(500).optional(),
-    /** offers: drivers send prices (default). fixed: book the fixed price at once (known roads only). */
-    mode: z.enum(['offers', 'fixed']).default('offers'),
+    /**
+     * offers: drivers send prices (default). fixed: book the fixed price at once (known roads only).
+     * now: Ride now (ADR 0032): the nearest company takes the ride at the fixed price and comes in a few minutes.
+     */
+    mode: z.enum(['offers', 'fixed', 'now']).default('offers'),
   })
   .strict()
   .superRefine((v, ctx) => {
@@ -82,7 +86,11 @@ export const RequestInput = z
       ctx.addIssue({ code: 'custom', path: ['level'], message: `A ${v.car} comes in ${Object.keys(CLASSES[v.car]).join(' or ')}.` });
     const seats = v.childSeats.baby + v.childSeats.toddler + v.childSeats.booster;
     if (seats > 3) ctx.addIssue({ code: 'custom', path: ['childSeats'], message: 'Up to 3 child seats.' });
-    if (new Date(v.pickupAt).getTime() < Date.now() + 30 * 60_000)
+    if (v.mode === 'now') {
+      if (v.kind !== 'transfer' || v.returnAt || v.stops.length)
+        ctx.addIssue({ code: 'custom', path: ['mode'], message: 'Ride now is a one-way ride with no stops. For more, book for later.' });
+    } else if (!v.pickupAt) ctx.addIssue({ code: 'custom', path: ['pickupAt'], message: 'Say when: pickup time in Baku time.' });
+    else if (new Date(v.pickupAt).getTime() < Date.now() + 30 * 60_000)
       ctx.addIssue({ code: 'custom', path: ['pickupAt'], message: 'Pickup must be at least 30 minutes from now. For a car now, use Ride now.' });
     if (v.kind === 'hourly') {
       if (!v.hours) ctx.addIssue({ code: 'custom', path: ['hours'], message: 'Say how many hours: 2, 4, 8 or 10.' });
@@ -93,9 +101,9 @@ export const RequestInput = z
       if (v.hours) ctx.addIssue({ code: 'custom', path: ['hours'], message: 'Hours are for a car by the hour (kind: "hourly").' });
       if (v.outsideCity) ctx.addIssue({ code: 'custom', path: ['outsideCity'], message: 'outsideCity is for a car by the hour (kind: "hourly").' });
       if (v.sameDriverBack && !v.returnAt) ctx.addIssue({ code: 'custom', path: ['sameDriverBack'], message: 'The same driver back needs a return time (returnAt).' });
-      if (v.returnAt && new Date(v.returnAt).getTime() < new Date(v.pickupAt).getTime() + 60 * 60_000)
+      if (v.returnAt && v.pickupAt && new Date(v.returnAt).getTime() < new Date(v.pickupAt).getTime() + 60 * 60_000)
         ctx.addIssue({ code: 'custom', path: ['returnAt'], message: 'The return pickup must be at least 1 hour after the first pickup.' });
-      if (v.returnAt && new Date(v.returnAt).getTime() > new Date(v.pickupAt).getTime() + 30 * 24 * 3600_000)
+      if (v.returnAt && v.pickupAt && new Date(v.returnAt).getTime() > new Date(v.pickupAt).getTime() + 30 * 24 * 3600_000)
         ctx.addIssue({ code: 'custom', path: ['returnAt'], message: 'The return pickup must be within 30 days of the first one. For later, make a second request.' });
     }
   });
@@ -164,6 +172,8 @@ export function requestView(r: typeof transferRequest.$inferSelect) {
     id: r.id,
     ref: r.ref,
     status: r.status,
+    /** offers, fixed, or now (Ride now, ADR 0032). */
+    mode: r.mode,
     from: r.fromPlace,
     to: r.toPlace,
     pickupAt: r.pickupAt.toISOString(),
@@ -221,11 +231,14 @@ export function bookingView(b: typeof booking.$inferSelect) {
 /* ---------- Requests ---------- */
 
 export async function createRequest(db: Db, userId: string, input: RequestInput, now = new Date()) {
-  const pickupAt = new Date(input.pickupAt);
+  const rideNow = input.mode === 'now';
+  const pickupAt = rideNow ? new Date(now.getTime() + (NOW_ETA_MINUTES[input.car]?.[input.level] ?? 10) * 60_000) : new Date(input.pickupAt!);
   const hourly = input.kind === 'hourly';
   const to = hourly ? '' : input.to!;
   const plain = plainTrip({ kind: input.kind, returnAt: input.returnAt, stops: input.stops });
   const road = hourly ? undefined : knownRoad(input.from, to);
+  if (rideNow && !road)
+    throw new ApiError(422, 'no_ride_now', 'Ride now is not on this road yet. Book for 30 minutes from now, or ask drivers for offers.');
   if (input.mode === 'fixed' && !plain)
     throw new ApiError(422, 'no_fixed_price', 'The fixed price is for a one-way ride with no stops. Ask drivers for offers instead (mode: "offers").');
   if (input.mode === 'fixed' && !road)
@@ -252,7 +265,7 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
     if ((open?.n ?? 0) >= OPEN_REQUESTS_MAX)
       throw new ApiError(429, 'too_many_requests', `You have ${OPEN_REQUESTS_MAX} requests waiting for offers. Choose or cancel some of them first.`);
     const id = newId();
-    const closeAt = new Date(now.getTime() + (input.mode === 'fixed' ? 0 : offersWindowMs(pickupAt, now)));
+    const closeAt = new Date(now.getTime() + (input.mode === 'fixed' ? 0 : rideNow ? NOW_ASK_MS : offersWindowMs(pickupAt, now)));
     const [row] = await tx
       .insert(transferRequest)
       .values({
@@ -278,18 +291,22 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
         flight: input.flight?.toUpperCase().replace(/\s+/g, ''),
         note: input.note,
         offersCloseAt: closeAt,
+        mode: input.mode,
         status: 'open',
       })
       .returning();
     await record(tx, 'request', id, 'request.created', actor(userId), { mode: input.mode, kind: input.kind });
 
     const baseAzn = sampleOneWayAzn(road, input);
-    const cancelUntil = new Date(pickupAt.getTime() - freeCancelHours * 3600_000);
+    const cancelUntil = rideNow ? new Date(now.getTime() + NOW_FREE_CANCEL_MS) : new Date(pickupAt.getTime() - freeCancelHours * 3600_000);
     // Only companies that can meet every need (an English-speaking driver, a pet ...) answer.
     const able = SAMPLE_TRANSFER_COMPANIES.filter((c) => !input.needs.some((n) => (c.cannot as readonly string[]).includes(n)));
-    const companies = input.mode === 'fixed' ? able.slice(0, 1) : sampleBidders ? able : [];
+    // Ride now, like the fixed price, goes to the first sample company that can meet the needs, at the fixed price,
+    // a few seconds later (the nearest driver saying yes). Real companies take it from their requests (ADR 0032).
+    const once = input.mode === 'fixed' || rideNow;
+    const companies = once ? able.slice(0, 1) : sampleBidders ? able : [];
     for (const c of companies) {
-      const total = sampleTotalMinor(baseAzn, input.mode === 'fixed' ? 1 : c.k[input.car], input);
+      const total = sampleTotalMinor(baseAzn, once ? 1 : c.k[input.car], input);
       const oid = newId();
       await tx.insert(offer).values({
         id: oid,
@@ -302,13 +319,14 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
         freeWaitMinutes: freeWait,
         payOnSite: c.payOnSite,
         freeCancelUntil: cancelUntil,
-        visibleAt: new Date(now.getTime() + (input.mode === 'fixed' ? 0 : c.afterMs)),
+        visibleAt: new Date(now.getTime() + (input.mode === 'fixed' ? 0 : rideNow ? 3000 : c.afterMs)),
         expiresAt: new Date(Math.max(closeAt.getTime(), now.getTime()) + 24 * 3600_000),
         status: 'active',
       });
       await record(tx, 'offer', oid, 'offer.sent', `provider:${c.id}`, { totalMinor: total, currency: 'AZN', sample: true });
     }
-    // Companies with automatic prices answer at once, by their own rules (ADR 0012).
+    // Companies with automatic prices answer at once, by their own rules (ADR 0012). Not Ride now: a person must see
+    // the bags before taking it (Del, 2026-12-28).
     if (input.mode === 'offers') await sendAutoOffers(tx as unknown as Db, row!, now);
     return row!;
   });
@@ -325,6 +343,29 @@ async function ownRequest(db: Db, userId: string, requestId: string) {
 
 export async function getRequest(db: Db, userId: string, requestId: string) {
   return ownRequest(db, userId, requestId);
+}
+
+/**
+ * The traveller stops a request that is still waiting (Ride now's "Cancel, free", ADR 0032). Nothing was paid, so
+ * nothing is owed; offers on it can no longer be held. A request already booked is cancelled through its booking.
+ */
+export async function cancelRequest(db: Db, userId: string, requestId: string) {
+  await ownRequest(db, userId, requestId); // 404 for anyone else
+  return db.transaction(async (tx) => {
+    const [r] = await tx
+      .select()
+      .from(transferRequest)
+      .where(and(eq(transferRequest.id, requestId), eq(transferRequest.customerId, userId)))
+      .for('update');
+    if (!r) throw notFound('request');
+    if (r.status === 'cancelled') return r;
+    if (r.status !== 'open') throw new ApiError(409, 'request_not_open', `This request is ${r.status}. A booked ride is cancelled from its booking.`);
+    const [held] = await tx.select({ id: booking.id }).from(booking).where(and(eq(booking.requestId, r.id), inArray(booking.status, ['held', 'paid'])));
+    if (held) throw new ApiError(409, 'request_not_open', 'This request has a booking. Cancel the booking instead.');
+    const [nr] = await tx.update(transferRequest).set({ status: 'cancelled' }).where(eq(transferRequest.id, r.id)).returning();
+    await record(tx, 'request', r.id, 'request.cancelled', actor(userId), {});
+    return nr!;
+  });
 }
 
 export async function listOffers(db: Db, userId: string, requestId: string, now = new Date()) {

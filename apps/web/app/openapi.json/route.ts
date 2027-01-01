@@ -28,7 +28,7 @@ const spec = {
     '/api/v1/transfers/requests': {
       post: {
         operationId: 'createTransferRequest',
-        summary: 'Ask local drivers for offers (mode "offers"), or take the fixed price at once (mode "fixed")',
+        summary: 'Ask local drivers for offers (mode "offers"), take the fixed price at once (mode "fixed"), or Ride now (mode "now": no pickupAt; the nearest company takes it at the fixed price within 2 minutes; poll the offers, then hold and pay the first one)',
         security: [{ session: [] }],
         parameters: [idem],
         requestBody: {
@@ -37,7 +37,7 @@ const spec = {
             'application/json': {
               schema: {
                 type: 'object',
-                required: ['from', 'pickupAt'],
+                required: ['from'], // pickupAt too, except for mode "now"
                 properties: {
                   from: { type: 'string', example: 'Heydar Aliyev Airport (GYD)' },
                   to: { type: 'string', example: 'Fairmont Baku', description: 'Required unless kind is hourly' },
@@ -71,7 +71,7 @@ const spec = {
                   needs: { type: 'array', items: { type: 'string', enum: ['english', 'big_item', 'pet', 'wheelchair'] } },
                   flight: { type: 'string' },
                   note: { type: 'string' },
-                  mode: { type: 'string', enum: ['offers', 'fixed'], default: 'offers' },
+                  mode: { type: 'string', enum: ['offers', 'fixed', 'now'], default: 'offers' },
                   kind: { type: 'string', enum: ['transfer', 'hourly'], default: 'transfer', description: 'hourly: a car and driver for some hours from "from"; no "to"' },
                   hours: { type: 'integer', enum: [2, 4, 8, 10], description: 'By the hour only; 20 km for each hour included' },
                   outsideCity: { type: 'boolean', default: false, description: 'By the hour only: the driver may leave the city' },
@@ -92,6 +92,15 @@ const spec = {
       },
     },
     '/api/v1/transfers/requests/{id}': { get: { operationId: 'getTransferRequest', security: [{ session: [] }], parameters: [pid], responses: { '200': ok, '404': err } } },
+    '/api/v1/transfers/requests/{id}/cancel': {
+      post: {
+        operationId: 'cancelTransferRequest',
+        summary: 'Stop a request that is still waiting (for example a Ride now nobody took yet). Nothing is owed. A booked ride is cancelled from its booking.',
+        security: [{ session: [] }],
+        parameters: [pid],
+        responses: { '200': ok, '401': err, '404': err, '409': err },
+      },
+    },
     '/api/v1/transfers/requests/{id}/offers': {
       get: {
         operationId: 'listTransferOffers',

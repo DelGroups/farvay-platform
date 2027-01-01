@@ -1,0 +1,1 @@
+ALTER TABLE "transfer_request" ADD COLUMN "mode" text DEFAULT 'offers' NOT NULL;
