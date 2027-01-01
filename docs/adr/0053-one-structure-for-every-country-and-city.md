@@ -40,7 +40,8 @@ An audit the same day found everything built around Baku, not around "a city":
 ## Steps
 
 1. This ADR, the list, the public endpoint, and the 17 time-zone literals moved to the city helpers (no behaviour
-   change for Baku, no migration).
+   change for Baku, no migration). Then the 12 manual "+4 h" day and clock shifts (hotels, tickets, tours, admin
+   Today, Lobby, my trips, price rules, auto prices, demo) moved to `cityDay` / `cityClock`.
 2. `city` column on requests, bookings, companies and posts (migration, default `baku`); matching and company routing
    by city; currency from the city instead of literal `AZN`.
 3. Routes `app/[city]/...`: an unknown or not-live city, or a service the city does not offer, is a 404; sitemap,
@@ -52,6 +53,7 @@ An audit the same day found everything built around Baku, not around "a city":
 ## Consequences
 
 - Adding a city is: its entry in the list, its catalogue data and photos, its companies; then `live: true`.
-- Cities with summer time are handled by the helpers (the offset is read for that day).
+- Cities with summer time are handled by the helpers (the offset is read for that day at 12:00 UTC). A wall time inside the night the clocks change can be one hour off; compute the offset for the wall time itself before a city with summer time goes live.
+- Until step 2 every helper call passes no city (`null`) and means the launch city; step 2 replaces those with the record's city. A test refuses hard-coded Baku clock code (`Asia/Baku`, `+04:00`, `+ 4 * 36…`) outside `lib/destinations.ts`.
 - The approved design files stay Baku-specific until step 5; a design thread making a page for a second city makes it
   from the same template, not a copy.

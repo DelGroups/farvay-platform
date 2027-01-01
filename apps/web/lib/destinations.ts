@@ -114,3 +114,15 @@ export const cityDay = (city: City | string | null | undefined, now = new Date()
 /** Formats a moment as the city's clock shows it (English, as the whole site). */
 export const inCity = (city: City | string | null | undefined, d: Date, opts: Intl.DateTimeFormatOptions) =>
   d.toLocaleString('en-GB', { ...opts, timeZone: zoneOf(city) });
+
+/** The city's wall clock at that moment: its day "YYYY-MM-DD", "HH:MM" (24 h), the hour and the minute. */
+export function cityClock(city: City | string | null | undefined, d: Date) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: zoneOf(city), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  const hour = Number(p.hour) % 24;
+  const minute = Number(p.minute);
+  return { day: `${p.year}-${p.month}-${p.day}`, hhmm: `${String(hour).padStart(2, '0')}:${p.minute}`, hour, minute };
+}

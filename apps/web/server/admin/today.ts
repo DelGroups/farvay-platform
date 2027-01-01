@@ -1,3 +1,4 @@
+import { cityDay, cityClock, cityMoment } from '@/lib/destinations';
 import { and, asc, eq, gte, inArray, lte, notExists, notInArray, sql } from 'drizzle-orm';
 import type { Db } from '../db';
 import {
@@ -24,8 +25,8 @@ import type { Role } from './access';
  * Money is only for owners and the money team. The made-up travellers of the demo activity are left out, as in reports.
  */
 
-const bakuDay = (t: Date) => new Date(t.getTime() + 4 * 36e5).toISOString().slice(0, 10);
-const startOfBakuDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 4 * 36e5);
+const bakuDay = (t: Date) => cityDay(null, t);
+const startOfBakuDay = (day: string) => cityMoment(null, day);
 const DAYS = 14;
 /** Payment states where the money was taken (a refund may have followed). */
 const TAKEN = ['captured', 'partly_refunded', 'refunded'];
@@ -169,4 +170,4 @@ export async function today(db: Db, role: Role, now = new Date()) {
   return out;
 }
 
-const hm = (t: Date) => new Date(t.getTime() + 4 * 36e5).toISOString().slice(11, 16);
+const hm = (t: Date) => cityClock(null, t).hhmm;

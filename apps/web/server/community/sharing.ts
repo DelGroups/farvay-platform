@@ -1,3 +1,4 @@
+import { cityDay } from '@/lib/destinations';
 import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { carPrice } from '@/lib/chista-trip';
@@ -82,7 +83,7 @@ export function carFor(people: number, bags: number): 'sedan' | 'van' | null {
 }
 
 function bakuToday(now: Date) {
-  return new Date(now.getTime() + 4 * 3600_000).toISOString().slice(0, 10);
+  return cityDay(null, now);
 }
 
 /** Days between two YYYY-MM-DD dates. */

@@ -1,3 +1,4 @@
+import { cityDay, cityMoment } from '@/lib/destinations';
 import { and, eq, inArray, lt, ne, sql } from 'drizzle-orm';
 import { findRoad, price, type CarType, type Level, type Luggage } from '@/lib/transfers';
 import type { Db } from './db';
@@ -54,10 +55,9 @@ function pick(seed: string, n: number) {
   for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return Math.abs(h) % n;
 }
-const BAKU = 4 * 3600e3;
-const bakuDay = (t: Date) => new Date(t.getTime() + BAKU).toISOString().slice(0, 10);
+const bakuDay = (t: Date) => cityDay(null, t);
 /** A moment on a Baku day, hours after midnight Baku time. */
-const at = (ymd: string, hours: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) - BAKU + hours * 3600e3);
+const at = (ymd: string, hours: number) => new Date(cityMoment(null, ymd).getTime() + hours * 3600e3);
 const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
 type Item = { key: string; trip: number; person: number; pickup: Date; state: 'done' | 'assigned' | 'waiting' | 'open' };

@@ -1,3 +1,4 @@
+import { cityDay, cityClock } from '@/lib/destinations';
 import { tripName } from '@/lib/trip';
 import { and, desc, eq, inArray, isNotNull, isNull, lt, notLike } from 'drizzle-orm';
 import { z } from 'zod';
@@ -83,7 +84,7 @@ function withReview(r: { review?: 'can' | 'done'; rl?: string }) {
 }
 
 function bakuDate(d: Date) {
-  return new Date(d.getTime() + 4 * 3600e3).toISOString().slice(0, 10);
+  return cityDay(null, d);
 }
 
 /** Trips in the account: transfers, hotels and tickets, split the way the account page shows them. */
@@ -113,7 +114,7 @@ export async function trips(db: Db, userId: string, now = new Date()) {
   const list: Trip[] = [
     ...rides.map(({ b, r }): Trip => {
       const date = bakuDate(r.pickupAt);
-      const time = new Date(r.pickupAt.getTime() + 4 * 3600e3).toISOString().slice(11, 16);
+      const time = cityClock(null, r.pickupAt).hhmm;
       return {
         id: b.id,
         kind: 'transfer',

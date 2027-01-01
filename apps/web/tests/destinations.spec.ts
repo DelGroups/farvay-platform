@@ -36,3 +36,24 @@ test('public list of destinations', async ({ request }) => {
   expect(baku.airports[0].code).toBe('GYD');
   expect(baku.services.map((s: { id: string }) => s.id)).toContain('transfers');
 });
+
+test('no hard-coded Baku clock outside the destinations list', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const bad: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.tsx?$/.test(e.name) && !p.endsWith(path.join('lib', 'destinations.ts'))) {
+        fs.readFileSync(p, 'utf8')
+          .split('\n')
+          .forEach((line, i) => {
+            if (/Asia\/Baku|T[^`'"]*\+04:00|\+ 4 \* 36/.test(line) && !/example/.test(line)) bad.push(`${p}:${i + 1}`);
+          });
+      }
+    }
+  };
+  for (const d of ['lib', 'server', 'app']) walk(path.join(process.cwd(), d));
+  expect(bad).toEqual([]);
+});
