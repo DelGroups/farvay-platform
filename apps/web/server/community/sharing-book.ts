@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
 import type { Db } from '../db';
-import { booking, communityProfile, offer, provider, shareGroup, shareIntent, shareSeat } from '../db/schema';
+import { booking, communityProfile, event, offer, provider, shareGroup, shareIntent, shareSeat } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId } from '../ids';
@@ -27,6 +27,7 @@ import { clockOf, FROM, groupOf, TO } from './sharing';
 const PICK_HOURS = 12;
 const PAY_HOURS = 12;
 const LAST_PAY_BEFORE_HOURS = 24;
+const STUCK_MS = 5 * 60_000;
 
 const lockTrip = (db: Db, groupId: string) => db.execute(sql`select pg_advisory_xact_lock(hashtext(${'share-trip:' + groupId}))`);
 
@@ -58,6 +59,18 @@ async function groupRow(db: Db, groupId: string) {
 /** Lazily, on every read: a deadline to pay that has passed sends out whoever did not pay. */
 export async function checkDeadline(db: Db, groupId: string, now = new Date()) {
   const g0 = await groupRow(db, groupId);
+  // A booking that never finished (the server stopped halfway) is tried again after 5 minutes: bookGroup re-checks
+  // everything under the lock and undoes what an earlier try left, so nobody stays stuck with a hold.
+  if (g0.status === 'booking' && !g0.bookingId) {
+    const [last] = await db
+      .select({ at: event.at })
+      .from(event)
+      .where(and(eq(event.entity, 'share_group'), eq(event.entityId, groupId), inArray(event.type, ['share_group.booking', 'share_group.undo_failed'])))
+      .orderBy(desc(event.at))
+      .limit(1);
+    if (!last || now.getTime() - last.at.getTime() > STUCK_MS) await bookGroup(db, groupId, now);
+    return;
+  }
   if (g0.status !== 'picked' || !g0.payBy || g0.payBy > now) return;
   await db.transaction(async (tx) => {
     await lockTrip(tx as unknown as Db, groupId);
@@ -301,6 +314,13 @@ async function bookGroup(db: Db, groupId: string, now: Date) {
   try {
     if (process.env.PAYMENTS_SANDBOX === '0') throw new ApiError(409, 'sandbox_only', 'Shared cars are paid through the sandbox only for now.');
     if (!opener) throw new ApiError(409, 'no_members', 'Nobody is left in the group.');
+    // An earlier try that stopped halfway left a booking: undo it rather than book twice.
+    const [left] = await db.select().from(booking).where(and(eq(booking.offerId, g.offerId), eq(booking.customerId, opener.userId), inArray(booking.status, ['held', 'paid'])));
+    if (left) {
+      bookingId = left.id;
+      paid = left.status === 'paid';
+      throw new ApiError(409, 'unfinished_try', 'An earlier booking try stopped halfway.');
+    }
     const b = await holdOffer(db, opener.userId, g.offerId, {}, now);
     bookingId = b.id;
     const p = await startPayment(db, opener.userId, b.id, `share:${groupId}:${g.offerId}`, now);
@@ -322,8 +342,18 @@ async function bookGroup(db: Db, groupId: string, now: Date) {
     // Undone as far as it got: a paid booking is cancelled with a full refund, a held one let go; every part's hold
     // is let go and the group picks again. Nobody is charged.
     if (bookingId && opener) {
-      if (paid) await cancelBooking(db, opener.userId, bookingId, now, { sharedUndo: true }).catch(() => null);
-      else {
+      if (paid) {
+        const undone = await cancelBooking(db, opener.userId, bookingId, now, { sharedUndo: true }).then(
+          () => true,
+          () => false,
+        );
+        if (!undone) {
+          // The refund did not go through: the holds stay and the group stays 'booking'; support sees it, and the next
+          // read after 5 minutes tries again.
+          await record(db, 'share_group', groupId, 'share_group.undo_failed', 'system', { bookingId, reason: e instanceof ApiError ? e.code : 'error' });
+          return;
+        }
+      } else {
         await db.update(booking).set({ status: 'expired' }).where(and(eq(booking.id, bookingId), eq(booking.status, 'held')));
         await record(db, 'booking', bookingId, 'booking.expired', 'system', { reason: 'shared_booking_undone' });
       }
@@ -346,3 +376,9 @@ export async function groupBooking(db: Db, groupId: string) {
   return b ?? null;
 }
 
+/** For the scheduled job: shared cars whose booking stopped halfway, or whose deadline passed, are settled even if nobody opens them. */
+export async function sweepSharedCars(db: Db, now = new Date()) {
+  const rows = await db.select({ id: shareGroup.id }).from(shareGroup).where(inArray(shareGroup.status, ['booking', 'picked']));
+  for (const r of rows) await checkDeadline(db, r.id, now).catch(() => null);
+  return rows.length;
+}

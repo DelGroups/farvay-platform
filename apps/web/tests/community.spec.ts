@@ -14,7 +14,7 @@ import { answer, ask, asksForMe, checkIdentity, groupOf, groupSay, leaveGroup, l
 import { cancelBooking } from '@/server/transfers/service';
 import { askDrivers, checkDeadline, groupOffers, partsBySeats, paySeat, pickOffer, seatsOf, settleSeat } from '@/server/community/sharing-book';
 import { getDb } from '@/server/db';
-import { booking, offer, transferRequest, communityPost, communityProfile, event, shareGroup, user } from '@/server/db/schema';
+import { booking, offer, transferRequest, communityPost, communityProfile, event, shareGroup, shareSeat, user } from '@/server/db/schema';
 import { deleteAccount, purgeDeleted } from '@/server/me';
 import { ownAddress } from './helpers';
 
@@ -391,6 +391,21 @@ test('trip sharing booking: one request, the opener picks, each pays their part,
   const g4row = (await db.select().from(shareGroup).where(eq(shareGroup.id, g3)))[0]!;
   expect(g4row).toMatchObject({ status: 'asking', offerId: null, bookingId: null });
   expect((await db.select().from(booking).where(eq(booking.offerId, o4.offer.id))).filter((x) => x.status === 'paid')).toHaveLength(0);
+  // 5. A booking that stopped halfway (the server died after every part was held) is finished or undone on the
+  //    next read after 5 minutes (here the offer is still there, so the car is booked).
+  const o5 = (await groupOffers(db, ann!, g3, later))[0]!;
+  await pickOffer(db, ann!, g3, o5.offer.id, later);
+  for (const who of [ann!, ben!]) {
+    const s = await paySeat(db, who, g3, later);
+    await db.update(shareSeat).set({ status: 'held', heldAt: later }).where(eq(shareSeat.id, s.seat.id));
+  }
+  await db.update(shareGroup).set({ status: 'booking' }).where(eq(shareGroup.id, g3));
+  await db.insert(event).values({ id: `ev-${tag}-stuck`, entity: 'share_group', entityId: g3, type: 'share_group.booking', actor: 'system', data: {}, at: later });
+  await checkDeadline(db, g3, new Date(later.getTime() + 60_000)); // too soon: left alone
+  expect((await db.select().from(shareGroup).where(eq(shareGroup.id, g3)))[0]!.status).toBe('booking');
+  await checkDeadline(db, g3, new Date(later.getTime() + 6 * 60_000));
+  const g5 = (await db.select().from(shareGroup).where(eq(shareGroup.id, g3)))[0]!;
+  expect(g5.status).toBe('booked'); // the offer was still there: the stopped booking is finished
   // Their export lists their parts.
   expect((await exportCommunity(db, ann!.userId))!.sharedCarParts.length).toBeGreaterThanOrEqual(3);
 });
