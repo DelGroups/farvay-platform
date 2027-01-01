@@ -99,13 +99,13 @@ test('automatic prices go out only for requests that fit the rules, and the bags
   await db.insert(autoPrice).values({ providerId: realId, on: true, lowSedanMinor: 2000, lowSuvMinor: 3000, lowVanMinor: 3800, perKmMinor: 100, hours: 'all', cars: rules.cars, updatedAt: new Date() });
   const both = await ask({});
   expect((await db.select().from(offer).where(eq(offer.requestId, both.id))).filter((o) => o.providerId === realId)).toHaveLength(1);
-  await db.update(setting).set({ value: 'sample_only' }).where(eq(setting.key, 'transfer.auto_price'));
+  await db.insert(setting).values({ key: 'transfer.auto_price', value: 'sample_only' }).onConflictDoUpdate({ target: setting.key, set: { value: 'sample_only' } }); // another test may have cleared settings
   const sampleOnly = await ask({});
   expect((await db.select().from(offer).where(eq(offer.requestId, sampleOnly.id))).filter((o) => o.providerId === realId)).toEqual([]);
   expect((await mine(sampleOnly.id)).length).toBe(1);
   await db.insert(setting).values({ key: 'transfer.auto_price', value: 'off' }).onConflictDoUpdate({ target: setting.key, set: { value: 'off' } });
   expect(await mine((await ask({})).id)).toEqual([]);
-  await db.update(setting).set({ value: 'on' }).where(eq(setting.key, 'transfer.auto_price'));
+  await db.insert(setting).values({ key: 'transfer.auto_price', value: 'on' }).onConflictDoUpdate({ target: setting.key, set: { value: 'on' } }); // another test may have cleared settings
   await db.update(autoPrice).set({ on: false }).where(eq(autoPrice.providerId, realId));
 
   // Switched off by the company: nothing more goes out.

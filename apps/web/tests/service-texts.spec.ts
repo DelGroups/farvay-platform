@@ -65,7 +65,7 @@ test('a paid ride sends one text per step to the phone given, with no code and n
   expect(all).toContain('Elvin');
   expect(all).toContain('99-SM-518');
   expect(all).not.toContain(pin);
-  expect(all).not.toMatch(/AZN|41/);
+  expect(all).not.toMatch(/AZN|(?<![:\d])41(?!\d)/); // the price, not a pickup minute like 11:41
   expect(all).not.toContain('123 45 67');
   expect(JSON.stringify(texts)).not.toContain('501234567');
 
