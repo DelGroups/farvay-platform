@@ -183,7 +183,20 @@
   }
   const fill = (list, items) => list.splice(0, list.length, ...items);
 
+  // Demo activity (ADR 0039): the sample company's made-up rides, money and reviews are labelled as such.
+  function demoNote() {
+    if (!me.demo || document.getElementById('demo-note')) return;
+    const n = document.createElement('p');
+    n.id = 'demo-note';
+    n.setAttribute('role', 'note');
+    n.textContent = 'Demo data: made-up rides and travellers. Real companies never see them.';
+    n.style.cssText =
+      'position:fixed;right:12px;bottom:12px;z-index:60;max-width:min(80vw,340px);margin:0;padding:6px 12px;border-radius:999px;background:#0B1B3F;color:#fff;font:500 12px/16px var(--font-sans,system-ui);opacity:.92;box-shadow:0 6px 24px rgba(11,27,63,.25);text-align:center;pointer-events:none';
+    document.body.appendChild(n);
+  }
+
   async function load() {
+    demoNote();
     const kind = KINDS[me.company.service] || 'car';
     S.kind = kind;
     KIND[kind].n = me.company.name;

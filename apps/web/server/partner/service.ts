@@ -10,6 +10,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { ridesOf } from './ride';
 import { inArea, loadArea } from './prefs';
+import { DEMO_COMPANY, demoOn, ensureDemo, isDemoCustomer } from '../demo';
 import { newId } from '../ids';
 import { getSetting } from '../settings';
 import { sendNotice } from '../email';
@@ -63,7 +64,11 @@ export async function rulesFor(db: Db) {
 }
 
 export async function partnerMe(db: Db, p: Partner) {
+  // Demo activity (ADR 0039): made-up rides for the sample car company, labelled in the panel.
+  const demo = demoOn() && p.company.id === DEMO_COMPANY && p.company.sample;
+  if (demo) await ensureDemo(db).catch((e) => console.error('demo skipped', e instanceof Error ? e.message : e));
   return {
+    demo,
     company: { id: p.company.id, name: p.company.name, service: p.company.service, sample: p.company.sample, listing: p.company.listing },
     role: p.role,
     email: p.email,
@@ -154,7 +159,15 @@ export async function openRequests(db: Db, p: Partner, now = new Date()) {
   const area = await loadArea(db, p.company.id);
   const cars = set.rules.length ? await readyCars(db, p.company.id) : [];
   const cap = set.rules.length ? await getSetting<CapacityTable>(db, 'transfer.capacity').catch(() => null) : null;
-  const shown = rows.filter((r) => inArea(area, r) || mine.some((x) => x.requestId === r.id));
+  // Requests of made-up demo travellers (ADR 0039) reach only sample companies.
+  const demoIds = p.company.sample
+    ? new Set<string>()
+    : new Set(
+        rows.length
+          ? (await db.select({ id: user.id }).from(user).where(and(eq(user.demo, true), inArray(user.id, [...new Set(rows.map((r) => r.customerId))])))).map((u) => u.id)
+          : [],
+      );
+  const shown = rows.filter((r) => !demoIds.has(r.customerId) && (inArea(area, r) || mine.some((x) => x.requestId === r.id)));
   return shown.map((r) => {
     const o = mine.find((x) => x.requestId === r.id);
     const d = cap ? priceFromRules(set, cars, r, cap, now) : null;
@@ -183,7 +196,9 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
   onlyTransfers(p);
   if (!canOffer(p)) throw new ApiError(403, 'role_cannot_offer', 'Only the owner or office staff can send prices.');
   const [r] = await db.select().from(transferRequest).where(eq(transferRequest.id, requestId));
-  if (!r || r.status !== 'open' || r.offersCloseAt <= now) throw new ApiError(409, 'request_closed', 'This request is not taking offers any more.');
+  // Made-up demo travellers' requests (ADR 0039) do not exist for real companies, as in their list.
+  if (!r || (!p.company.sample && (await isDemoCustomer(db, r.customerId)))) throw notFound('request');
+  if (r.status !== 'open' || r.offersCloseAt <= now) throw new ApiError(409, 'request_closed', 'This request is not taking offers any more.');
   // The car must meet the level the traveller asked for (approved classes: Economy 2018+, Comfort 2021+, Premium 2024+).
   if (input.carYear < (LEVEL_YEAR[r.level] ?? 2018))
     throw new ApiError(422, 'car_too_old', `A ${r.level} ride needs a car from ${LEVEL_YEAR[r.level]} or newer.`);

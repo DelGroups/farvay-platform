@@ -38,7 +38,7 @@ export async function moneyMoves(db: Db) {
   const since = new Date(Date.now() - SINCE_DAYS * 86400000);
 
   const rides = await db
-    .select({ p: payment, b: { ref: booking.ref, passengerName: booking.passengerName }, u: { name: user.name } })
+    .select({ p: payment, b: { ref: booking.ref, passengerName: booking.passengerName }, u: { name: user.name, demo: user.demo } })
     .from(payment)
     .innerJoin(booking, eq(booking.id, payment.bookingId))
     .leftJoin(user, eq(user.id, booking.customerId))
@@ -65,7 +65,7 @@ export async function moneyMoves(db: Db) {
       id: p.id,
       service: 'transfer',
       ref: b.ref,
-      traveller: who(u?.name, b.passengerName),
+      traveller: u?.demo ? `${u.name} (demo)` : who(u?.name, b.passengerName),
       at: p.createdAt,
       amount: az(p.amountMinor),
       kind: 'charge',

@@ -4,6 +4,7 @@ import { SAMPLE_TOUR_COMPANIES } from '@/lib/tours';
 import { and, eq, isNull, like } from 'drizzle-orm';
 import { record } from '../events';
 import type { Db } from './index';
+import { removeDemo } from '../demo';
 import { partnerCar, partnerDriver, partnerMember, provider, setting, staffMember } from './schema';
 
 /** Sample transfer companies, the same ones the approved transfer design shows. Marked sample everywhere. */
@@ -86,6 +87,8 @@ export async function seedSamples(db: Db, opts: { companies?: boolean } = {}): P
       .values(SAMPLE_TOUR_COMPANIES.map((c) => ({ id: c.id, name: c.name, service: 'tour', rating: c.rating, reviews: c.reviews, sample: true })))
       .onConflictDoNothing();
   await seedPanelTesters(db);
+  // Demo activity is removed whenever it is switched off (ADR 0039).
+  if (process.env.DEMO_ACTIVITY !== '1') await removeDemo(db).catch((e) => console.error('demo removal skipped', e instanceof Error ? e.message : e));
   await db
     .insert(setting)
     .values(Object.entries(DEFAULT_SETTINGS).map(([key, value]) => ({ key, value })))
