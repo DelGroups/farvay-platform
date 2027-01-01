@@ -4,6 +4,8 @@ import {
   communityBlock,
   communityComment,
   communityFollow,
+  communityMessage,
+  communityThread,
   communityLike,
   communityPhoto,
   communityPost,
@@ -58,6 +60,11 @@ export async function exportCommunity(db: Db, userId: string) {
         .innerJoin(communityProfile, eq(communityProfile.userId, communityBlock.blockedId))
         .where(eq(communityBlock.blockerId, userId))
     ).map((r) => r.h),
+    // Messages they wrote (the other person's words are theirs, so they are not in this file).
+    messagesWritten: await db
+      .select({ thread: communityMessage.threadId, text: communityMessage.text, post: communityMessage.postId, at: communityMessage.createdAt })
+      .from(communityMessage)
+      .where(eq(communityMessage.authorId, userId)),
     // Reports they made: what and why, never who else reported.
     reportsMade: await db
       .select({
@@ -97,6 +104,8 @@ export async function purgeCommunity(db: Db, ids: string[]) {
     await db.delete(communityPost).where(inArray(communityPost.authorId, ids));
   }
   await db.delete(communityComment).where(inArray(communityComment.authorId, ids));
+  // Their conversations go for both sides (messages and read marks with them).
+  await db.delete(communityThread).where(or(inArray(communityThread.aId, ids), inArray(communityThread.bId, ids)));
   await db.delete(communityLike).where(inArray(communityLike.userId, ids));
   await db.delete(communitySave).where(inArray(communitySave.userId, ids));
   await db.delete(communityFollow).where(or(inArray(communityFollow.followerId, ids), inArray(communityFollow.followeeId, ids)));

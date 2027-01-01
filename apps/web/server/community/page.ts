@@ -1,8 +1,9 @@
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../db';
-import { communityComment, communityPost, communityProfile, trip, user } from '../db/schema';
+import { communityComment, communityFollow, communityPost, communityProfile, trip, user } from '../db/schema';
 import { blockedBetween, counts, following, iBlocked, profileOf, type Profile } from './people';
 import { listPosts, type Card } from './posts';
+import { activity, messagesOf, threads, type ThreadView } from './messages';
 import * as R from './render';
 
 /*
@@ -13,7 +14,7 @@ import * as R from './render';
  */
 
 /** Screens this page makes from data; the design's sample copies of them are removed. */
-const MADE = [/^community$/, /^post-/, /^story-/, /^discover$/, /^profile-/, /^me$/, /^edit-profile$/, /^new-post$/, /^following$/];
+const MADE = [/^community$/, /^post-/, /^story-/, /^discover$/, /^profile-/, /^me$/, /^edit-profile$/, /^new-post$/, /^following$/, /^messages$/, /^chat-/, /^activity$/];
 /** Design screens that are only for the design review. */
 const DROP = [/^admin-/, /^pages$/];
 
@@ -79,6 +80,9 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
   // The sample people too: the screens not built yet (messages, trip sharing) link to their profiles.
   const samples = await db.select().from(communityProfile).where(eq(communityProfile.sample, true)).limit(20);
   for (const p of samples) if (!people.has(p.userId)) people.set(p.userId, p);
+  // The people you write with.
+  const convs: ThreadView[] = profile ? await threads(db, profile) : [];
+  for (const t of convs) if (!people.has(t.with.userId)) people.set(t.with.userId, t.with);
   if (profile) people.set(profile.userId, profile);
   for (const id of blocked) people.delete(id);
   const suggest = [...people.values()].filter((p) => p.userId !== who?.id && !follows.has(p.userId)).slice(0, 3);
@@ -140,10 +144,48 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
   out.push(R.newPostSection(myTrips.map((t) => ({ id: t.id, title: `Trip ${t.ref}, ${t.adults + t.children} ${t.adults + t.children > 1 ? 'people' : 'person'}` }))));
   out.push(R.followingSection(viewer, [...people.values()].filter((p) => follows.has(p.userId))));
 
+  // Messages and activity (part 2): the list, one conversation per person on the page, and Activity.
+  out.push(
+    R.messagesSection(
+      viewer,
+      convs.map((t) => ({ person: t.with, state: t.state, last: t.last ? { text: t.last.text, mine: t.last.authorId === who!.id, post: Boolean(t.last.postId) } : null, unread: t.unread })),
+    ),
+  );
+  let unread = 0;
+  if (profile) {
+    const followers = new Set(
+      (await db.select({ id: communityFollow.followerId }).from(communityFollow).where(eq(communityFollow.followeeId, profile.userId))).map((r) => r.id),
+    );
+    const byPerson = new Map(convs.map((t) => [t.with.userId, t]));
+    for (const p of people.values()) {
+      if (p.userId === profile.userId) continue;
+      const t = byPerson.get(p.userId);
+      const m = t ? await messagesOf(db, profile, t.thread.id, null, now, false) : null;
+      out.push(
+        R.chatSection(viewer, {
+          person: p,
+          threadId: t?.thread.id ?? null,
+          state: t?.state ?? 'new',
+          messages: m?.messages ?? [],
+          shared: m?.shared ?? new Map(),
+          followsMe: followers.has(p.userId),
+          iFollow: follows.has(p.userId),
+        }),
+      );
+    }
+    unread = convs.filter((t) => t.unread || t.state === 'request').length;
+  }
+  out.push(R.activitySection(viewer, profile ? await activity(db, profile, now) : [], now));
+
   const cut = cutSections(design, (id) => MADE.some((r) => r.test(id)) || DROP.some((r) => r.test(id)));
   let html = cut.html.slice(0, cut.at) + out.join('') + cut.html.slice(cut.at);
   out = [];
 
+  // The design's sample screens (trip sharing) link to "new message" screens: one conversation screen per person now.
+  html = html.replace(/href="#chat-new-([a-z0-9]+)"/g, 'href="#chat-$1"');
+  // The messages button shows unread conversations and requests (the design's own badge is its sample).
+  html = html.replace(/<span class="n" data-msgn>\d+<\/span>/g, '');
+  if (unread) html = html.replace(/(data-msgbtn>)(<svg[^]*?<\/svg>)/g, `$1$2<span class="n" data-lmsgn>${unread}</span>`);
   // The design's footer link to its review screens, and its "Design preview" strip.
   html = html.replace(/<li><a href="#admin-reported">Admin preview<\/a><\/li>/g, '').replace(/<p class="preview">.*?<\/p>\n?/, '');
   // The header's avatar is the signed-in traveller's own, or "Sign in".
@@ -190,7 +232,7 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
     handle: profile?.handle ?? null,
     blockedHandles: who ? (await handles(db, await iBlocked(db, who.id))) : [],
   };
-  const head = `<script>window.R2R_LIVE=${safeJson(state)};(function(s){try{var a=JSON.parse(localStorage.getItem('r2r-social-v1')||'{}'),b=JSON.parse(localStorage.getItem('r2r-social-v2')||'{}');a.follow=s.v1.follow;a.blocked=[];b.like=s.v2.like;b.save=s.v2.save;b.story=s.v2.story;b.cm={};b.posted=null;localStorage.setItem('r2r-social-v1',JSON.stringify(a));localStorage.setItem('r2r-social-v2',JSON.stringify(b))}catch(e){}})(window.R2R_LIVE)</script>`;
+  const head = `<script>window.R2R_LIVE=${safeJson(state)};(function(s){try{var a=JSON.parse(localStorage.getItem('r2r-social-v1')||'{}'),b=JSON.parse(localStorage.getItem('r2r-social-v2')||'{}');a.follow=s.v1.follow;a.blocked=[];b.like=s.v2.like;b.save=s.v2.save;b.story=s.v2.story;b.cm={};b.posted=null;b.dm={sofia:'no'};b.sent={};localStorage.setItem('r2r-social-v1',JSON.stringify(a));localStorage.setItem('r2r-social-v2',JSON.stringify(b))}catch(e){}})(window.R2R_LIVE)</script>`;
   const at = html.indexOf('</head>');
   html = html.slice(0, at) + head + html.slice(at);
 

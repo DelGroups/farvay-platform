@@ -28,4 +28,4 @@ Lists answer `{ items, nextCursor }`. Posts carry ready display fields (author n
 
 ## Consequences
 
-Migration 0041: `community_profile`, `community_post`, `community_photo`, `community_like`, `community_save`, `community_comment`, `community_follow`, `community_block`, `community_report`. Messages, activity, trip sharing (matching, groups, split payments on the sandbox), the identity check and "who sees" settings are not built yet. Reporting and blocking exist before anyone outside the team can post.
+Migration 0041: `community_profile`, `community_post`, `community_photo`, `community_like`, `community_save`, `community_comment`, `community_follow`, `community_block`, `community_report`. Messages and activity came in ADR 0044. Trip sharing (matching, groups, split payments on the sandbox), the identity check and "who sees" settings are not built yet. Reporting and blocking exist before anyone outside the team can post.

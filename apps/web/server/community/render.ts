@@ -320,7 +320,7 @@ export function profileSection(v: Viewer, d: ProfileData) {
   const btns = own
     ? `<a class="fv-btn fv-btn--primary fv-btn--sm" href="#new-post">${I('plus', 'fv-icon--sm')}New post</a><a class="fv-btn fv-btn--outline fv-btn--sm" href="#edit-profile">Change</a><a class="fv-btn fv-btn--outline fv-btn--sm" href="#who-sees">Who sees what</a>`
     : `<button class="fv-btn fv-btn--primary fv-btn--sm" type="button" data-follow="${e(p.handle)}" aria-pressed="false">Follow</button>` +
-      `<a class="fv-btn fv-btn--outline fv-btn--sm" href="#messages" data-msgto="${e(p.handle)}">Message</a>` +
+      `<a class="fv-btn fv-btn--outline fv-btn--sm" href="#chat-${e(p.handle)}" data-msgto="${e(p.handle)}">Message</a>` +
       dots('profile', p.name, p.handle).replace('class="dots"', 'class="fv-btn fv-btn--outline fv-btn--icon fv-btn--sm"').replace('data-more', `data-more data-id="${e(p.handle)}"`);
   const hl = d.hasStory && !own ? `<li><a href="#story-${e(p.handle)}" data-ring="${e(p.handle)}">${av(p)}<span>Today</span></a></li>` : '';
   const grid = d.posts
@@ -431,4 +431,95 @@ export function postsLd(posts: Card[], site: string) {
         interactionStatistic: [{ '@type': 'InteractionCounter', interactionType: 'https://schema.org/LikeAction', userInteractionCount: c.likes }],
       })),
   };
+}
+
+/* ---------- messages and activity (part 2) ---------- */
+
+export type ChatData = {
+  person: Profile;
+  threadId: string | null;
+  state: 'open' | 'request' | 'sent' | 'new';
+  messages: { id: string; authorId: string; text: string; postId: string | null; createdAt: Date }[];
+  shared: Map<string, Card | null>;
+  followsMe: boolean;
+  iFollow: boolean;
+};
+
+function bubble(v: Viewer, d: ChatData, m: ChatData['messages'][number]) {
+  const own = Boolean(v && m.authorId === v.id);
+  const post = m.postId ? d.shared.get(m.postId) : null;
+  const card = post
+    ? `<a class="shared" href="#post-${e(post.post.id)}">${post.photos[0] ? img(post.photos[0]) : ''}<span><b>${e(post.author.name)}</b><small>${e(post.post.caption.slice(0, 70))}${post.post.caption.length > 70 ? '…' : ''}</small></span></a>`
+    : '';
+  const text = m.text ? (own ? `<div class="fv-msg fv-msg--user" data-m="${e(m.id)}"><div class="fv-msg__body">${e(m.text)}</div></div>` : `<div class="fv-msg" data-m="${e(m.id)}">${av(d.person, 'fv-avatar--sm')}<div class="fv-msg__body">${e(m.text)}</div></div>`) : '';
+  return text + (card ? card.replace('<a class="shared"', `<a class="shared" data-m="${e(m.id)}"`) : '');
+}
+
+export function chatSection(v: Viewer, d: ChatData) {
+  const p = d.person;
+  const nm = first(p);
+  const rel = d.followsMe && d.iFollow ? 'You follow each other' : d.followsMe ? 'Follows you' : d.iFollow ? 'You follow them. They do not follow you' : 'Does not follow you';
+  const sub = d.state === 'new' ? (d.followsMe ? 'You have not written to each other' : 'You have not written to each other. Does not follow you') : rel + (p.home ? `. ${e(p.home)}` : '');
+  const strict = d.state === 'sent' || (d.state === 'new' && !d.followsMe);
+  const head = `<div class="chh">${who(v, p, sub)}${dots('profile', `${p.name}`, p.handle).replace('data-more', `data-more data-id="${e(p.handle)}"`)}</div>`;
+  const msgs = d.messages.map((m) => bubble(v, d, m)).join('');
+  const rq =
+    d.state === 'request'
+      ? `<div class="rqbox" data-lrq="${e(d.threadId!)}"><p><b>${e(nm)} wants to send you messages.</b> You have not followed each other. Until you accept, phone numbers, emails and links are removed and ${e(nm)} cannot see if you are here.</p><div class="btns"><button class="fv-btn fv-btn--primary" type="button" data-lyes="${e(d.threadId!)}">Accept</button><button class="fv-btn fv-btn--ghost" type="button" data-lno="${e(d.threadId!)}">Delete</button><button class="fv-btn fv-btn--ghost" type="button" data-more data-direct="report" data-kind="profile" data-id="${e(p.handle)}" data-name="${e(p.name)}" data-person="${e(p.handle)}">Report</button></div></div>`
+      : '';
+  const note =
+    d.state === 'new' && !d.followsMe
+      ? `<p class="sub" style="padding:20px 0">Your first message goes to ${e(nm)} as a request. Until ${e(nm)} accepts, phone numbers, emails and links are removed.</p>`
+      : d.state === 'sent'
+        ? `<p class="sub" style="padding:12px 0">Sent as a request. Until ${e(nm)} accepts, phone numbers, emails and links are removed, and you can send up to 3 messages.</p>`
+        : '';
+  const form = `<form class="cmf" data-dmf="${e(p.handle)}" data-lthread="${e(d.threadId ?? '')}" data-lto="${e(p.handle)}"${strict ? ' data-strict' : ''}${d.state === 'request' ? ' hidden' : ''} novalidate><label class="vh" for="dm-in-${e(p.handle)}">Message to ${e(nm)}</label><input class="fv-input" id="dm-in-${e(p.handle)}" name="message" maxlength="500" autocomplete="off" placeholder="Message"><button class="fv-btn fv-btn--outline fv-btn--sm" type="submit">Send</button></form>`;
+  const foot = d.state === 'open' ? '<p class="fv-note">Nothing you write here is an order to Chista, and nobody can ask you to pay outside Ride2Room.</p>' : '<p class="fv-note">Never pay or share documents in messages. Ride2Room does not ask for that here.</p>';
+  return sec(
+    `chat-${p.handle}`,
+    `Messages with ${p.name}`,
+    `${back('#messages', 'Messages')}<div class="col">${head}<h1 class="vh" id="h-chat-${e(p.handle)}" tabindex="-1">Messages with ${e(p.name)}</h1><div class="chat" id="dm-${e(p.handle)}" data-lthread="${e(d.threadId ?? '')}" aria-live="polite">${msgs}</div>${rq}${note}${form}${foot}</div>`,
+  );
+}
+
+export type ThreadRow = { person: Profile; state: 'open' | 'request' | 'sent'; last: { text: string; mine: boolean; post: boolean } | null; unread: number };
+
+export function messagesSection(v: Viewer, rows: ThreadRow[]) {
+  const li = (r: ThreadRow) => {
+    const last = r.last ? (r.last.text ? `${r.last.mine ? 'You: ' : ''}${e(r.last.text.slice(0, 60))}${r.last.text.length > 60 ? '…' : ''}` : r.last.mine ? 'You shared a post' : 'Shared a post') : '';
+    const sub = r.state === 'sent' ? `Request sent. ${last}` : last;
+    return `<li><a href="#chat-${e(r.person.handle)}">${av(r.person)}<span><b>${e(r.person.name)}${r.person.sample ? SAMPLE : ''}</b><small>${sub}</small></span>${r.unread || r.state === 'request' ? '<i class="dot" aria-label="New"></i>' : ''}</a></li>`;
+  };
+  const inbox = rows.filter((r) => r.state !== 'request');
+  const reqs = rows.filter((r) => r.state === 'request');
+  const chista = `<li><a href="/account#chat">${CAV.replace('fv-avatar--sm ', '')}<span><b>Chista</b><small>Your guide. Ask anything about a trip.</small></span></a></li>`;
+  const body = !v?.profile
+    ? `<p class="lead">Sign in and make your profile to write to travellers.</p><div class="act one" style="margin-top:16px"><a class="fv-btn fv-btn--primary" href="/account#f14" data-signin>Sign in</a></div>`
+    : `<div class="ptabs" role="tablist" aria-label="Messages"><button type="button" role="tab" aria-selected="true" aria-controls="ms-in" id="t-ms-in">Messages</button><button type="button" role="tab" aria-selected="false" aria-controls="ms-rq" id="t-ms-rq">Requests${reqs.length ? ` (${reqs.length})` : ''}</button></div>
+<div id="ms-in" role="tabpanel" aria-labelledby="t-ms-in"><ul class="thr">${chista}${inbox.map(li).join('')}</ul>${inbox.length ? '' : '<p class="none">No messages yet. Open a traveller’s profile and tap Message.</p>'}</div>
+<div id="ms-rq" role="tabpanel" aria-labelledby="t-ms-rq" hidden><p class="sub" style="padding:14px 0 4px">From people you do not follow. They do not know you have seen it until you accept.</p>${reqs.length ? `<ul class="thr">${reqs.map(li).join('')}</ul>` : '<p class="none">No requests.</p>'}</div>`;
+  return sec('messages', 'Messages', `${back('#community', 'Feed')}<div class="col">${h1('messages', 'Messages')}${body}</div>`);
+}
+
+export type ActivityRow = { kind: 'like' | 'comment' | 'follow' | 'request'; who: Profile; postId?: string; text?: string; at: Date; isNew: boolean };
+
+export function activitySection(v: Viewer, items: ActivityRow[], now = new Date()) {
+  const li = (i: ActivityRow) => {
+    const n = e(i.who.name);
+    const [href, t] =
+      i.kind === 'like'
+        ? [`#post-${e(i.postId!)}`, `${n} liked your post`]
+        : i.kind === 'comment'
+          ? [`#post-${e(i.postId!)}`, `${n} wrote: “${e((i.text ?? '').slice(0, 80))}”`]
+          : i.kind === 'follow'
+            ? [purl(v, i.who), `${n} started following you`]
+            : [`#chat-${e(i.who.handle)}`, `${n} wants to send you a message`];
+    return `<li${i.isNew ? ' data-new' : ''}><a href="${href}">${av(i.who)}<span><b>${t}</b><small>${e(ago(i.at, now))}</small></span>${i.isNew ? '<i class=dot aria-label=New></i>' : ''}</a></li>`;
+  };
+  const body = !v?.profile
+    ? '<p class="lead">Sign in to see who liked and answered your posts.</p>'
+    : items.length
+      ? `<ul class="thr act2">${items.map(li).join('')}</ul>`
+      : '<p class="none">Nothing yet. Likes, comments, new followers and message requests come here.</p>';
+  return sec('activity', 'Activity', `${back('#community', 'Feed')}<div class="col">${h1('activity', 'Activity')}${body}</div>`);
 }
