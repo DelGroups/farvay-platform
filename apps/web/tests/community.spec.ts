@@ -161,6 +161,10 @@ test('messages: requests, accepting, deleting, blocks and who may read', async (
   expect((await threads(db, ada!)).map((t) => t.thread.id)).not.toContain(d.thread.id);
   expect((await threads(db, dee!)).find((t) => t.thread.id === d.thread.id)!.state).toBe('sent');
   await expect(messagesOf(db, ada!, d.thread.id)).rejects.toMatchObject({ status: 404 });
+  // If Ada later writes to Dee herself, the conversation opens again.
+  const back = await send(db, ada!, { to: dee!.handle, text: 'Sorry, tell me more' });
+  expect(back.thread.id).toBe(d.thread.id);
+  expect((await threads(db, dee!)).find((t) => t.thread.id === d.thread.id)!.state).toBe('open');
 
   // Blocking hides the conversation from both sides.
   await block(db, ben!, ada!.handle, true);

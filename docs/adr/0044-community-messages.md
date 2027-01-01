@@ -16,7 +16,9 @@ The approved social design (v2) has direct messages between travellers, a Reques
 - **Live updates** without a socket for now: an open chat asks `GET /api/v1/community/threads/{id}?after=<last id>` every 4 seconds while the page is visible. The app uses the same call. Push notices for new messages use the devices of ADR 0043 in a later step.
 - **Activity** (bell): likes and comments on your posts, new followers and message requests from the last 30 days, worked out from the existing tables; "new" compares with `activity_seen_at`, set by `POST /api/v1/community/activity/seen`.
 - **Your data.** Export lists the messages you wrote (conversation, words, shared post, time). The 30-day wipe deletes every conversation the person was in, for both sides.
-- Events: `community_thread.started`, `.requested`, `.accepted`, `.declined`. Message text is not copied into events.
+- If the person who deleted a request later writes themselves, the conversation opens again (`.reopened`); the other is never told about the delete.
+- At most 20 new people a day for someone not followed back; counts are taken under a per-person lock.
+- Events: `community_thread.started`, `.requested`, `.accepted`, `.declined`, `.reopened`. Message text is not copied into events.
 
 ## Consequences
 

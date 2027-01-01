@@ -22,6 +22,8 @@ export type Thread = typeof communityThread.$inferSelect;
 export type Message = typeof communityMessage.$inferSelect;
 const REQUEST_MAX = 3;
 const PER_DAY = 300;
+/** New people someone who is not followed back may write to in a day. */
+const NEW_REQUESTS_PER_DAY = 20;
 
 export const MessageInput = z.object({ text: z.string().max(500).default(''), post: z.string().max(64).optional() }).strict();
 export const StartInput = MessageInput.extend({ to: z.string().min(1).max(40) }).strict();
@@ -57,19 +59,7 @@ async function mine(db: Db, me: Profile, id: string): Promise<Thread> {
 }
 
 async function add(db: Db, me: Profile, t: Thread, input: z.infer<typeof MessageInput>, now: Date) {
-  const [{ n }] = (await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(communityMessage)
-    .where(and(eq(communityMessage.authorId, me.userId), gt(communityMessage.createdAt, new Date(now.getTime() - 864e5))))) as [{ n: number }];
-  if (n >= PER_DAY) throw new ApiError(429, 'too_many_messages', 'You have written a lot today. Try again tomorrow.');
   const state = stateFor(t, me.userId);
-  if (state === 'sent') {
-    const [{ c }] = (await db
-      .select({ c: sql<number>`count(*)::int` })
-      .from(communityMessage)
-      .where(and(eq(communityMessage.threadId, t.id), eq(communityMessage.authorId, me.userId)))) as [{ c: number }];
-    if (c >= REQUEST_MAX) throw new ApiError(429, 'wait_for_accept', 'Wait until they accept your request before writing more.');
-  }
   // Until a request is accepted, contact details go; in an open conversation the words stay as written.
   const raw = line(input.text, 500);
   const clean = state === 'open' || state === 'request' ? { text: raw, removed: false } : scrub(raw);
@@ -78,6 +68,20 @@ async function add(db: Db, me: Profile, t: Thread, input: z.infer<typeof Message
   if (!clean.text && !postId) throw new ApiError(422, 'empty_message', 'Write something first.');
   const msg = { id: newId(), threadId: t.id, authorId: me.userId, text: clean.text, postId, createdAt: now };
   await db.transaction(async (tx) => {
+    // One writer at a time per person, so the daily cap and the 3-message request cap cannot be raced.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'dm:' + me.userId}))`);
+    const [{ n }] = (await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(communityMessage)
+      .where(and(eq(communityMessage.authorId, me.userId), gt(communityMessage.createdAt, new Date(now.getTime() - 864e5))))) as [{ n: number }];
+    if (n >= PER_DAY) throw new ApiError(429, 'too_many_messages', 'You have written a lot today. Try again tomorrow.');
+    if (state === 'sent') {
+      const [{ c }] = (await tx
+        .select({ c: sql<number>`count(*)::int` })
+        .from(communityMessage)
+        .where(and(eq(communityMessage.threadId, t.id), eq(communityMessage.authorId, me.userId)))) as [{ c: number }];
+      if (c >= REQUEST_MAX) throw new ApiError(429, 'wait_for_accept', 'Wait until they accept your request before writing more.');
+    }
     await tx.insert(communityMessage).values(msg);
     // Replying to a request accepts it.
     if (state === 'request') {
@@ -101,6 +105,13 @@ export async function send(db: Db, me: Profile, input: z.infer<typeof StartInput
   let [t] = await db.select().from(communityThread).where(and(eq(communityThread.aId, p.aId), eq(communityThread.bId, p.bId)));
   if (!t) {
     const open = await follows(db, them.userId, me.userId);
+    if (!open) {
+      const [{ n }] = (await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(communityThread)
+        .where(and(eq(communityThread.startedBy, me.userId), gt(communityThread.createdAt, new Date(now.getTime() - 864e5))))) as [{ n: number }];
+      if (n >= NEW_REQUESTS_PER_DAY) throw new ApiError(429, 'too_many_requests', 'You have written to many new people today. Try again tomorrow.');
+    }
     [t] = await db
       .insert(communityThread)
       .values({ id: newId(), ...p, startedBy: me.userId, status: open ? 'open' : 'request', acceptedAt: open ? now : null, lastAt: now, createdAt: now })
@@ -110,7 +121,15 @@ export async function send(db: Db, me: Profile, input: z.infer<typeof StartInput
     else await record(db, 'community_thread', t.id, open ? 'community_thread.started' : 'community_thread.requested', `user:${me.userId}`);
   }
   // A request the receiver deleted: the sender writes on as before and is not told (stateFor stays "sent").
-  if (stateFor(t!, me.userId) === 'gone') throw notFound('conversation');
+  // If the one who deleted it later writes themselves, the conversation opens again; the other is not told about the delete.
+  if (stateFor(t!, me.userId) === 'gone') {
+    [t] = await db
+      .update(communityThread)
+      .set({ status: 'open', declinedAt: null, acceptedAt: now, lastAt: now })
+      .where(eq(communityThread.id, t!.id))
+      .returning();
+    await record(db, 'community_thread', t!.id, 'community_thread.reopened', `user:${me.userId}`);
+  }
   const out = await add(db, me, t!, input, now);
   return { thread: t!, ...out };
 }
