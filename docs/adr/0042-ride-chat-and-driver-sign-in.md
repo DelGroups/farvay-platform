@@ -35,8 +35,11 @@ linked, that sign-in:
   day). It gets the traveller's first name only, never their phone, email or pick-up code;
 - moves steps and shares its position only on those rides. Any other booking is 404.
 
-A driver-role sign-in that is not linked gets 403 `no_driver_profile` on ride steps and positions. Owners and office
-staff are unchanged.
+A driver-role sign-in that is not linked gets 403 `no_driver_profile` on the driver's ride list and in the chat. On
+ride steps and positions it keeps what team drivers could do before (the company's rides from the panel's job page),
+because the panel has no linking control yet. Once linked, it is limited to its own rides. **Before real companies:**
+add the linking control to the panel, then refuse unlinked driver sign-ins everywhere. Owners and office staff are
+unchanged.
 
 ## Consequences
 

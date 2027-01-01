@@ -64,7 +64,6 @@ test('the traveller and the driver chat about a paid ride, and a driver sign-in 
 
   // Linking: owner or office only, a driver-role member of this company, one driver per sign-in.
   await expect(driverRides(db, elvinP)).rejects.toMatchObject({ code: 'no_driver_profile' });
-  await expect(moveRide(db, elvinP, held.id, { step: 'on_way' })).rejects.toMatchObject({ code: 'no_driver_profile' });
   await expect(linkDriver(db, elvinP, elvin.id, { memberId: elvinM })).rejects.toMatchObject({ status: 403 });
   await expect(linkDriver(db, p, elvin.id, { memberId: `m-${owner.email}` })).rejects.toMatchObject({ code: 'not_a_driver' });
   await expect(linkDriver(db, { ...p, company: co2, userId: otherOwner.id }, elvin.id, { memberId: elvinM })).rejects.toMatchObject({ status: 404 });
