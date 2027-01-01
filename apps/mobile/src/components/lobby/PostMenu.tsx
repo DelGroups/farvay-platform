@@ -51,7 +51,7 @@ export function PostMenu({ post, onClose, onGone }: { post: Post | null; onClose
             danger
             onPress={() =>
               run(async () => {
-                await api(`/api/v1/community/posts/${p.id}`, { method: 'DELETE' });
+                await api(`/api/v1/community/posts/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
                 onGone(p.id);
                 close();
               })

@@ -29,7 +29,7 @@ export function PostCard({ p, onMore, full }: { p: Post; onMore?: (p: Post) => v
     setLiked(on);
     setLikes((n) => n + (on ? 1 : -1));
     try {
-      const r = await api<{ liked: boolean; likes: number }>(`/api/v1/community/posts/${p.id}/like`, { method: on ? 'PUT' : 'DELETE' });
+      const r = await api<{ liked: boolean; likes: number }>(`/api/v1/community/posts/${encodeURIComponent(p.id)}/like`, { method: on ? 'PUT' : 'DELETE' });
       setLikes(r.likes);
     } catch (e) {
       askName(e);
@@ -40,7 +40,7 @@ export function PostCard({ p, onMore, full }: { p: Post; onMore?: (p: Post) => v
   async function save() {
     const on = !saved;
     setSaved(on);
-    await api(`/api/v1/community/posts/${p.id}/save`, { method: on ? 'PUT' : 'DELETE' }).catch((e) => {
+    await api(`/api/v1/community/posts/${encodeURIComponent(p.id)}/save`, { method: on ? 'PUT' : 'DELETE' }).catch((e) => {
       askName(e);
       setSaved(!on);
     });

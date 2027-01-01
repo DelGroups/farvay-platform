@@ -2,6 +2,8 @@ import { Image } from 'expo-image';
 import { View } from 'react-native';
 import { Icon, T } from '@/components/ui';
 import type { Author } from '@/lib/lobby';
+import { API_BASE, SITE_HOST } from '@/lib/config';
+import { lobbyPicUrl } from '@/lib/photoUrl';
 import { C } from '@/lib/theme';
 
 /** Generated sample faces (not real people) for the Lobby's sample travellers, as on the approved design. Real people show initials until the server has their photo. */
@@ -18,7 +20,8 @@ const SAMPLE_FACES: Record<string, number> = {
 
 /** A person's round picture, or their initials on their own colour; a green tick when their identity is checked. */
 export function Avatar({ a, size = 44, ring }: { a: Pick<Author, 'initials' | 'idChecked' | 'avatarUrl' | 'name'> & { handle?: string; sample?: boolean }; size?: number; ring?: boolean }) {
-  const face = a.avatarUrl ? { uri: a.avatarUrl } : a.sample && a.handle ? SAMPLE_FACES[a.handle] : undefined;
+  const pic = lobbyPicUrl(a.avatarUrl, API_BASE, SITE_HOST);
+  const face = pic ? { uri: pic } : a.sample && a.handle ? SAMPLE_FACES[a.handle] : undefined;
   return (
     <View style={{ width: size, height: size }} accessibilityLabel={`${a.name}${a.idChecked ? ', identity checked' : ''}`} accessible>
       <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center', borderWidth: ring ? 2.5 : 0, borderColor: C.ink }}>
