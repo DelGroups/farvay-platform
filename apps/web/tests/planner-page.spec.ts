@@ -28,7 +28,13 @@ test('a planned trip sends real requests to drivers and Baku hotels', async ({ p
   const res = await made;
   expect(res.status()).toBe(201);
   const { trip } = await res.json();
-  expect(trip.rides.length).toBe(4); // airport to Baku, Baku to Gabala, Gabala to Sheki, Sheki to the airport
+  // Airport to Baku, Baku to Gabala, Gabala to Sheki, Sheki to the airport; and a driver for each planned day in a town
+  // that needs one ("day by day"), as many as the page said it would ask.
+  const asked = (await page.evaluate('asks()')) as { day: number; town: number }; // the design's own count
+  const rides = trip.rides as { kind: string }[];
+  expect(rides.filter((r) => r.kind === 'transfer')).toHaveLength(4);
+  expect(rides.filter((r) => r.kind === 'hourly')).toHaveLength(asked.day + asked.town);
+  expect(asked.town).toBeGreaterThan(0);
   expect(trip.stays.map((s: { town: string; status: string }) => [s.town, s.status])).toEqual([
     ['Baku', 'asked'],
     ['Gabala', 'no_hotels_yet'],

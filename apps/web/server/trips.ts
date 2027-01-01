@@ -38,10 +38,23 @@ export const TripInput = z
       .array(z.object({ from: place, to: place, day, at: time.default('10:00') }).strict())
       .max(12)
       .default([]),
-    /** A day out by car from a town: a car and driver for 8 hours. */
+    /**
+     * A car and driver by the hour in or from a town: a day out (8 hours), or a driver for one planned day inside a town,
+     * for the hours that day takes (2, 4, 8 or 10).
+     */
     dayTrips: z
-      .array(z.object({ town, day, what: z.string().trim().max(80).default(''), at: time.default('10:00') }).strict())
-      .max(10)
+      .array(
+        z
+          .object({
+            town,
+            day,
+            what: z.string().trim().max(80).default(''),
+            at: time.default('10:00'),
+            hours: z.union([z.literal(2), z.literal(4), z.literal(8), z.literal(10)]).default(8),
+          })
+          .strict(),
+      )
+      .max(20)
       .default([]),
     /** Nights in a town: which kind of hotel and how many rooms. */
     stays: z
@@ -88,7 +101,7 @@ export async function createTrip(db: Db, userId: string, input: TripInput, now =
     RequestInput.parse({
       kind: 'hourly',
       from: PLACES[d.town],
-      hours: 8,
+      hours: d.hours,
       outsideCity: true,
       pickupAt: bakuPickup(d.day, d.at),
       car: input.car,

@@ -55,6 +55,20 @@
         if (d && d[2] === 'car') dayTrips.push({ town: s.c, day: isoPlus(arrive[i], s.n ? 1 : 0), what: String(d[0]).slice(0, 80) });
       }),
     );
+    // A driver for a planned day inside a town (the "day by day" pages): the day's places, start time and hours.
+    if (typeof dayP === 'function' && typeof sched === 'function') {
+      const p = typeof norm === 'function' ? norm(S) : S;
+      const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+      p.stops.forEach((s, i) =>
+        (s.dd || []).forEach((places, j) => {
+          const e = sched(p, i, j);
+          if (!dayP(p, i, j, e)) return;
+          const names = places.map((k) => (CITY[s.c].d[k] || [])[0]).filter(Boolean).join(', ');
+          const hours = [2, 4, 8, 10].find((h) => h >= Math.ceil(e.hrs || 0)) || 10;
+          dayTrips.push({ town: s.c, day: isoPlus(arrive[i], j), at: hhmm(Math.max(360, Math.min(1320, e.st || 600))), hours, what: `Driver for the day: ${names}`.slice(0, 80) });
+        }),
+      );
+    }
     const stays = S.stops
       .map((s, i) => ({ s, i }))
       .filter(({ s }) => s.n && s.h !== 'own')
