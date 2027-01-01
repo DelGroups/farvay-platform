@@ -7,3 +7,6 @@ const SITE = String((Constants.expoConfig?.extra as { apiBase?: string } | undef
 export function openSite(path: string) {
   return WebBrowser.openBrowserAsync(SITE + (path.startsWith('/') ? path : `/${path}`));
 }
+
+/** An address on ride2room.com, for pictures the site serves. */
+export const siteUrl = (path: string) => SITE + path;

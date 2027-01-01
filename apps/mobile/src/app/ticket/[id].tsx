@@ -8,7 +8,9 @@ import { useAskPush } from '@/components/Ask';
 import { Badge, Card, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { dayLabel } from '@/lib/format';
+import { eventPicPath } from '@/lib/events';
 import { photoFor } from '@/lib/images';
+import { siteUrl } from '@/lib/site';
 import { remindAt } from '@/lib/remind';
 import { useAuth } from '@/lib/auth';
 import { forgetOrder, savedTickets, saveTickets, type SavedTicket } from '@/lib/store';
@@ -36,7 +38,7 @@ export default function TicketScreen() {
       // The server gives a code only for a ticket that still lets you in. Keep exactly those, per ticket,
       // so a part-refunded order keeps its valid codes and a refunded or ended one keeps none.
       const paid = r.order.tickets.filter((t) => t.code);
-      const list = paid.map((t) => ({ userId, orderId: r.order.id, ref: r.order.ref, place: t.place.name, placeId: t.place.id, day: t.day, time: t.time, people: t.people, code: t.code!, savedAt: new Date().toISOString() }));
+      const list = paid.map((t) => ({ userId, orderId: r.order.id, ref: r.order.ref, place: t.place.name, placeId: t.place.id, day: t.day, time: t.time, people: t.people, code: t.code!, seat: t.seat?.label ?? null, savedAt: new Date().toISOString() }));
       await forgetOrder(r.order.id);
       if (list.length) {
         await saveTickets(list);
@@ -84,11 +86,11 @@ export default function TicketScreen() {
       {err ? <Note tone="bad">{err}</Note> : null}
       {saved.map((t) => (
         <Card key={t.code}>
-          <Image source={photoFor(t.placeId)} style={{ height: 120 }} contentFit="cover" />
+          <Image source={eventPicPath(t.placeId) ? { uri: siteUrl(eventPicPath(t.placeId)!) } : photoFor(t.placeId)} style={{ height: 120 }} contentFit="cover" />
           <View style={{ padding: 20, gap: 14, alignItems: 'center' }}>
             <View style={{ alignSelf: 'stretch', gap: 2 }}>
               <T size={24} w={700}>{t.place}</T>
-              <T size={15} color={C.muted}>{`${dayLabel(t.day)}${t.time ? ` · entry ${t.time}` : ''} · ${t.people} ${t.people === 1 ? 'person' : 'people'}`}</T>
+              <T size={15} color={C.muted}>{`${dayLabel(t.day)}${t.time ? ` · ${t.seat ? '' : 'entry '}${t.time}` : ''} · ${t.seat ?? `${t.people} ${t.people === 1 ? 'person' : 'people'}`}`}</T>
             </View>
             <View accessible accessibilityLabel={`Entry code ${t.code}`} style={{ padding: 12, backgroundColor: C.white }}>
               <QRCode value={t.code} size={168} color={C.ink} backgroundColor={C.white} />
