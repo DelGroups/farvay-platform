@@ -351,6 +351,13 @@
       "when": 1798814055009,
       "tag": "0049_trip_sharing",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798814758461,
+      "tag": "0050_hotel_seller",
+      "breakpoints": true
     }
   ]
 }

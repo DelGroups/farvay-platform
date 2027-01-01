@@ -34,7 +34,7 @@ const roomName = (hotelId: string, roomId: string) => {
   return (h && roomsOf(h).find((r) => r.id === roomId)?.name) ?? roomId;
 };
 
-// Bookings made since the company joined: guests from before stay with Ride2Room's support.
+// Stays this company sold (ADR 0050): guests from before it joined stay with Ride2Room's support.
 const SHOWN = ['waiting_hotel', 'confirmed', 'declined', 'cancelled'];
 
 export async function hotelBookingsFor(db: Db, p: Partner, now = new Date()) {
@@ -42,7 +42,7 @@ export async function hotelBookingsFor(db: Db, p: Partner, now = new Date()) {
   const rows = await db
     .select()
     .from(hotelBooking)
-    .where(and(eq(hotelBooking.hotelId, h.id), inArray(hotelBooking.status, SHOWN), gte(hotelBooking.createdAt, p.company.createdAt)))
+    .where(and(eq(hotelBooking.providerId, p.company.id), eq(hotelBooking.hotelId, h.id), inArray(hotelBooking.status, SHOWN)))
     .orderBy(asc(hotelBooking.checkIn));
   return rows.map((b) => ({
     id: b.id,
@@ -72,8 +72,9 @@ export const HotelAnswer = z.object({ answer: z.enum(['yes', 'no']) }).strict();
 export async function answerHotelBooking(db: Db, p: Partner, bookingId: string, input: z.infer<typeof HotelAnswer>, now = new Date()) {
   const h = hotelOf(p);
   canAnswer(p);
-  const [b] = await db.select({ hotelId: hotelBooking.hotelId }).from(hotelBooking).where(eq(hotelBooking.id, bookingId));
-  if (!b || b.hotelId !== h.id) throw notFound('booking'); // another hotel's booking looks like no booking
+  const [b] = await db.select({ hotelId: hotelBooking.hotelId, providerId: hotelBooking.providerId }).from(hotelBooking).where(eq(hotelBooking.id, bookingId));
+  // Another hotel's booking, or one this company did not sell, looks like no booking.
+  if (!b || b.hotelId !== h.id || b.providerId !== p.company.id) throw notFound('booking');
   const done = await hotelAnswer(db, bookingId, input.answer, `user:${p.userId}`, now);
   return { id: done.id, status: done.status };
 }

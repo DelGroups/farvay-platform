@@ -273,6 +273,8 @@ export async function createBooking(db: Db, userId: string, input: z.infer<typeo
 
   return db.transaction(async (tx) => {
     const id = newId();
+    // The hotel's own company, if it has joined: it is the seller of this stay (ADR 0050).
+    const [seller] = await tx.select({ id: provider.id }).from(provider).where(and(eq(provider.service, 'hotel'), eq(provider.listing, h.id)));
     const [b] = await tx
       .insert(hotelBooking)
       .values({
@@ -280,6 +282,7 @@ export async function createBooking(db: Db, userId: string, input: z.infer<typeo
         ref: newRef('RH'),
         customerId: userId,
         hotelId: h.id,
+        providerId: seller?.id ?? null,
         roomId: q.room.id,
         rate,
         priceOfferId: input.priceOfferId,
