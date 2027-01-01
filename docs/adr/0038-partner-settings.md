@@ -25,5 +25,10 @@ change which requests a company sees.
 
 ## Consequences
 
-- Notification choices are stored but only matter once push and per-request email exist; today the emails sent are
-  the ones that always reach a company.
+- "By email" off stops the new-request emails (today: private tour requests). Emails that always reach a company (a
+  booking to confirm, a problem on a ride) ignore it. The other switches (phone, automatic offers, messages, payments,
+  day before) are kept and take effect when those messages exist (push, reminders).
+- A place the server cannot place in an area (a typed address) counts as inside: "Baku airport" off covers only the
+  listed airport place, not a typed address that happens to be at the airport, until addresses have map positions.
+- The start place is the company's own text: escape it wherever shown, never show it to travellers or send it to a map
+  service without treating it as the company's data.

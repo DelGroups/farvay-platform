@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '@/server/db';
 import { offer, provider, user } from '@/server/db/schema';
 import { saveAutoRules } from '@/server/partner/auto';
-import { getArea, getNotify, NOTIFY_DEFAULT, saveArea, saveNotify } from '@/server/partner/prefs';
+import { getArea, getNotify, NOTIFY_DEFAULT, saveArea, saveNotify, wantRequestMail } from '@/server/partner/prefs';
 import { openRequests, type Partner } from '@/server/partner/service';
 import { createRequest, RequestInput } from '@/server/transfers/service';
 
@@ -29,6 +29,8 @@ test('the work area decides which requests a company sees and prices automatical
   await saveNotify(db, p, { ...NOTIFY_DEFAULT, mail: 0, min: 3 });
   expect(await getNotify(db, p)).toMatchObject({ mail: 0, min: 3 });
   expect(await getNotify(db, staff)).toMatchObject({ mail: 1, min: 1 });
+  // "By email" off: no new-request emails to that person; others still get them.
+  expect(await wantRequestMail(db, [p.email, staff.email, 'nobody@area.example'])).toEqual([staff.email, 'nobody@area.example']);
 
   // Work area: only owner and office staff; a driver is refused.
   await expect(getArea(db, { ...p, role: 'driver' })).rejects.toMatchObject({ status: 403 });

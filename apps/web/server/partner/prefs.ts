@@ -1,7 +1,7 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db';
-import { partnerPref, type transferRequest } from '../db/schema';
+import { partnerPref, user, type transferRequest } from '../db/schema';
 import { ApiError } from '../errors';
 import { record } from '../events';
 import { areaOf } from './rules';
@@ -110,4 +110,22 @@ export function inArea(a: Pick<WorkArea, 'air' | 'far'>, r: Pick<typeof transfer
   if (!a.air && ends.includes('gyd')) return false;
   if (!a.far && (ends.includes('az') || r.outsideCity)) return false;
   return true;
+}
+
+/**
+ * Of these team addresses, the ones that still want new-request emails ("By email" on). Emails that always go out
+ * (a booking to confirm, a problem on a ride) do not ask this.
+ */
+export async function wantRequestMail(db: Db, emails: string[]) {
+  if (!emails.length) return emails;
+  const users = await db.select({ id: user.id, email: user.email }).from(user).where(inArray(user.email, emails));
+  if (!users.length) return emails;
+  const prefs = await db
+    .select({ userId: partnerPref.userId, data: partnerPref.data })
+    .from(partnerPref)
+    .where(and(eq(partnerPref.kind, 'notify'), inArray(partnerPref.userId, users.map((u) => u.id))));
+  const off = new Set(
+    prefs.filter((r) => NotifyInput.safeParse(r.data).data?.mail === 0).map((r) => users.find((u) => u.id === r.userId)!.email.toLowerCase()),
+  );
+  return emails.filter((e) => !off.has(e.toLowerCase()));
 }

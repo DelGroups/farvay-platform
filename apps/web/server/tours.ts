@@ -29,6 +29,7 @@ import { ApiError, notFound } from './errors';
 import { record } from './events';
 import { newId, newRef } from './ids';
 import { CONTACT } from './reviews';
+import { wantRequestMail } from './partner/prefs';
 import { getSetting } from './settings';
 
 /*
@@ -344,7 +345,7 @@ export async function teamEmails(db: Db, providerId?: string, service: 'tour' | 
 
 /** A new private request: real tour companies hear of it (no name, no contact: the panel shows the rest). */
 async function tellTourCompanies(db: Db, tour: string, day: string, people: number) {
-  for (const email of await teamEmails(db))
+  for (const email of await wantRequestMail(db, await teamEmails(db)))
     await sendNotice(email, `A new tour request: ${tour}`, `A traveller asks for a private ${tour} tour on ${day} for ${people} ${people === 1 ? 'person' : 'people'}. Send your price in the partner panel at ${SITE_URL}/partner.`);
 }
 
