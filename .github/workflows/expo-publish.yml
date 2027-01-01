@@ -1,10 +1,12 @@
 name: Publish the apps to Expo Go
 
-# After a merge to main (or a push to the app branch, for a preview) that touches the app, both apps (traveller and driver) are published as EAS Updates that
-# open in Expo Go on a phone. Needs the EXPO_TOKEN secret (a robot user's token); without it the job does nothing.
+# After a merge to main that touches the app, both apps (traveller and driver) are published as EAS Updates that open
+# in Expo Go on a phone. Needs the EXPO_TOKEN secret (a robot user's token, Developer role) and the EXPO_OWNER
+# repository variable (the Expo account that owns the projects). Without them the job does nothing.
+# The published apps can be opened by anyone who has the link (Actions logs are public): they hold no keys.
 on:
   push:
-    branches: [main, claude/project-thread-9w8msf]
+    branches: [main]
     paths: ['apps/mobile/**', '.github/workflows/expo-publish.yml']
   workflow_dispatch:
 
@@ -17,35 +19,41 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish to Expo Go
+    name: Publish ${{ matrix.variant }} to Expo Go
     runs-on: ubuntu-latest
-    if: github.repository == 'DelGroups/farvay-platform'
+    if: github.repository == 'DelGroups/farvay-platform' && github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        variant: [traveller, driver]
     defaults:
       run:
         working-directory: apps/mobile
-    env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
     steps:
-      - name: Stop when the Expo key is not set yet
+      - name: Stop when the Expo key or owner is not set yet
         id: key
         working-directory: .
+        env:
+          HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+          OWNER: ${{ vars.EXPO_OWNER }}
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then echo "EXPO_TOKEN is not set; nothing to publish." >> "$GITHUB_STEP_SUMMARY"; echo "ok=0" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+          if [ "$HAS_TOKEN" != "true" ] || [ -z "$OWNER" ]; then echo "EXPO_TOKEN or EXPO_OWNER is not set; nothing to publish." >> "$GITHUB_STEP_SUMMARY"; echo "ok=0" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.key.outputs.ok == '1'
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         if: steps.key.outputs.ok == '1'
         with:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
-      - run: npm ci
+      # No secret in the environment while packages install.
+      - run: npm ci --ignore-scripts
         if: steps.key.outputs.ok == '1'
-      - name: Traveller app
-        if: steps.key.outputs.ok == '1'
-        run: node scripts/publish-expo-go.mjs
-      - name: Driver app
+      - name: Publish
         if: steps.key.outputs.ok == '1'
         run: node scripts/publish-expo-go.mjs
         env:
-          APP_VARIANT: driver
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_OWNER: ${{ vars.EXPO_OWNER }}
+          APP_VARIANT: ${{ matrix.variant }}
