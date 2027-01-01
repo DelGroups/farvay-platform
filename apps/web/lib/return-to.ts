@@ -12,5 +12,8 @@ export function safeReturnTo(raw: string | null | undefined): string | null {
 
 /** The return address with what happened added, e.g. ride2room://trip/abc?payment=p1&status=paid. */
 export function withOutcome(to: string, payment: string, status: 'paid' | 'failed') {
-  return `${to}${to.includes('?') ? '&' : '?'}payment=${encodeURIComponent(payment)}&status=${status}`;
+  // The outcome goes before any #part, so /account#trips becomes /account?payment=..#trips.
+  const cut = to.indexOf('#');
+  const [base, hash] = cut < 0 ? [to, ''] : [to.slice(0, cut), to.slice(cut)];
+  return `${base}${base.includes('?') ? '&' : '?'}payment=${encodeURIComponent(payment)}&status=${status}${hash}`;
 }

@@ -126,7 +126,7 @@ async function otherSide(db: Db, s: Side): Promise<string[]> {
     .from(ride)
     .innerJoin(partnerDriver, eq(partnerDriver.id, ride.driverId))
     .innerJoin(partnerMember, eq(partnerMember.id, partnerDriver.memberId))
-    .innerJoin(user, eq(user.email, partnerMember.email))
+    .innerJoin(user, eq(sql`lower(${user.email})`, partnerMember.email))
     .where(and(eq(ride.bookingId, s.bookingId), isNull(partnerMember.removedAt)));
   return rows.map((r) => r.id);
 }

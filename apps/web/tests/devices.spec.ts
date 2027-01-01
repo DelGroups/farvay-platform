@@ -28,6 +28,7 @@ test('phones get notices for ride steps and chat, only the person’s own phones
   for (const bad of ['https://evil.example', '//evil.example', '/\\evil.example', 'javascript:alert(1)', 'ride2room://x"><script>', null, ''])
     expect(safeReturnTo(bad)).toBeNull();
   expect(withOutcome('ride2room://trip/abc', 'p1', 'paid')).toBe('ride2room://trip/abc?payment=p1&status=paid');
+  expect(withOutcome('/account#trips', 'p1', 'failed')).toBe('/account?payment=p1&status=failed#trips');
 
   const person = async (id: string) => {
     await db.insert(user).values({ id, name: id, email: `${id}@dev.example`, emailVerified: true });
