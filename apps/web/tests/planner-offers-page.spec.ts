@@ -9,7 +9,7 @@ const key = () => `po-${Math.random().toString(36).slice(2)}-${Date.now()}`;
 test('the traveller takes one company for the whole way on the plan and pays on one page', async ({ page, playwright, baseURL }, info) => {
   const w = watch(page);
   const phone = info.project.name === 'phone';
-  const first = new Date(Date.now() + (phone ? 41 : 40) * 864e5).toISOString().slice(0, 10);
+  const first = new Date(Date.now() + (phone ? 63 : 62) * 864e5).toISOString().slice(0, 10);
   await page.goto(`/plan#plan--${first}--2a0k--baku2-gabala1`);
   await expect(page.locator('html')).toHaveAttribute('data-live', 'on');
   await page.getByRole('button', { name: 'Get offers for all' }).first().click();
