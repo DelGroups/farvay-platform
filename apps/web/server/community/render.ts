@@ -1,3 +1,4 @@
+import { SOCIAL } from '@/lib/brand';
 import { answers, extraFor } from '@/lib/chista-trip';
 import { TOWNS, type TownId } from '@/lib/towns';
 import { townOf } from './chista';
@@ -15,8 +16,8 @@ import { esc as e } from './text';
 
 export type Viewer = { id: string; profile: Profile | null } | null;
 
-const I = (n: string, c = '') => `<svg class="fv-icon ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] ?? ''}</svg>`;
-const CAV = '<span class="fv-avatar fv-avatar--sm fv-avatar--chista" aria-hidden="true">C</span>';
+export const I = (n: string, c = '') => `<svg class="fv-icon ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] ?? ''}</svg>`;
+export const CAV = '<span class="fv-avatar fv-avatar--sm fv-avatar--chista" aria-hidden="true">C</span>';
 const first = (p: Profile) => p.name.split(' ')[0] ?? p.name;
 const mine = (v: Viewer, p: Profile) => Boolean(v && v.id === p.userId);
 export const purl = (v: Viewer, p: Profile) => (mine(v, p) ? '#me' : `#profile-${p.handle}`);
@@ -36,10 +37,10 @@ export function who(v: Viewer, p: Profile, sub?: string, link = true, size = '')
   return `${open}${av(p, size)}<span><b>${e(p.name)}${chk}${p.sample ? SAMPLE : ''}</b><small>${s}</small></span>${link ? '</a>' : '</span>'}`;
 }
 
-const dots = (kind: string, name: string, person = '') =>
+export const dots = (kind: string, name: string, person = '') =>
   `<button class="dots" type="button" data-more data-kind="${e(kind)}" data-name="${e(name)}" data-person="${e(person)}" aria-label="More about ${e(name)}">${I('more')}</button>`;
-const h1 = (id: string, t: string, cls = '') => `<h1 class="title ${cls}" id="h-${id}" tabindex="-1">${t}</h1>`;
-const back = (href: string, t: string) => `<a class="back" href="${href}">${I('back', 'fv-icon--sm')}${e(t)}</a>`;
+export const h1 = (id: string, t: string, cls = '') => `<h1 class="title ${cls}" id="h-${id}" tabindex="-1">${t}</h1>`;
+export const back = (href: string, t: string) => `<a class="back" href="${href}">${I('back', 'fv-icon--sm')}${e(t)}</a>`;
 export const sec = (id: string, title: string, body: string, cls = '') =>
   `<section class="v ${cls}" id="${e(id)}" data-title="${e(title)}" data-area="community" aria-labelledby="h-${e(id)}"><div class="wrap pg">\n${body}\n</div></section>\n`;
 const azn = (n: number) => `${Math.round(n).toLocaleString('en-US')} AZN`;
@@ -102,7 +103,7 @@ function cta(c: Card, main = false) {
       `<div class="pb"><a class="${b}" href="#chista-${e(c.post.id)}">Plan this with Chista</a></div></div>`
     );
   if (a?.kind === 'share')
-    return `<div class="plan"><div><ol class="way" aria-label="The road"><li>Baku</li><li>${e(a.to)}</li></ol><b>Sat 6 Feb. 3 travellers so far, sharing is on</b><small>About <span class="num">43 AZN</span> each in one van, in place of 118 AZN alone.</small></div><div class="pb"><a class="${b}" href="#match-shahdag">I am going too</a></div></div>`;
+    return `<div class="plan"><div><ol class="way" aria-label="The road"><li>Baku</li><li>${e(a.to)}</li></ol><b>Sat 6 Feb. 3 travellers so far, sharing is on</b><small>About <span class="num">43 AZN</span> each in one van, in place of 118 AZN alone.</small></div><div class="pb"><a class="${b}" href="#sharing">I am going too</a></div></div>`;
   if (a?.kind === 'ticket')
     return `<div class="plan"><div><b>${e(a.name)}</b><small>Tickets from <span class="num">${azn(a.from)}</span>, at the seller’s own price.</small></div><div class="pb"><a class="${b}" href="/baku/tickets">See tickets</a></div></div>`;
   return '';
@@ -240,7 +241,7 @@ function cnav(cur: string, unread = 0) {
     ['sharing', 'Trip sharing'],
   ];
   return (
-    `<div class="cbar"><nav class="cnav" aria-label="Community">${items.map(([k, t]) => `<a href="#${k}"${k === cur ? ' aria-current=page' : ''}>${t}</a>`).join('')}</nav>` +
+    `<div class="cbar"><nav class="cnav" aria-label="${SOCIAL}">${items.map(([k, t]) => `<a href="#${k}"${k === cur ? ' aria-current=page' : ''}>${t}</a>`).join('')}</nav>` +
     `<a class="fv-btn fv-btn--icon" href="#new-post" aria-label="New post or story">${I('plus')}</a>` +
     `<a class="fv-btn fv-btn--icon" href="#messages" aria-label="Messages" data-msgbtn>${I('msg')}${unread ? `<span class="n" data-msgn>${unread}</span>` : ''}</a></div>`
   );
@@ -272,8 +273,8 @@ export function feedSection(v: Viewer, d: FeedData, now = new Date()) {
   const empty = d.posts.length ? '' : '<div class="fv-empty" style="padding-inline:0"><b class="h3">Nothing here yet</b><p>Be the first to share a place you loved.</p><a class="fv-btn fv-btn--primary fv-btn--sm" href="#new-post">New post</a></div>';
   return sec(
     'community',
-    'Community',
-    `${h1('community', 'Community')}
+    SOCIAL,
+    `${h1('community', SOCIAL)}
 ${cnav('community')}
 <div class="feed2"><div class="fmain">
 <ul class="ring" aria-label="Stories, gone after 24 hours">${own}${ring}</ul>
@@ -299,7 +300,7 @@ export function discoverSection(posts: Card[], places: string[]) {
   return sec(
     'discover',
     'Discover',
-    `${h1('discover', 'Community')}
+    `${h1('discover', SOCIAL)}
 ${cnav('discover')}
 <form class="srch" id="srch" role="search" method="get" action="/api/v1/community/posts" novalidate><div class="fv-control"><label class="fv-label" for="dq">A place, a traveller or a kind of trip</label><input class="fv-input" id="dq" name="q" type="search" autocomplete="off"></div></form>
 <div class="chips" role="group" aria-label="Places">${['All', ...places].map((x) => `<button class="fv-chip" type="button" data-pl="${e(x)}" aria-pressed="${x === 'All'}">${e(x)}</button>`).join('')}</div>
@@ -337,7 +338,7 @@ export function profileSection(v: Viewer, d: ProfileData) {
   return sec(
     k,
     own ? 'Your public profile' : p.name,
-    `${back('#community', 'Community')}<div class="col"><div class="pf2"><div class="top">${av(p, 'fv-avatar--xl')}
+    `${back('#community', SOCIAL)}<div class="col"><div class="pf2"><div class="top">${av(p, 'fv-avatar--xl')}
 <dl class="nums"><div><dd><b data-npost="${own ? 'me' : e(p.handle)}">${n}</b></dd><dt>Posts</dt></div><div><dd><b data-fol="${own ? 'anna' : e(p.handle)}">${d.followers}</b></dd><dt>Followers</dt></div><div><dd><b>${d.following}</b></dd><dt>Following</dt></div></dl></div>
 ${h1(k, e(p.name))}<p class="sub" style="margin-top:2px">${e(p.home || 'A traveller')}${p.languages ? `. Speaks ${e(p.languages)}` : ''}.</p>
 ${p.about ? `<p style="margin-top:8px">${e(p.about)}</p>` : ''}<div class="badges">${badges}</div><div class="btns">${btns}</div></div>
@@ -356,7 +357,7 @@ export function joinSection(signedIn: boolean, anonymous: boolean) {
     ? `<p class="lead">Sign in with your email to post, follow travellers and write to them. Reading is open to everyone.</p><div class="act one" style="margin-top:16px"><a class="fv-btn fv-btn--primary" href="/account#f14" data-signin>Sign in</a></div>`
     : `<p class="lead">Your public profile is made when you first post, follow or write. Others see your first name and one letter of your family name, never your email, bookings or dates.</p>
 <form class="form" id="join-form" novalidate><div class="fv-control"><label class="fv-label" for="jn-name">Your first name</label><input class="fv-input" id="jn-name" name="name" maxlength="40" autocomplete="given-name"></div><div class="act one"><button class="fv-btn fv-btn--primary" type="submit">Make my profile</button></div></form>`;
-  return sec('me', 'Your public profile', `${back('#community', 'Community')}<div class="col">${h1('me', 'Your public profile')}${body}</div>`);
+  return sec('me', 'Your public profile', `${back('#community', SOCIAL)}<div class="col">${h1('me', 'Your public profile')}${body}</div>`);
 }
 
 export function editSection(p: Profile) {

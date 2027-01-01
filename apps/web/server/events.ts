@@ -42,7 +42,7 @@ export async function record(
     | 'community_post'
     | 'community_comment'
     | 'community_report'
-    | 'community_profile' | 'community_thread',
+    | 'community_profile' | 'community_thread' | 'share_intent' | 'share_ask' | 'share_group',
   entityId: string,
   type: string,
   actor: string,

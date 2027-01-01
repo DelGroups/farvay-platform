@@ -12,6 +12,10 @@ import {
   communityProfile,
   communityReport,
   communitySave,
+  shareAsk,
+  shareGroup,
+  shareIntent,
+  shareMessage,
 } from '../db/schema';
 import { fileStore } from '../storage';
 
@@ -65,6 +69,17 @@ export async function exportCommunity(db: Db, userId: string) {
       .select({ thread: communityMessage.threadId, text: communityMessage.text, post: communityMessage.postId, at: communityMessage.createdAt })
       .from(communityMessage)
       .where(eq(communityMessage.authorId, userId)),
+    // Trip sharing: their roads and days, requests they sent and what they wrote in group chats.
+    sharing: await db
+      .select({ id: shareIntent.id, from: shareIntent.fromPlace, to: shareIntent.toPlace, day: shareIntent.day, people: shareIntent.people, bags: shareIntent.bags, area: shareIntent.area, status: shareIntent.status, at: shareIntent.createdAt })
+      .from(shareIntent)
+      .where(eq(shareIntent.userId, userId)),
+    sharingRequests: await db
+      .select({ sharing: shareAsk.intentId, message: shareAsk.message, status: shareAsk.status, at: shareAsk.createdAt })
+      .from(shareAsk)
+      .innerJoin(shareIntent, eq(shareIntent.id, shareAsk.intentId))
+      .where(eq(shareIntent.userId, userId)),
+    groupMessagesWritten: await db.select({ group: shareMessage.groupId, text: shareMessage.text, at: shareMessage.createdAt }).from(shareMessage).where(eq(shareMessage.authorId, userId)),
     // Reports they made: what and why, never who else reported.
     reportsMade: await db
       .select({
@@ -106,6 +121,17 @@ export async function purgeCommunity(db: Db, ids: string[]) {
   await db.delete(communityComment).where(inArray(communityComment.authorId, ids));
   // Their conversations go for both sides (messages and read marks with them).
   await db.delete(communityThread).where(or(inArray(communityThread.aId, ids), inArray(communityThread.bId, ids)));
+  // Trip sharing: their sharing, requests and chat lines go; a group left with fewer than two travellers ends.
+  const groups = (await db.select({ g: shareIntent.groupId }).from(shareIntent).where(inArray(shareIntent.userId, ids))).map((r) => r.g).filter((g): g is string => Boolean(g));
+  await db.delete(shareMessage).where(inArray(shareMessage.authorId, ids));
+  await db.delete(shareIntent).where(inArray(shareIntent.userId, ids));
+  for (const g of new Set(groups)) {
+    const left = await db.select({ id: shareIntent.id }).from(shareIntent).where(and(eq(shareIntent.groupId, g), eq(shareIntent.status, 'on')));
+    if (left.length < 2) {
+      await db.update(shareIntent).set({ groupId: null }).where(eq(shareIntent.groupId, g));
+      await db.update(shareGroup).set({ status: 'ended' }).where(eq(shareGroup.id, g));
+    }
+  }
   await db.delete(communityLike).where(inArray(communityLike.userId, ids));
   await db.delete(communitySave).where(inArray(communitySave.userId, ids));
   await db.delete(communityFollow).where(or(inArray(communityFollow.followerId, ids), inArray(communityFollow.followeeId, ids)));

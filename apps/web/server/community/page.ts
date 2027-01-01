@@ -6,6 +6,9 @@ import { listPosts, type Card } from './posts';
 import { activity, messagesOf, threads, type ThreadView } from './messages';
 import * as R from './render';
 import { townOf } from './chista';
+import * as RS from './render-sharing';
+import { SOCIAL } from '@/lib/brand';
+import { asksForMe, groupOf, mySharing } from './sharing';
 
 /*
  * The /community page (ADR 0041): the approved design, with its sample feed, posts, stories and profiles taken out and
@@ -15,7 +18,7 @@ import { townOf } from './chista';
  */
 
 /** Screens this page makes from data; the design's sample copies of them are removed. */
-const MADE = [/^community$/, /^post-/, /^story-/, /^discover$/, /^profile-/, /^me$/, /^edit-profile$/, /^new-post$/, /^following$/, /^messages$/, /^chat-/, /^activity$/, /^chista-/];
+const MADE = [/^community$/, /^post-/, /^story-/, /^discover$/, /^profile-/, /^me$/, /^edit-profile$/, /^new-post$/, /^following$/, /^messages$/, /^chat-/, /^activity$/, /^chista-/, /^sharing$/, /^verify$/, /^match-shahdag$/, /^ask-shahdag$/, /^group-shahdag$/];
 /** Design screens that are only for the design review. */
 const DROP = [/^admin-/, /^pages$/];
 
@@ -182,12 +185,49 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
   }
   out.push(R.activitySection(viewer, profile ? await activity(db, profile, now) : [], now));
 
+  // Trip sharing (part 4): the form and your sharing, one match and ask screen per sharing, your groups, the identity check.
+  const mine = profile ? await mySharing(db, profile, now) : [];
+  const tomorrow = new Date(now.getTime() + 4 * 3600_000 + 864e5).toISOString().slice(0, 10);
+  out.push(RS.sharingSection(viewer, { signedIn: Boolean(profile), mine, asks: profile ? await asksForMe(db, profile, now) : [], tomorrow, unread }));
+  out.push(RS.verifySection(Boolean(profile?.adultConfirmedAt || profile?.idCheckedAt)));
+  if (profile) {
+    const groups = new Set<string>();
+    for (const x of mine) {
+      out.push(RS.matchSection(viewer, profile, x));
+      for (const m of x.matches) out.push(RS.askSection(profile, x, m));
+      if (x.groupId) groups.add(x.groupId);
+    }
+    for (const gid of groups) {
+      const g = await groupOf(db, profile, gid);
+      out.push(
+        RS.groupSection(viewer, {
+          id: gid,
+          fromPlace: g.group.fromPlace,
+          toPlace: g.group.toPlace,
+          day: g.group.day,
+          members: g.members,
+          mineUser: profile.userId,
+          people: g.people,
+          car: g.car,
+          leave: g.leave.from,
+          est: g.est,
+          messages: g.messages,
+          names: g.names,
+        }),
+      );
+    }
+  }
+
   const cut = cutSections(design, (id) => MADE.some((r) => r.test(id)) || DROP.some((r) => r.test(id)));
-  let html = cut.html.slice(0, cut.at) + out.join('') + cut.html.slice(cut.at);
+  // The social part's name, set in one place (lib/brand.ts), in the design's own words only: never in what travellers wrote.
+  const named = (x: string) => x.replace(/\bCommunity\b/g, SOCIAL);
+  let html = named(cut.html.slice(0, cut.at)) + out.join('') + named(cut.html.slice(cut.at));
   out = [];
 
   // The design's sample screens (trip sharing) link to "new message" screens: one conversation screen per person now.
   html = html.replace(/href="#chat-new-([a-z0-9]+)"/g, 'href="#chat-$1"');
+  // Its sample sharing screens for Shahdag are real screens now: their links go to Trip sharing.
+  html = html.replace(/href="#(?:match|ask|group)-shahdag"/g, 'href="#sharing"');
   // The messages button shows unread conversations and requests (the design's own badge is its sample).
   html = html.replace(/<span class="n" data-msgn>\d+<\/span>/g, '');
   if (unread) html = html.replace(/(data-msgbtn>)(<svg[^]*?<\/svg>)/g, `$1$2<span class="n" data-lmsgn>${unread}</span>`);
@@ -201,6 +241,30 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
       : who && !who.anonymous
         ? '<a class="meb pub" href="#me" aria-label="Your public profile"><span class="fv-avatar fv-avatar--sm" data-c="1" aria-hidden="true">+</span></a>'
         : '<a class="fv-btn fv-btn--outline fv-btn--sm pub" href="/account#sign-in">Sign in</a>',
+  );
+
+  // The same header as every other page (Home, Baku, the planner): logo, "What do you need?", the five menu items, then
+  // the bell, the traveller's avatar or "Sign in", and the phone menu, so nothing moves between pages.
+  html = html.replace(/<header class="bar fv-topbar" id="bar">([^]*?)<\/header>/, (_m, inner: string) => {
+    const logo = /<a class="home"[^]*?<\/a>/.exec(inner)?.[0] ?? '';
+    const bell = /<a [^>]*id="bell"[^]*?<\/a>/.exec(inner)?.[0].replace(' pub"', '"') ?? '';
+    const me = (/<a class="meb pub"[^]*?<\/a>|<a class="fv-btn fv-btn--outline fv-btn--sm pub" href="\/account#sign-in">Sign in<\/a>/.exec(inner)?.[0] ?? '')
+      .replace('class="meb pub"', 'class="meb"')
+      .replace('class="fv-btn fv-btn--outline fv-btn--sm pub"', 'class="fv-btn fv-btn--ghost fv-btn--sm wide"');
+    const menu = /<button class="fv-btn fv-btn--icon narrow pub"[^]*?<\/button>/.exec(inner)?.[0].replace(' pub"', '"') ?? '';
+    return (
+      `<header class="bar fv-topbar" id="bar">\n ${logo}\n` +
+      ` <a class="find" href="/"><svg class="fv-icon fv-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4 A6.5 6.5 0 1 1 10.5 17 A6.5 6.5 0 1 1 10.5 4 Z"/><path class="b" d="M15.3 15.3 L20 20"/></svg><span>What do you need?</span></a>\n` +
+      ` <nav aria-label="Main"><a href="/#places">Destinations</a><a href="/plan">Trip planner</a><a href="#community" data-nav aria-current="page">${SOCIAL}</a><a href="/account#trips">My trips</a><a href="/account#partners">Partner with us</a></nav>\n` +
+      ` <div class="fv-topbar__end">${bell}${me}${menu}</div>\n</header>`
+    );
+  });
+  // The header's layout as on the other pages (their bundle's rules; this page's own stylesheet drew it differently).
+  html = html.replace(
+    '</head>',
+    '<style>.bar{padding:0 20px}.bar .find,.bar .wide{display:none}.bar a.home{margin-right:0}.bar nav+.fv-topbar__end{display:flex;align-items:center;justify-content:flex-end;gap:0;margin:0 -10px 0 auto}' +
+      '@media(min-width:1024px){.bar{gap:16px;height:60px;padding:0 44px}.bar a.home{margin-right:0}.bar nav{display:flex;align-items:center;gap:0;margin:0 0 0 auto}' +
+      '.bar nav a{padding:0 16px!important}.bar .wide{display:inline-flex}.bar nav+.fv-topbar__end{margin:0 -14px 0 12px;min-width:164px}}</style></head>',
   );
 
   // The design's scripts read names and follower counts from window.R2R.people, keyed by the screen slot.

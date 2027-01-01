@@ -2,7 +2,7 @@ import path from 'node:path';
 import { and, eq, like, lt, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import type { Db } from '../db';
-import { communityComment, communityFollow, communityLike, communityPhoto, communityPost, communityProfile, user } from '../db/schema';
+import { communityComment, communityFollow, communityLike, communityPhoto, communityPost, communityProfile, shareGroup, shareIntent, user } from '../db/schema';
 import { SAMPLE_PEOPLE, SAMPLE_POSTS, SAMPLE_STORIES } from './sample-data';
 
 /*
@@ -32,7 +32,7 @@ export async function seedCommunitySamples(db: Db, now = new Date()) {
       await db.insert(user).values({ id: uid(k), name: p.name, email: `${k}@${DOMAIN}`, emailVerified: false }).onConflictDoNothing();
       await db
         .insert(communityProfile)
-        .values({ userId: uid(k), handle: k, name: p.name, home: p.home, languages: p.languages, about: p.about, colour: p.colour, sample: true, idCheckedAt: p.ok ? now : null })
+        .values({ userId: uid(k), handle: k, name: p.name, home: p.home, languages: p.languages, about: p.about, colour: p.colour, sample: true, adultConfirmedAt: p.ok ? now : null })
         .onConflictDoNothing();
     }
     const people = Object.keys(SAMPLE_PEOPLE);
@@ -68,6 +68,22 @@ export async function seedCommunitySamples(db: Db, now = new Date()) {
     for (const [i, a] of people.entries())
       for (const j of [1, 2, 3]) await db.insert(communityFollow).values({ followerId: uid(a), followeeId: uid(people[(i + j) % people.length]!) }).onConflictDoNothing();
   }
+  // Trip sharing: Mariam and Jonas already go to Shahdag together on the design's day (seeded separately so older
+  // databases get it too). Added once; gone with the sample people.
+  const [g] = await db.select({ id: shareGroup.id }).from(shareGroup).where(eq(shareGroup.id, 'sample-share-shahdag'));
+  const [m] = await db.select({ id: user.id }).from(user).where(eq(user.id, uid('mariam')));
+  if (!g && m) {
+    const day = '2027-02-06';
+    await db.insert(shareGroup).values({ id: 'sample-share-shahdag', fromPlace: 'baku', toPlace: 'shahdag', day, createdAt: now }).onConflictDoNothing();
+    const base = { what: 'car', fromPlace: 'baku', toPlace: 'shahdag', day, flexible: false, groupId: 'sample-share-shahdag', sample: true };
+    await db
+      .insert(shareIntent)
+      .values([
+        { id: 'sample-share-mariam', userId: uid('mariam'), people: 2, bags: { small: 0, medium: 2, large: 1 }, area: 'City centre area', leaveFrom: 480, leaveTo: 600, createdAt: new Date(now.getTime() - 3 * 864e5), ...base },
+        { id: 'sample-share-jonas', userId: uid('jonas'), people: 1, bags: { small: 1, medium: 1, large: 0 }, area: 'Old City area', leaveFrom: 480, leaveTo: 660, createdAt: new Date(now.getTime() - 2 * 864e5), ...base },
+      ])
+      .onConflictDoNothing();
+  }
   // Sample stories would be gone after a day; for the preview they show again as if shared a few hours ago.
   for (const s of SAMPLE_STORIES)
     await db
@@ -78,5 +94,6 @@ export async function seedCommunitySamples(db: Db, now = new Date()) {
 
 /** Before real launch: every sample person, post, story, comment, like and follow, in one step. */
 export async function removeCommunitySamples(db: Db) {
+  await db.delete(shareGroup).where(like(shareGroup.id, 'sample-share-%'));
   await db.delete(user).where(and(like(user.email, `%@${DOMAIN}`), sql`${user.id} like 'sample-community-%'`));
 }

@@ -59,7 +59,7 @@ export const JoinInput = z
 export async function requireMember(db: Db, u: { id: string; anonymous?: boolean }): Promise<Profile> {
   const p = await profileOf(db, u.id);
   if (p) return p;
-  if (u.anonymous) throw new ApiError(403, 'email_sign_in_required', 'Sign in with your email to post, follow or write in Community.');
+  if (u.anonymous) throw new ApiError(403, 'email_sign_in_required', 'Sign in with your email to post, follow or write in Lobby.');
   return join(db, u.id, {});
 }
 
@@ -68,7 +68,7 @@ export async function join(db: Db, userId: string, input: z.infer<typeof JoinInp
   const have = await profileOf(db, userId);
   if (have) return have;
   const [u] = await db.select().from(user).where(eq(user.id, userId));
-  if (!u || u.deletedAt || u.isAnonymous) throw new ApiError(403, 'email_sign_in_required', 'Sign in with your email to use Community.');
+  if (!u || u.deletedAt || u.isAnonymous) throw new ApiError(403, 'email_sign_in_required', 'Sign in with your email to use Lobby.');
   const name = shownName(input.name ?? (u.name && u.name !== 'Guest' && !u.name.includes('@') ? u.name : ''));
   if (!name) throw new ApiError(422, 'name_required', 'Tell us the name others should see: your first name is enough.', [{ field: 'name', message: 'Your first name' }]);
   const handle = await freeHandle(db, name);
