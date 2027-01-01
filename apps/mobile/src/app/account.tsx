@@ -11,14 +11,14 @@ export default function Account() {
   const { me, signOut, deleteAccount } = useAuth();
   const [sure, setSure] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const rows: [Parameters<typeof ListRow>[0]['icon'], string, string | undefined, () => void][] = [
+  const rows: [Parameters<typeof ListRow>[0]['icon'], string, string | undefined, (() => void) | undefined][] = [
     ['user', 'Personal details', me?.email, () => openSite('/account#details')],
     ['card', 'Payment methods and vouchers', 'Cards stay with the payment provider', () => openSite('/account#payments')],
     ['bell', 'Notifications', 'Push and SMS on service day', () => router.push('/notifications')],
     ['spark', 'What Chista remembers about you', 'View, export or delete', () => openSite('/account#privacy')],
     ['share', 'Export my data', 'A copy of everything we keep about you', () => openSite('/account#privacy')],
     ['off', 'Offline tickets', 'Tickets you opened are kept on this phone', () => router.push('/trips')],
-    ['globe', 'Language and currency', 'English · AZN', () => {}],
+    ['globe', 'Language and currency', 'English and AZN, the only ones for now', undefined],
     ['help', 'Help', undefined, () => openSite('/help')],
     ['brief', 'Work with us as a driver or hotel', undefined, () => openSite('/partner-with-us')],
   ];

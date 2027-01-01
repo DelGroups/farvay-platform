@@ -287,7 +287,7 @@ export function Section({ title, link }: { title: string; link?: { label: string
 /** A row in a settings-like list: icon, words, chevron. Rows with hairlines, not stacks of cards. */
 export function ListRow({ icon, title, note, onPress }: { icon: IconName; title: string; note?: string; onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={note ? `${title}. ${note}` : title} style={({ pressed }) => [s.row, { minHeight: 56, gap: 14, paddingVertical: 8, opacity: pressed ? 0.7 : 1 }]}>
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={note ? `${title}. ${note}` : title} style={({ pressed }) => [s.row, { minHeight: 56, gap: 14, paddingVertical: 8, opacity: pressed ? 0.7 : 1 }]}>
       <Icon name={icon} size={22} />
       <View style={{ flex: 1 }}>
         <T size={17} w={500}>
@@ -299,7 +299,7 @@ export function ListRow({ icon, title, note, onPress }: { icon: IconName; title:
           </T>
         ) : null}
       </View>
-      <Icon name="chev" size={20} color={C.muted} />
+      {onPress ? <Icon name="chev" size={20} color={C.muted} /> : null}
     </Pressable>
   );
 }

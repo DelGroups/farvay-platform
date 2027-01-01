@@ -10,6 +10,7 @@ import { carName, classOf, holdOffer, liveOffers, offersPath, type OffersAnswer,
 import { C, R } from '@/lib/theme';
 import type { Prices } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
+import { useNow } from '@/lib/useNow';
 
 /**
  * One ride offer, opened from the offers list, so the traveller can look before choosing: the car and its class, what
@@ -20,6 +21,7 @@ export default function OfferDetail() {
   const offers = useApi<OffersAnswer>(request ? offersPath(String(request)) : null, 8000);
   const prices = useApi<Prices>('/api/v1/transfers/prices');
   const all = liveOffers(offers.data);
+  const now = useNow();
   const o = all.find((x) => x.id === id);
   const reviews = useApi<PublicReviews>(o ? `/api/v1/companies/${encodeURIComponent(o.company.id)}/reviews?limit=20` : null);
   const r = offers.data?.request;
@@ -73,7 +75,7 @@ export default function OfferDetail() {
             </View>
             <View>
               <T size={36} w={700} style={{ letterSpacing: -1 }}>{azn(o.total)}</T>
-              <T size={13} color={C.muted}>Whole car, all fees included</T>
+              <T size={13} color={C.muted}>Price for the whole car</T>
             </View>
 
             <Card style={{ paddingHorizontal: 16 }}>
@@ -83,7 +85,7 @@ export default function OfferDetail() {
                 ['Class', cls?.name ?? ''],
                 ['Inside', cls?.inside ?? ''],
                 ['Free waiting', `${o.freeWaitMinutes} min`],
-                ['Free cancel', `Until ${bakuWhen(o.freeCancelUntil)}`],
+                ['Free cancel', new Date(o.freeCancelUntil).getTime() > now ? `Until ${bakuWhen(o.freeCancelUntil)}` : 'No free cancel any more'],
                 ['Your bags', 'The driver saw every bag and its size before this price'],
               ] as [string, string][])
                 .filter(([, v]) => v)
@@ -100,7 +102,7 @@ export default function OfferDetail() {
 
             <T size={20} w={700}>{`Reviews of ${o.company.name}`}</T>
             <ReviewList data={reviews.data} fallback={o.company} max={3} />
-            {written > 3 ? <SoftButton label={`See all ${written} reviews`} onPress={() => router.push(`/reviews/${o.company.id}`)} /> : null}
+            {written > 3 ? <SoftButton label={`See all ${written} reviews`} onPress={() => router.push({ pathname: '/reviews/[id]', params: { id: o.company.id } })} /> : null}
             {err ? <Note tone="bad">{err}</Note> : null}
           </View>
         </>

@@ -13,7 +13,10 @@ import type { TicketOrder, TicketPlace } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 import { useSignedIn } from '@/lib/useSignedIn';
 
-type Day = { place: TicketPlace; day: string; bookable: boolean; why: string | null; slots: string[] | null; freeCancelUntil: string | null };
+/** A time slot: a plain time, or (timed departures) a time with seats left. */
+type Slot = { time: string; seatsLeft?: number; bookable?: boolean };
+const slotOf = (x: string | Slot): Slot => (typeof x === 'string' ? { time: x } : x);
+type Day = { place: TicketPlace; day: string; bookable: boolean; why: string | null; slots: (string | Slot)[] | null; freeCancelUntil: string | null };
 
 function nextDays(n: number) {
   return Array.from({ length: n }, (_, i) => bakuIso(new Date(Date.now() + i * 86400_000)).slice(0, 10));
@@ -77,9 +80,11 @@ export default function TicketPlaceScreen() {
             <>
               <T size={15} w={600}>Entry time</T>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {data.slots.map((x) => (
-                  <Chip key={x} label={x} on={slot === x} onPress={() => setSlot(x)} />
-                ))}
+                {data.slots.map(slotOf).map((x) => {
+                  const off = x.bookable === false || x.seatsLeft === 0;
+                  const label = `${x.time}${off ? ', full' : x.seatsLeft !== undefined && x.seatsLeft <= 10 ? `, ${x.seatsLeft} left` : ''}`;
+                  return <Chip key={x.time} label={label} on={slot === x.time} onPress={off ? undefined : () => setSlot(x.time)} />;
+                })}
               </View>
             </>
           ) : null}

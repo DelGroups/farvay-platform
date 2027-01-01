@@ -7,6 +7,7 @@ import { carName, holdOffer, liveOffers, offersPath, type OffersAnswer } from '@
 import { C, R, RAISED } from '@/lib/theme';
 import type { Offer } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
+import { useNow } from '@/lib/useNow';
 
 const COL = 168;
 type Row = { label: string; h: number; cell: (o: Offer) => string; best?: (o: Offer) => boolean };
@@ -19,6 +20,7 @@ export default function Compare() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, loading, error } = useApi<OffersAnswer>(offersPath(String(id)), 8000);
   const all = liveOffers(data);
+  const now = useNow();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -33,7 +35,7 @@ export default function Compare() {
     { label: 'Car', h: 66, cell: carName },
     { label: 'Rating', h: 52, cell: (o) => (o.company.rating ? `${o.company.rating.toFixed(1)} (${o.company.reviews})` : 'New'), best: bestOf((o) => o.company.rating ?? 0) },
     { label: 'Free waiting', h: 52, cell: (o) => `${o.freeWaitMinutes} min`, best: bestOf((o) => o.freeWaitMinutes) },
-    { label: 'Free cancel until', h: 52, cell: (o) => bakuTime(o.freeCancelUntil), best: bestOf((o) => new Date(o.freeCancelUntil).getTime()) },
+    { label: 'Free cancel until', h: 52, cell: (o) => (new Date(o.freeCancelUntil).getTime() > now ? bakuTime(o.freeCancelUntil) : 'Passed'), best: bestOf((o) => new Date(o.freeCancelUntil).getTime()) },
     { label: 'Pay on site', h: 52, cell: (o) => (o.payOnSite ? 'Yes' : 'Online only'), best: bestOf((o) => (o.payOnSite ? 1 : 0)) },
   ];
 
