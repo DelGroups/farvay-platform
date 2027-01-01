@@ -1,10 +1,11 @@
-import { desc, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db';
 import { event, staffMember } from '../db/schema';
 
 /**
  * The team's change log (ADR 0052): what each team member did, newest first, from the append-only events. Only the
  * action, the kind of thing and its short id are shown, never the event's details (notes, emails, amounts typed).
+ * Only event types listed below are shown: add words here when the team gets a new action.
  */
 
 const WORDS: Record<string, string> = {
@@ -14,6 +15,9 @@ const WORDS: Record<string, string> = {
   signed_out_elsewhere: 'Signed out on other devices',
   'role.changed': 'Changed a role',
   'codes.made': 'Made new backup codes',
+  'codes.used': 'Signed in with a backup code',
+  'codes.failed': 'Tried a wrong backup code',
+  'device.added': 'Added a device',
   changed: 'Changed the rules',
   'partner_application.approved': 'Let a company in',
   'partner_application.declined': 'Said no to a company',
@@ -48,8 +52,12 @@ const THING: Record<string, string> = {
   community_report: 'Lobby report',
 };
 
-export async function changeLog(db: Db, limit = 100) {
-  const team = await db.select({ id: staffMember.id, email: staffMember.email, userId: staffMember.userId }).from(staffMember);
+export async function changeLog(db: Db, sample: boolean, limit = 100) {
+  // A test team sees only its own members' steps; the real team only real members' (same fence as the team list).
+  const team = await db
+    .select({ id: staffMember.id, email: staffMember.email, userId: staffMember.userId })
+    .from(staffMember)
+    .where(eq(staffMember.sample, sample));
   // Team actions are recorded as staff:<member> or, for sign-in and team steps, as the member's own user id.
   const who = new Map<string, string>();
   for (const m of team) {
@@ -61,7 +69,8 @@ export async function changeLog(db: Db, limit = 100) {
   const rows = await db
     .select({ id: event.id, entity: event.entity, entityId: event.entityId, type: event.type, actor: event.actor, at: event.at })
     .from(event)
-    .where(inArray(event.actor, [...who.keys()]))
+    // Only team actions with words: a member's own account never brings its travel into the log.
+    .where(and(inArray(event.actor, [...who.keys()]), inArray(event.type, Object.keys(WORDS))))
     .orderBy(desc(event.at))
     .limit(limit);
   return {
@@ -69,7 +78,7 @@ export async function changeLog(db: Db, limit = 100) {
       id: r.id,
       at: r.at.toISOString(),
       who: who.get(r.actor)!,
-      what: WORDS[r.type] ?? r.type.replace(/[._]/g, ' '),
+      what: WORDS[r.type]!,
       on: `${THING[r.entity] ?? r.entity.replace(/_/g, ' ')} ${r.entityId.slice(0, 8)}`,
     })),
   };

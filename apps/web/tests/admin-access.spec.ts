@@ -38,6 +38,21 @@ test('an owner: code, then device; roles; backup codes; the last owner stays', a
   expect(log.map((c) => c.what)).toEqual(expect.arrayContaining(['Invited a team member', 'Made new backup codes']));
   expect(log.find((c) => c.what === 'Invited a team member')).toMatchObject({ who: 'laptop' });
   expect(JSON.stringify(log)).not.toContain('helper@');
+  // The owner's own account books a stay and opens a case as a traveller: not team steps, so they stay out of the log.
+  const d = (n: number) => new Date(Date.now() + 4 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  const stay = await owner.page.request.post('/api/v1/hotels/bookings', {
+    headers: { 'Idempotency-Key': `log-${Date.now()}` },
+    data: { stay: { checkIn: d(9), checkOut: d(10), adults: 1, childAges: [], rooms: 1 }, guestName: 'Noor Ali', hotelId: 'fountain', room: 'double', rate: 'flex' },
+  });
+  expect(stay.status(), await stay.text()).toBe(201);
+  const kase = await owner.page.request.post('/api/v1/support/cases', {
+    headers: { 'Idempotency-Key': `logc-${Date.now()}` },
+    data: { about: { kind: 'hotel', id: (await stay.json()).booking.id }, why: 'noise', text: 'Noise all night' },
+  });
+  expect(kase.status(), await kase.text()).toBe(201);
+  const after = (await (await owner.api.get('/api/v1/admin/changes')).json()).changes as { what: string; on: string }[];
+  expect(after.length).toBe(log.length);
+  expect(JSON.stringify(after)).not.toContain('first'); // the real team's owner is behind the test team's fence
   const errors: string[] = [];
   owner.page.on('pageerror', (e) => errors.push(e.message));
   await owner.page.goto('/admin#changes');
