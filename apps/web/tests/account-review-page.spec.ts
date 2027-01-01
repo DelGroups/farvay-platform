@@ -26,6 +26,9 @@ test('a past tour has "Write a review", and sending it writes the review once', 
     review: 'can',
     reviewLink: link,
   };
+  // The rest of the signed-in page asks for these too: an empty stand-in each, since the traveller is a stand-in.
+  await page.route('**/api/v1/partner-applications/mine', (r) => r.fulfill({ json: { applications: [] } }));
+  await page.route('**/api/v1/support/cases', (r) => r.fulfill({ json: { cases: [] } }));
   await page.route('**/api/auth/get-session', (r) => r.fulfill({ json: { user: { id: 'u1', isAnonymous: false }, session: {} } }));
   await page.route('**/api/v1/me', (r) => r.fulfill({ json: { me: { id: 'u1', name: 'Lena Hoffmann', email: 'lena@example.com', country: 'Germany', guest: false, signInWith: {} } } }));
   await page.route('**/api/v1/me/trips', (r) => r.fulfill({ json: { requests: [], upcoming: [], past: [trip], cancelled: [] } }));
