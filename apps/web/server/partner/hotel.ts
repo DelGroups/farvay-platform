@@ -6,6 +6,7 @@ import { hotelBooking, priceOffer, priceRequest } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { hotelAnswer } from '../hotels/service';
+import { describeWants } from '@/server/hotels/wants';
 import type { Partner } from './service';
 
 /**
@@ -99,6 +100,8 @@ export async function hotelPriceQuestions(db: Db, p: Partner, now = new Date()) 
     breakfast: o.rate === 'flex' || h.stars === 5,
     shown: o.wasMinor / 100,
     answerBy: o.answerAt.toISOString(),
+    /** What the traveller asked for beyond the basics (ADR 0033), as plain lines. */
+    wishes: describeWants(r.wants),
   }));
 }
 
