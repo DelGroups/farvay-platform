@@ -1,7 +1,7 @@
-import { and, gte, inArray, sql, isNotNull } from 'drizzle-orm';
+import { and, eq, gte, inArray, notInArray, sql, isNotNull } from 'drizzle-orm';
 import { HOTELS } from '@/lib/hotels';
 import type { Db } from '../db';
-import { booking, hotelBooking, hotelPayment, offer, payment, priceRequest, provider, supportCase, ticketItem, ticketOrder, ticketPayment, transferRequest } from '../db/schema';
+import { booking, hotelBooking, hotelPayment, offer, payment, priceRequest, provider, supportCase, ticketItem, ticketOrder, ticketPayment, transferRequest, user } from '../db/schema';
 import { rulesFor } from '../partner/service';
 
 /**
@@ -18,15 +18,22 @@ const count = (rows: { n: number }[]) => rows[0]?.n ?? 0;
 export async function reports(db: Db, now = new Date()) {
   const since = new Date(now.getTime() - DAYS * 864e5);
   const n = sql<number>`count(*)::int`;
+  // Real numbers only: the made-up travellers of the demo activity are left out (ADR 0039).
+  const demo = (await db.select({ id: user.id }).from(user).where(eq(user.demo, true))).map((u) => u.id);
+  const notDemo = (col: typeof transferRequest.customerId | typeof booking.customerId) => (demo.length ? [notInArray(col, demo)] : []);
 
   // The way to a booking, as far as the server sees it.
   const asked =
-    count(await db.select({ n }).from(transferRequest).where(gte(transferRequest.createdAt, since))) +
+    count(await db.select({ n }).from(transferRequest).where(and(gte(transferRequest.createdAt, since), ...notDemo(transferRequest.customerId)))) +
     count(await db.select({ n }).from(priceRequest).where(gte(priceRequest.createdAt, since))) +
     count(await db.select({ n }).from(hotelBooking).where(gte(hotelBooking.createdAt, since))) +
     count(await db.select({ n }).from(ticketOrder).where(gte(ticketOrder.createdAt, since)));
   const pays = {
-    ride: await db.select({ amount: payment.amountMinor, status: payment.status, bookingId: payment.bookingId }).from(payment).where(gte(payment.createdAt, since)),
+    ride: await db
+      .select({ amount: payment.amountMinor, status: payment.status, bookingId: payment.bookingId })
+      .from(payment)
+      .innerJoin(booking, eq(booking.id, payment.bookingId))
+      .where(and(gte(payment.createdAt, since), ...notDemo(booking.customerId))),
     hotel: await db
       .select({ amount: hotelPayment.amountMinor, refunded: hotelPayment.refundedMinor, status: hotelPayment.status, bookingId: hotelPayment.bookingId })
       .from(hotelPayment)
@@ -42,7 +49,7 @@ export async function reports(db: Db, now = new Date()) {
     .select({ id: booking.id, total: booking.totalMinor, status: booking.status, providerId: offer.providerId })
     .from(booking)
     .innerJoin(offer, sql`${offer.id} = ${booking.offerId}`)
-    .where(and(gte(booking.createdAt, since), inArray(booking.status, ['paid', 'completed'])));
+    .where(and(gte(booking.createdAt, since), inArray(booking.status, ['paid', 'completed']), ...notDemo(booking.customerId)));
   const stays = await db
     .select({ id: hotelBooking.id, total: hotelBooking.totalMinor, car: hotelBooking.carMinor, hotelId: hotelBooking.hotelId, payAtHotel: hotelBooking.payAtHotel })
     .from(hotelBooking)

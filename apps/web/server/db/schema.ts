@@ -20,6 +20,8 @@ export const user = pgTable('user', {
   country: text('country'),
   /** Deleted by the traveller: signed out everywhere; signing in within 30 days brings it back, after that it is wiped. */
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  /** A made-up traveller for demo activity (ADR 0039): never signs in, never gets email, never in real reports. */
+  demo: boolean('demo').notNull().default(false),
   createdAt: created(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

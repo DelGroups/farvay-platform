@@ -15,8 +15,9 @@ const SINCE_DAYS = 30;
 const MAX_ROWS = 200;
 const az = (minor: number) => Math.round(minor) / 100;
 
-function who(u: { name: string | null } | null | undefined) {
+function who(u: { name: string | null; demo?: boolean } | null | undefined) {
   if (!u) return 'Traveller';
+  if (u.demo) return `${u.name} (demo)`; // made-up traveller of the demo activity (ADR 0039)
   if (u.name && u.name.trim()) return u.name.trim();
   return 'Guest';
 }
@@ -51,7 +52,7 @@ export async function teamWork(db: Db) {
   ];
 
   const open = await db
-    .select({ r: transferRequest, u: { name: user.name } })
+    .select({ r: transferRequest, u: { name: user.name, demo: user.demo } })
     .from(transferRequest)
     .leftJoin(user, eq(user.id, transferRequest.customerId))
     .where(eq(transferRequest.status, 'open'))
@@ -89,7 +90,7 @@ export async function teamWork(db: Db) {
   }));
 
   const rides = await db
-    .select({ b: booking, r: transferRequest, o: { providerId: offer.providerId }, u: { name: user.name } })
+    .select({ b: booking, r: transferRequest, o: { providerId: offer.providerId }, u: { name: user.name, demo: user.demo } })
     .from(booking)
     .innerJoin(transferRequest, eq(transferRequest.id, booking.requestId))
     .innerJoin(offer, eq(offer.id, booking.offerId))
@@ -109,7 +110,7 @@ export async function teamWork(db: Db) {
       ref: b.ref,
       service: 'transfer',
       title: tripName(r),
-      traveller: b.passengerName || who(u),
+      traveller: u?.demo ? who(u) : b.passengerName || who(u),
       partner: o.providerId,
       at: r.pickupAt,
       amount: az(b.totalMinor),
