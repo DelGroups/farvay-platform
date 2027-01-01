@@ -427,8 +427,13 @@
       if (g.places) {
         const bounds = new g.LatLngBounds({ lat: 40.3, lng: 49.7 }, { lat: 40.5, lng: 50.0 });
         $$('.startbox input').forEach((input) => {
+          let ac;
+          try {
+            ac = new g.places.Autocomplete(input, { bounds, strictBounds: true, fields: ['geometry', 'name'] });
+          } catch {
+            return; // Google's search not available on this key: our own place list stays
+          }
           input.dataset.google = '1';
-          const ac = new g.places.Autocomplete(input, { bounds, strictBounds: true, fields: ['geometry', 'name'] });
           ac.addListener('place_changed', () => {
             const pl = ac.getPlace();
             const loc = pl && pl.geometry && pl.geometry.location;
