@@ -5,7 +5,7 @@ import { C } from '@/lib/theme';
 export default function Community() {
   return (
     <Screen>
-      <T size={32} w={700} a11y="header">Community</T>
+      <T size={32} w={700} a11y="header">Lobby</T>
       <T size={15} color={C.muted}>Stories from real trips, travelling together and the people you follow will live here.</T>
       <Note>Coming soon. You choose what others see; nothing is shared until you switch it on.</Note>
     </Screen>
