@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db';
 import { communityComment, communityLike, communityPhoto, communityPost, communityProfile, communityReport, communitySave, communityFollow, communityBlock, booking, transferRequest, trip, user } from '../db/schema';
@@ -69,8 +69,9 @@ export function visibleTo(p: Post, viewer: Viewer, ctx: { follows: Set<string>; 
 /** SQL for the same rule (lists). Own posts are added separately by the callers that show them. */
 function seenBy(viewer: Viewer, now: Date): SQL {
   // A story shows for 24 hours from when it first showed: the rule lives here so no list can miss it.
-  const fresh = sql`(${communityPost.kind} <> 'story' or ${communityPost.shownAt} > ${new Date(now.getTime() - STORY_HOURS * 3600_000)})`;
-  const base = and(isNull(communityPost.deletedAt), isNull(communityPost.hiddenAt), sql`${communityPost.shownAt} <= ${now}`, fresh)!;
+  // Dates go into raw SQL as ISO text: the Postgres driver on the live site cannot send a Date object here (PGlite can).
+  const fresh = sql`(${communityPost.kind} <> 'story' or ${communityPost.shownAt} > ${new Date(now.getTime() - STORY_HOURS * 3600_000).toISOString()})`;
+  const base = and(isNull(communityPost.deletedAt), isNull(communityPost.hiddenAt), lte(communityPost.shownAt, now), fresh)!;
   const aud = viewer
     ? or(
         eq(communityPost.audience, 'everyone'),
