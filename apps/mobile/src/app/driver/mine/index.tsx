@@ -1,12 +1,15 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Switch, View } from 'react-native';
+import { useAskLocation } from '@/components/Ask';
 import { Logo } from '@/components/Logo';
 import { Badge, Card, Note, Screen, SoftButton, T, s } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import type { DriverRide } from '@/lib/driver';
 import { bagWords, bakuDay, bakuTime } from '@/lib/format';
-import { C } from '@/lib/theme';
+import { C, R } from '@/lib/theme';
 import { useApi } from '@/lib/useApi';
+import { useAtWork } from '@/lib/sharePosition';
 
 const STEP: Record<DriverRide['step'], [string, 'ok' | 'gold' | 'quiet']> = {
   assigned: ['Given to you', 'quiet'],
@@ -23,6 +26,14 @@ export default function MyRides() {
   const rides = data?.rides ?? [];
   const live = rides.filter((r) => r.step !== 'done');
   const done = rides.filter((r) => r.step === 'done');
+  const [atWork, setAtWork] = useState(false);
+  const [why, setWhy] = useState<string | null>(null);
+  const { ask, sheet } = useAskLocation();
+  const stop = useCallback((w: string) => {
+    setAtWork(false);
+    setWhy(w);
+  }, []);
+  useAtWork(atWork, rides.some((r) => r.step === 'on_way' || r.step === 'arrived' || r.step === 'on_board'), ask, stop);
   const row = (r: DriverRide) => (
     <Card key={r.bookingId} onPress={() => router.push(`/driver/mine/${r.bookingId}`)} label={`${bakuDay(r.pickupAt)} ${bakuTime(r.pickupAt)}, ${r.from}${r.to ? ` to ${r.to}` : ''}`} style={{ padding: 16, gap: 6 }}>
       <View style={[s.row, { justifyContent: 'space-between' }]}>
@@ -41,6 +52,16 @@ export default function MyRides() {
         <T size={32} w={700} a11y="header">Your rides</T>
         <T size={13} color={C.muted}>{`Signed in as ${me?.email ?? ''}. Rides your company gives you show here.`}</T>
       </View>
+      {sheet}
+      <View style={[s.row, { borderRadius: R.panel, backgroundColor: atWork ? C.okSoft : C.sunk, padding: 16, gap: 14 }]}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T size={20} w={700} color={atWork ? C.ok : C.ink}>{atWork ? 'At work' : 'Not at work'}</T>
+          <T size={15} w={500} color={atWork ? C.ok : C.muted}>{atWork ? 'Your company sees where you are until you stop.' : 'Switch on so your company sees you on its map and can give you rides.'}</T>
+        </View>
+        <Switch value={atWork} onValueChange={(v) => { setWhy(null); setAtWork(v); }} accessibilityLabel="At work" trackColor={{ true: C.ok, false: C.line }} thumbColor={C.white} />
+      </View>
+      {atWork ? <T size={13} color={C.muted}>Only your company sees it, only while this is on. It switches off by itself after 4 hours without a ride, or when the app stays closed.</T> : null}
+      {why ? <Note>{why}</Note> : null}
       {error && !data ? <Note tone="bad" action={{ label: 'Try again', onPress: () => reload() }}>{error.status === 0 ? 'No internet. Connect and try again.' : error.message}</Note> : null}
       {data && !live.length ? <Note>No rides given to you right now. When the office gives you one, it shows here.</Note> : null}
       {live.map(row)}

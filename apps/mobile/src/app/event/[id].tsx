@@ -26,7 +26,8 @@ export default function EventScreen() {
   const signedIn = useSignedIn();
   const now = useNow();
   const [n, setN] = useState(Number(session) || 1);
-  const { data, error, loading, reload } = useApi<EventSession>(`/api/v1/events/${encodeURIComponent(String(id))}?session=${n}`, 30000);
+  const path = `/api/v1/events/${encodeURIComponent(String(id))}?session=${n}`;
+  const { data, error, loading, reload } = useApi<EventSession>(path, 30000);
   const e = data?.event;
   const [seats, setSeats] = useState<string[]>([]);
   const [areas, setAreas] = useState<Record<string, number>>({});
@@ -94,7 +95,14 @@ export default function EventScreen() {
       await openPayment(r.continueUrl);
       router.replace(`/ticket/${r.order.id}`);
     } catch (x) {
-      setErr((x as Error).message);
+      // A seat taken by someone else in the meantime: reload the plan, drop the lost seats and say which.
+      const fresh = await api<EventSession>(path).catch(() => null);
+      const lost = fresh?.seats?.filter((f) => seats.includes(f.id) && !f.free) ?? [];
+      if (lost.length) {
+        setSeats(seats.filter((id) => !lost.some((l) => l.id === id)));
+        setSaid(null);
+        setErr(`Someone just took ${lost.map((l) => `${l.part}, row ${l.row}, seat ${l.seat}`).join('; ')}. Choose again; nothing was charged.`);
+      } else setErr((x as Error).message);
       reload();
     } finally {
       setBusy(false);
