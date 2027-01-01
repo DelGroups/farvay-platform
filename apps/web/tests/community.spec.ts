@@ -433,11 +433,14 @@ test.describe('page', () => {
     test.skip(isMobile, 'the top menu shows on wide screens');
     const bar = async (path: string) => {
       await page.goto(path);
-      return page.locator('#bar nav a:visible, #bar nav button:visible').evaluateAll((xs) => xs.map((x) => `${x.textContent!.trim()}@${Math.round(x.getBoundingClientRect().x / 4)}`)); // to 4 px
+      return page.locator('#bar nav a:visible, #bar nav button:visible').evaluateAll((xs) => xs.map((x) => ({ t: x.textContent!.trim(), x: x.getBoundingClientRect().x })));
     };
     const plan = await bar('/plan');
-    expect(plan.join(' ')).toContain('Lobby');
-    expect(await bar('/community')).toEqual(plan);
+    expect(plan.map((a) => a.t)).toContain('Lobby');
+    const here = await bar('/community');
+    expect(here.map((a) => a.t)).toEqual(plan.map((a) => a.t));
+    // Same place, give or take the width of a letter where the fallback font differs (the currency menu sits there elsewhere).
+    here.forEach((a, i) => expect(Math.abs(a.x - plan[i]!.x)).toBeLessThan(8));
     await expect(page.locator('#community h1')).toHaveText('Lobby');
     // Travellers' own words are never renamed.
     await signIn(page.request, `lobby-${Date.now()}@example.com`);
