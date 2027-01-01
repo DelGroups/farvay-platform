@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planEnd, tripBody, type PlanForm } from '../src/lib/planner.ts';
+import { readFileSync } from 'node:fs';
+import { PLANNER_PLACES, planEnd, suggestRooms, tripBody, type PlanForm } from '../src/lib/planner.ts';
 
 const base: PlanForm = {
-  start: '2027-02-01', adults: 2, children: 0, arrive: true, arriveAt: '13:00', leave: true, car: 'sedan', level: 'comfort',
+  start: '2027-02-01', adults: 2, children: 0, childAges: [], rooms: 1, arrive: true, arriveAt: '13:00', leave: true, leaveAt: '10:00', car: 'sedan', level: 'comfort',
   luggage: { cabin: 1, medium: 0, large: 2, xl: 0 },
   stops: [{ town: 'baku', nights: 2, hotel: true, level: 'mid' }, { town: 'sheki', nights: 1, hotel: false, level: 'mid' }],
 };
@@ -23,4 +24,20 @@ test('no rides means no bags are sent', () => {
   const b = tripBody({ ...base, arrive: false, leave: false, stops: [base.stops[0]!] });
   assert.equal(b.rides.length, 0);
   assert.equal('luggage' in b, false);
+});
+
+test('rooms, children ages and ride times go into the request', () => {
+  const b = tripBody({ ...base, adults: 3, children: 2, childAges: [5, 9], rooms: 2, leaveAt: '16:00', stops: [base.stops[0]!, { ...base.stops[1]!, rideAt: '07:00' }] });
+  assert.deepEqual(b.childAges, [5, 9]);
+  assert.equal(b.stays[0]!.rooms, 2);
+  assert.equal(b.rides[1]!.at, '07:00');
+  assert.equal(b.rides[2]!.at, '16:00');
+  assert.equal(suggestRooms(5), 3);
+});
+
+test('the fallback towns match the site planner towns', () => {
+  const src = readFileSync(new URL('../../web/lib/towns.ts', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf('export const TOWNS'), src.indexOf('} as const'));
+  const ids = [...block.matchAll(/^  ([a-z]+): \{/gm)].map((m) => m[1]);
+  assert.deepEqual(PLANNER_PLACES.map((p) => p.id), ids);
 });

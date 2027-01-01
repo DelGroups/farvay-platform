@@ -29,7 +29,7 @@ export function uuid(): string {
   });
 }
 
-type Opts = { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; idempotencyKey?: string; signal?: AbortSignal };
+type Opts = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; idempotencyKey?: string; signal?: AbortSignal };
 
 /** Calls the public API with the session as a bearer token. Every write carries an Idempotency-Key, so a retry never books twice. */
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {

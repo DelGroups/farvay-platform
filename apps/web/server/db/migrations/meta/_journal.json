@@ -334,8 +334,15 @@
     {
       "idx": 47,
       "version": "7",
-      "when": 1798812710547,
-      "tag": "0047_trip_sharing",
+      "when": 1798812633224,
+      "tag": "0047_driver_position",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798813693239,
+      "tag": "0048_trip_sharing",
       "breakpoints": true
     }
   ]
