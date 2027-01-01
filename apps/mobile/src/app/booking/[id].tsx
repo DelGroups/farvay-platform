@@ -96,6 +96,7 @@ export default function BookingScreen() {
                 {ride.pin ? (
                   <Note tone="gold">{`Your pickup code is ${ride.pin.split('').join(' ')}. Tell it to the driver when you get in, so you know it is the right car.`}</Note>
                 ) : null}
+                <SoftButton label={`Message ${ride.driver}`} icon="msg" primary onPress={() => router.push(`/chat/${b.id}`)} />
                 <SoftButton label="Share this ride" icon="share" onPress={() => Share.share({ message: `My Ride2Room ride ${b.ref}: ${data?.request?.trip ?? ''}. Driver ${ride.driver}, ${ride.car.model}, plate ${ride.car.plate}.` })} />
                 <View style={[s.row, { gap: 8 }]}>
                   <Icon name="shield" size={18} color={C.ok} />

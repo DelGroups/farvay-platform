@@ -1,9 +1,9 @@
 import * as Linking from 'expo-linking';
-import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Platform, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { TextInput, View } from 'react-native';
 import { useAskLocation } from '@/components/Ask';
+import { useSharePosition } from '@/lib/sharePosition';
 import { RideMap } from '@/components/RideMap';
 import { Badge, Card, Chip, Hair, Icon, MainButton, Note, Screen, SoftButton, T, TopBar, s } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -39,27 +39,7 @@ export default function DriverJob() {
 
   // Between "on the way" and pickup, the phone sends where it is every 10 seconds (only the newest reading is kept).
   const sharing = step === 'on_way' || step === 'arrived';
-  useEffect(() => {
-    if (!sharing || Platform.OS === 'web') return;
-    let sub: Location.LocationSubscription | null = null;
-    let cancelled = false;
-    let last = 0;
-    ask().then(async (ok) => {
-      if (!ok || cancelled) return;
-      const w = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 10_000, distanceInterval: 20 }, (p) => {
-        if (Date.now() - last < 9_000) return;
-        last = Date.now();
-        api(`/api/v1/partner/bookings/${id}/ride/position`, { method: 'POST', body: { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.min(100_000, p.coords.accuracy ?? 50) } }).catch(() => {});
-      });
-      // The screen may have closed while the watch was starting: stop it at once.
-      if (cancelled) w.remove();
-      else sub = w;
-    });
-    return () => {
-      cancelled = true;
-      sub?.remove();
-    };
-  }, [sharing, id, ask]);
+  useSharePosition(sharing, `/api/v1/partner/bookings/${id}/ride/position`, ask);
 
   async function call(path: string, body: unknown) {
     setBusy(true);
@@ -139,6 +119,7 @@ export default function DriverJob() {
                     <SoftButton label="Waze" icon="nav" onPress={() => openNav('waze', step === 'on_board' ? (r.to ?? r.from) : r.from)} style={{ flex: 1 }} />
                   </View>
                 ) : null}
+                {b.status === 'paid' || b.status === 'completed' ? <SoftButton label="Message the traveller" icon="msg" onPress={() => router.push({ pathname: '/driver/chat/[id]', params: { id: b.id, name: (b.passenger.name ?? '').trim().split(/\s+/)[0] || '' } })} /> : null}
                 {b.passenger.phone ? <SoftButton label="Call the traveller" icon="phone" onPress={() => Linking.openURL(`tel:${b.passenger.phone!.replace(/[^\d+]/g, '')}`)} /> : null}
                 {step === 'arrived' ? (
                   <Card style={{ padding: 16, gap: 10 }}>

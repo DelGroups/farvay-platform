@@ -27,6 +27,9 @@ npm run export:driver     # web build in dist-driver/
 
 It signs in with the company's work email (partner team) and uses the partner API: new requests with a countdown, price with the
 bags confirmed first, booked rides, give a ride to a driver and car, the ride steps with the traveller's 4-digit code, money (owner only).
+A team member with the **driver** role, once the office links their sign-in to their driver name, sees only "Your rides"
+(`/api/v1/partner/driver/rides`) and moves only those rides. Traveller and driver chat about a paid ride
+(`/api/v1/bookings/{id}/messages`); phone numbers stay hidden.
 
 The app talks to `extra.apiBase` in `app.json` (https://ride2room.com). Everything runs inside the free Expo Go app:
 no native code of our own yet.
@@ -49,6 +52,5 @@ no native code of our own yet.
 
 Push from the server (needs `POST /api/v1/me/devices` and the Expo account; reminders are local notifications for now), our own
 store builds (need Apple and Google developer accounts), Google Maps keys (Expo Go shows Apple Maps on iPhone), in-app walking
-directions (Navigation SDK), ride chat (waits for the site's messages endpoint), the driver's own sign-in (today the driver uses the
-company's partner email), Apple and Google sign-in (keys), and Community (waits for the social API). Pay in the car and Apple Pay show
+directions (Navigation SDK), chat translation and push for new messages, a linking control for drivers in the partner panel (design), Apple and Google sign-in (keys), and Community (waits for the social API). Pay in the car and Apple Pay show
 as "comes with the payment provider".

@@ -1,4 +1,6 @@
+import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/tabs';
+import { useIsDriver } from '@/lib/driver';
 import { TabBar, type Tabs as TabList } from '@/components/TabBar';
 
 const DRIVER_TABS: TabList = {
@@ -9,6 +11,9 @@ const DRIVER_TABS: TabList = {
 };
 
 export default function DriverTabs() {
+  // A linked driver has no company screens (requests, prices, money): only their own rides.
+  const isDriver = useIsDriver();
+  if (isDriver) return <Redirect href="/driver/mine" />;
   return (
     <Tabs screenOptions={{ headerShown: false }} tabBar={(p) => <TabBar {...p} tabs={DRIVER_TABS} />}>
       <Tabs.Screen name="index" options={{ title: 'Home' }} />
