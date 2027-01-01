@@ -30,12 +30,8 @@ export default function TicketScreen() {
       const r = await api<{ order: TicketOrder }>(`/api/v1/tickets/orders/${id}`);
       setOrder(r.order);
       setErr(null);
-      if (r.order.status !== 'paid') {
-        // Refunded, cancelled or ended: no valid-looking code may stay on the phone.
-        await forgetOrder(r.order.id);
-        setSaved([]);
-        return;
-      }
+      // The server gives a code only for a ticket that still lets you in. Keep exactly those, per ticket,
+      // so a part-refunded order keeps its valid codes and a refunded or ended one keeps none.
       const paid = r.order.tickets.filter((t) => t.code);
       const list = paid.map((t) => ({ userId, orderId: r.order.id, ref: r.order.ref, place: t.place.name, placeId: t.place.id, day: t.day, time: t.time, people: t.people, code: t.code!, savedAt: new Date().toISOString() }));
       await forgetOrder(r.order.id);
