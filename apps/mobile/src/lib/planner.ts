@@ -20,15 +20,20 @@ export const PLANNER_PLACES: { id: string; name: string }[] = [
 ];
 export const placeName = (id: string) => (id === 'gyd' ? 'Baku airport' : (PLANNER_PLACES.find((p) => p.id === id)?.name ?? id));
 
-export type Stop = { town: string; nights: number; hotel: boolean; level: 'low' | 'mid' | 'top' };
+/** `rideAt`: when the car leaves for this stop (from the stop before). */
+export type Stop = { town: string; nights: number; hotel: boolean; level: 'low' | 'mid' | 'top'; rideAt?: string };
 export type PlanForm = {
   start: string;
   adults: number;
   children: number;
+  /** One age per child, for the hotels. */
+  childAges: number[];
+  rooms: number;
   stops: Stop[];
   arrive: boolean;
   arriveAt: string;
   leave: boolean;
+  leaveAt: string;
   car: 'sedan' | 'suv' | 'van';
   level: 'economy' | 'comfort' | 'premium';
   luggage: { cabin: number; medium: number; large: number; xl: number };
@@ -41,17 +46,18 @@ export function tripBody(f: PlanForm) {
   let day = f.start;
   f.stops.forEach((s, i) => {
     const from = i === 0 ? (f.arrive ? 'gyd' : null) : f.stops[i - 1]!.town;
-    if (from && from !== s.town) rides.push({ from, to: s.town, day, at: i === 0 ? f.arriveAt : '10:00' });
+    if (from && from !== s.town) rides.push({ from, to: s.town, day, at: i === 0 ? f.arriveAt : (s.rideAt ?? '10:00') });
     const out = addDays(day, s.nights);
-    if (s.hotel) stays.push({ town: s.town, checkIn: day, checkOut: out, level: s.level, rooms: 1 });
+    if (s.hotel) stays.push({ town: s.town, checkIn: day, checkOut: out, level: s.level, rooms: f.rooms });
     day = out;
   });
   const last = f.stops[f.stops.length - 1];
-  if (f.leave && last) rides.push({ from: last.town, to: 'gyd', day, at: '10:00' });
+  if (f.leave && last) rides.push({ from: last.town, to: 'gyd', day, at: f.leaveAt });
   const anyRide = rides.length > 0;
   return {
     adults: f.adults,
     children: f.children,
+    ...(f.children ? { childAges: f.childAges.slice(0, f.children) } : {}),
     car: f.car,
     level: f.level,
     ...(anyRide ? { luggage: { ...f.luggage, special: [] } } : {}),
@@ -72,3 +78,7 @@ export type Places = {
 export const roadOf = (p: Places | null, a: string, b: string) => p?.roads.find((r) => (r.from === a && r.to === b) || (r.from === b && r.to === a)) ?? null;
 /** "3 h 20 min", "50 min". */
 export const driveWords = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`);
+
+/** Rooms we suggest first: two people to a room. The traveller can change it. */
+export const suggestRooms = (adults: number) => Math.min(4, Math.max(1, Math.ceil(adults / 2)));
+export const RIDE_TIMES = ['07:00', '10:00', '13:00', '16:00', '19:00'] as const;

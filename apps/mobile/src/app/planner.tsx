@@ -6,7 +6,7 @@ import { api, uuid } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { bakuIso, dayLabel } from '@/lib/format';
 import { addDays } from '@/lib/hotels';
-import { driveWords, placeName, planEnd, PLANNER_PLACES, roadOf, tripBody, type PlanForm, type Places, type Stop } from '@/lib/planner';
+import { driveWords, placeName, planEnd, PLANNER_PLACES, RIDE_TIMES, roadOf, suggestRooms, tripBody, type PlanForm, type Places, type Stop } from '@/lib/planner';
 import { C, R } from '@/lib/theme';
 import { useApi } from '@/lib/useApi';
 import { useSignedIn } from '@/lib/useSignedIn';
@@ -32,15 +32,19 @@ export default function Planner() {
     start: addDays(today, 14),
     adults: 2,
     children: 0,
+    childAges: [],
+    rooms: 1,
     stops: [{ town: 'baku', nights: 2, hotel: true, level: 'mid' }],
     arrive: true,
     arriveAt: '13:00',
     leave: true,
+    leaveAt: '10:00',
     car: 'sedan',
     level: 'comfort',
     luggage: { cabin: 0, medium: 0, large: 0, xl: 0 },
   });
   const [bagsSaid, setBagsSaid] = useState(false);
+  const [roomsTouched, setRoomsTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const key = useRef<{ body: string; key: string } | null>(null);
@@ -100,9 +104,21 @@ export default function Planner() {
       </ScrollView>
 
       <Card style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
-        <Stepper label="Adults" value={f.adults} min={1} max={7 - f.children} onChange={(n) => set({ adults: n })} />
+        <Stepper label="Adults" value={f.adults} min={1} max={7 - f.children} onChange={(n) => set({ adults: n, ...(roomsTouched ? {} : { rooms: suggestRooms(n) }) })} />
         <Hair />
-        <Stepper label="Children" value={f.children} min={0} max={Math.min(6, 7 - f.adults)} onChange={(n) => set({ children: n })} />
+        <Stepper label="Children" value={f.children} min={0} max={Math.min(6, 7 - f.adults)} onChange={(n) => set({ children: n, childAges: Array.from({ length: n }, (_, k) => f.childAges[k] ?? 8) })} />
+        {f.childAges.map((age, k) => (
+          <View key={k}>
+            <Hair />
+            <Stepper label={`Child ${k + 1}, age`} note="Hotels price by age" value={age} min={0} max={17} onChange={(n) => set({ childAges: f.childAges.map((a, j) => (j === k ? n : a)) })} />
+          </View>
+        ))}
+        {body.stays.length ? (
+          <>
+            <Hair />
+            <Stepper label="Hotel rooms" note="Each room needs an adult" value={f.rooms} min={1} max={Math.min(4, f.adults)} onChange={(n) => { setRoomsTouched(true); set({ rooms: n }); }} />
+          </>
+        ) : null}
       </Card>
 
       <T size={17} w={600} a11y="header">Your route</T>
@@ -136,6 +152,14 @@ export default function Planner() {
                 </Pressable>
               ) : null}
             </View>
+            {i > 0 ? (
+              <View style={[s.row, { gap: 6, flexWrap: 'wrap', alignItems: 'center' }]}>
+                <T size={13} color={C.muted}>Car leaves at</T>
+                {RIDE_TIMES.map((t) => (
+                  <Chip key={t} label={t} on={(st.rideAt ?? '10:00') === t} onPress={() => setStop(i, { rideAt: t })} />
+                ))}
+              </View>
+            ) : null}
             <Stepper label="Nights" value={st.nights} min={1} max={14} onChange={(n) => setStop(i, { nights: n })} />
             <View style={[s.row, { gap: 8, flexWrap: 'wrap' }]}>
               <Chip label={st.hotel ? 'Hotel wanted' : 'No hotel needed'} icon={st.hotel ? 'check' : undefined} on={st.hotel} onPress={() => setStop(i, { hotel: !st.hotel })} />
@@ -154,6 +178,13 @@ export default function Planner() {
         ))}
       </View>
       <Chip label={f.leave ? `Back to the airport on ${dayLabel(planEnd(f))}` : 'I don’t need a ride back to the airport'} icon={f.leave ? 'check' : undefined} on={f.leave} onPress={() => set({ leave: !f.leave })} />
+      {f.leave ? (
+        <View style={[s.row, { gap: 8, flexWrap: 'wrap' }]}>
+          {RIDE_TIMES.map((t) => (
+            <Chip key={t} label={t} on={f.leaveAt === t} onPress={() => set({ leaveAt: t })} />
+          ))}
+        </View>
+      ) : null}
 
       {body.rides.length ? (
         <>
