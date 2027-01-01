@@ -957,7 +957,7 @@
         const c = q && CARS.find((x) => x.id === q.car);
         return q && c ? { az: q.az, c, rule: q.rule } : null;
       },
-      won: OFFERS.filter((o) => o.status === 'taken').slice(0, 10).map((o) => [trip(o.request), `Booked, ${shortDay(o.request.pickupAt)}`, String(o.total)]),
+      won: OFFERS.filter((o) => o.status === 'taken').slice(0, 10).map((o) => [trip(o.request), `Booked, ${shortDay(o.request.pickupAt)}${o.wholeTrip ? ', part of a whole trip' : ''}`, String(o.total)]),
       lost: OFFERS.filter((o) => o.status === 'expired').slice(0, 10).map((o) => [trip(o.request), 'Not chosen, or the time ran out', String(o.total)]),
     };
     if (REVS) {
