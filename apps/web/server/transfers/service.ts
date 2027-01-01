@@ -1,5 +1,5 @@
 import { NOW_ASK_MS, NOW_ETA_MINUTES, NOW_FREE_CANCEL_MS } from '@/lib/ride-now';
-import { and, asc, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { capacityOf, CARS, CLASSES, findRoad, LEVELS, luggagePieces, overCapacity, price as fixedPrice, SPECIAL_ITEMS, type CapacityTable, type CarType, type Level, type SpecialItem } from '@/lib/transfers';
 import type { Db } from '../db';
@@ -391,7 +391,8 @@ export async function listOffers(db: Db, userId: string, requestId: string, now 
     .select({ o: offer, p: provider })
     .from(offer)
     .innerJoin(provider, eq(offer.providerId, provider.id))
-    .where(and(eq(offer.requestId, r.id), lte(offer.visibleAt, now)))
+    // A part's share of a whole-way price (ADR 0040) is chosen on the trip plan, not alone here.
+    .where(and(eq(offer.requestId, r.id), lte(offer.visibleAt, now), isNull(offer.wayOfferId)))
     .orderBy(asc(offer.totalMinor));
   const all = await db.select({ id: offer.id }).from(offer).where(eq(offer.requestId, r.id));
   return {
@@ -404,7 +405,7 @@ export async function listOffers(db: Db, userId: string, requestId: string, now 
 /* ---------- Bookings ---------- */
 
 /** Takes an offer: the price is held for the customer for 15 minutes while they pay. */
-export async function holdOffer(db: Db, userId: string, offerId: string, input: z.infer<typeof HoldInput>, now = new Date()) {
+export async function holdOffer(db: Db, userId: string, offerId: string, input: z.infer<typeof HoldInput>, now = new Date(), opts: { wayPart?: boolean } = {}) {
   const holdMinutes = await getSetting<number>(db, 'transfer.hold_minutes');
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -421,6 +422,8 @@ export async function holdOffer(db: Db, userId: string, offerId: string, input: 
     if (r.status !== 'open') throw new ApiError(409, 'request_not_open', `This request is ${r.status}.`);
     if (o.status !== 'active') throw new ApiError(409, 'offer_taken', 'This offer is no longer free. Choose another one.');
     if (o.expiresAt <= now) throw new ApiError(409, 'offer_expired', 'This offer has expired. Choose another one.');
+    if (o.wayOfferId && !opts.wayPart)
+      throw new ApiError(409, 'way_part', 'This price is part of one company’s price for the whole way. Take it on your trip plan, with the other parts.');
 
     // Free an earlier hold on this offer that ran out.
     const live = await tx

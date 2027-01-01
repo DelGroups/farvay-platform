@@ -23,6 +23,8 @@ const town = z.enum(Object.keys(TOWNS) as [string, ...string[]]);
 const place = z.enum(['gyd', ...Object.keys(TOWNS)] as [string, ...string[]]);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A date like 2027-03-12');
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A time like 09:30');
+/** The planner's own name for a part (ADR 0040): r0 a ride, d0.1 a driver for a day, t0.1 a day out, h0 a hotel. */
+const partKey = z.string().regex(/^[rdth]\d{1,2}(\.\d{1,2})?$/, 'A part name like r0 or d1.2').optional();
 
 export const TripInput = z
   .object({
@@ -35,7 +37,7 @@ export const TripInput = z
     level: z.enum(['economy', 'comfort', 'premium']).default('economy'),
     luggage: LuggageInput.optional(),
     rides: z
-      .array(z.object({ from: place, to: place, day, at: time.default('10:00') }).strict())
+      .array(z.object({ from: place, to: place, day, at: time.default('10:00'), k: partKey }).strict())
       .max(12)
       .default([]),
     /**
@@ -53,14 +55,20 @@ export const TripInput = z
             hours: z.union([z.literal(2), z.literal(4), z.literal(8), z.literal(10)]).default(8),
             /** A day out leaves the town (the default, as before); a driver for a day inside the town stays in it. */
             outsideCity: z.boolean().default(true),
+            k: partKey,
           })
           .strict(),
       )
       .max(20)
       .default([]),
     /** Nights in a town: which kind of hotel and how many rooms. */
+    /** The plan's own address on the planner page, so "My trips" opens this plan with its offers (ADR 0040). */
+    addr: z
+      .string()
+      .regex(/^plan--[A-Za-z0-9._~-]{1,800}$/)
+      .optional(),
     stays: z
-      .array(z.object({ town, checkIn: day, checkOut: day, level: z.enum(['low', 'mid', 'top']).default('mid'), rooms: z.number().int().min(1).max(4).default(1) }).strict())
+      .array(z.object({ town, checkIn: day, checkOut: day, level: z.enum(['low', 'mid', 'top']).default('mid'), rooms: z.number().int().min(1).max(4).default(1), k: partKey }).strict())
       .max(10)
       .default([]),
   })
@@ -153,7 +161,10 @@ export async function createTrip(db: Db, userId: string, input: TripInput, now =
     const plan: TripPlan = {
       rides: input.rides,
       dayTrips: input.dayTrips,
-      stays: stays.map(({ town: tw, checkIn, checkOut, level, rooms }, i) => ({ town: tw, checkIn, checkOut, level, rooms, priceRequestId: stayIds[i]! })),
+      stays: stays.map(({ town: tw, checkIn, checkOut, level, rooms, k }, i) => ({ town: tw, checkIn, checkOut, level, rooms, priceRequestId: stayIds[i]!, k: k ?? null })),
+      // The planner's part names, so offers land on the right row of the plan (ADR 0040).
+      addr: input.addr ?? null,
+      keys: Object.fromEntries([...input.rides, ...input.dayTrips].map((x, i) => [rideIds[i]!, x.k ?? null]).filter(([, k]) => k)),
       car: input.car,
       level: input.level,
       luggage: input.luggage ?? null,
@@ -167,10 +178,12 @@ export async function createTrip(db: Db, userId: string, input: TripInput, now =
   });
 }
 
-type TripPlan = {
+export type TripPlan = {
   rides: TripInput['rides'];
   dayTrips: TripInput['dayTrips'];
-  stays: { town: string; checkIn: string; checkOut: string; level: string; rooms: number; priceRequestId: string | null }[];
+  stays: { town: string; checkIn: string; checkOut: string; level: string; rooms: number; priceRequestId: string | null; k?: string | null }[];
+  keys?: Record<string, string>;
+  addr?: string | null;
   car: string;
   level: string;
   luggage: unknown;
@@ -209,6 +222,8 @@ export async function getTrip(db: Db, userId: string, id: string, now = new Date
     adults: t.adults,
     children: t.children,
     createdAt: t.createdAt.toISOString(),
+    /** The plan on the planner page, with every part's offers to choose (ADR 0040). */
+    links: { plan: `/plan?trip=${t.id}${plan.addr ? `#${plan.addr}` : ''}`, offers: `/api/v1/trips/${t.id}/offers` },
     rides: reqs
       .sort((a, b) => a.pickupAt.getTime() - b.pickupAt.getTime())
       .map((r) => ({
