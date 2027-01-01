@@ -4,7 +4,8 @@
 // position stays in the browser and is never sent to Ride2Room. It never follows the visitor or navigates live. Refused,
 // unknown or outside Baku: the way from Fountains Square, as before. With a Google Maps browser key the map is Google's,
 // with Google's walking line; without it the map is the OpenStreetMap stand-in with the OSRM walk (from a visitor's own
-// spot the stand-in has no street route, so it draws a straight dashed line and says so).
+// spot the stand-in has no street route, so it draws a straight dashed line and says so). The visitor can also search
+// a start in the "Start from" box (Del, 2027-01-01): a place on the map, or, with Google, any address Google finds.
 (() => {
   const D = window.BAKU_MAP;
   if (!D) return;
@@ -25,7 +26,7 @@
   const chips = $('.chips');
   const byId = Object.fromEntries(D.places.map((p) => [p.id, p]));
   const layers = { sight: true, eat: true, move: true, need: false, shop: false };
-  const st = { sel: null, dir: false, cx: 0, cy: 0, S: 0.5, me: null, asked: 0, wait: false };
+  const st = { sel: null, dir: false, cx: 0, cy: 0, S: 0.5, me: null, origin: null, asked: 0, wait: false };
   let google = null;
 
   const phone = () => matchMedia('(max-width:899px)').matches;
@@ -48,13 +49,20 @@
     return 12742000 * Math.asin(Math.sqrt(h));
   };
   const BAKU_KM = 25; // farther than this from the old city: not in Baku now
-  // The visitor's own way, when known: a straight line from their spot to the place on the stand-in.
+  // Where the way starts: the visitor ('You'), a place they searched, or Fountains Square when neither is known.
+  // A start with a walk worked out in advance (Fountains Square, Icherisheher metro) uses that walk and its steps;
+  // any other start gets a straight dashed line on the stand-in.
+  const FOUNTAINS = { label: FROM.me, at: D.meAt, walk: 'me' };
+  const originOf = () => st.origin || (st.me ? { label: 'You', at: st.me, walk: null } : FOUNTAINS);
+  const walkFor = (o, id) => (o.walk ? routeOf(id, o.walk) : null);
   const myWay = (id) => {
     const p = byId[id];
-    if (!st.me || !p || !p.lat) return null;
-    return { mine: true, p: [[geo.x(st.me[1]), geo.y(st.me[0])], [p.x, p.y]] };
+    const o = originOf();
+    if (walkFor(o, id) || !o.at || !p || !p.lat) return null;
+    return { mine: true, p: [[geo.x(o.at[1]), geo.y(o.at[0])], [p.x, p.y]] };
   };
-  const wayNow = (id) => (st.dir && !st.wait ? myWay(id) || routeOf(id, 'me') : null);
+  const wayNow = (id) => (st.dir && !st.wait ? myWay(id) || walkFor(originOf(), id) || routeOf(id, 'me') : null);
+  const STARTS = [FOUNTAINS, ...D.places.filter((p) => p.lat).map((p) => ({ label: p.id === 'metro1' ? 'Icherisheher metro' : p.n, at: [p.lat, p.lon], walk: p.id === 'metro1' ? 'metro1' : null, id: p.id }))];
   const scr = (x, y) => {
     const { w, h } = size();
     return [w / 2 + (x + O - st.cx) * st.S, h / 2 + (y + O - st.cy) * st.S];
@@ -122,7 +130,8 @@
     if (r) {
       const [x, y] = scr(r.p[0][0], r.p[0][1]);
       startEl.style.transform = `translate(${x}px,${y}px)`;
-      startEl.lastChild.textContent = r.mine ? 'You' : FROM.me;
+      startEl.lastChild.textContent = originOf().label;
+      startEl.lastChild.hidden = !!originOf().id; // a place as the start already shows its own name
     }
   }
 
@@ -167,15 +176,19 @@
     const art = st.sel && $(`#place-${st.sel}`);
     if (!art) return;
     const mine = myWay(st.sel);
-    $$('[data-way]', art).forEach((w) => w.classList.toggle('on', !mine && !st.wait && w.dataset.way === 'me'));
+    const o = originOf();
+    const walk = walkFor(o, st.sel) ? o.walk : 'me';
+    $$('[data-way]', art).forEach((w) => w.classList.toggle('on', !mine && !st.wait && w.dataset.way === walk));
+    const box = $('.startbox input', art);
+    if (box && document.activeElement !== box) box.value = st.wait ? '' : o.label === 'You' ? 'Where you are' : o.label;
     const here = $('.here', art);
     if (!here) return;
     const p = byId[st.sel];
     if (mine) {
-      const m = metresBetween(st.me, [p.lat, p.lon]);
+      const m = metresBetween(o.at, [p.lat, p.lon]);
       const walk = Math.max(1, Math.round((m * 1.3) / 80)); // streets are longer than the straight line; 80 m a minute
       const dist = m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`;
-      here.innerHTML = `<span class="pill">About ${walk} min walk</span> <span class="muted">from where you are, ${dist} in a straight line</span>`
+      here.innerHTML = `<span class="pill">About ${walk} min walk</span> <span class="muted">from ${o.label === 'You' ? 'where you are' : o.label.replace(/[&<>"]/g, '')}, ${dist} in a straight line</span>`
         + (google ? '' : '<span class="muted small">The dashed line points the way; follow the streets towards the pin.</span>');
     } else here.textContent = note || '';
     here.hidden = !here.textContent;
@@ -188,6 +201,7 @@
   // Asked once per press of Directions, never followed: the browser gives one position and forgets it here.
   function findMe(d) {
     const n = ++st.asked;
+    st.origin = null;
     const done = (note) => {
       if (n !== st.asked || !d.open || d.closest('.place')?.dataset.id !== st.sel) return;
       st.wait = false;
@@ -209,7 +223,7 @@
         st.me = null;
         done(NOTE.no);
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
     );
   }
 
@@ -234,6 +248,89 @@
       paint();
     }),
   );
+  // "Start from": pick a place from the list (or, with Google, an address), or go back to where you are.
+  function useStart(o) {
+    st.asked++; // a position still on its way no longer counts
+    st.wait = false;
+    st.origin = o;
+    showWay(o ? '' : NOTE.no);
+    const r = wayNow(st.sel);
+    if (r) fit(r);
+    paint();
+  }
+  // The start box works like a map search: type, see matching places, pick one (arrows and Enter work too).
+  const norm = (v) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const subOf = (o) => (o.id ? byId[o.id].sub : 'City centre');
+  $$('.startbox').forEach((f) => {
+    f.hidden = false;
+    const input = $('input', f);
+    const list = $('.sug', f);
+    let hits = [];
+    let at = -1;
+    const close = () => {
+      list.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+      at = -1;
+    };
+    const show = () => {
+      const v = norm(input.value);
+      // Names first (start of the name, then a word in it), then places whose description matches.
+      const score = (o) => {
+        const n = norm(o.label);
+        if (n.startsWith(v)) return 0;
+        if (n.split(' ').some((w, i, ws) => ws.slice(i).join(' ').startsWith(v))) return 1;
+        return norm(subOf(o)).split(' ').some((w, i, ws) => ws.slice(i).join(' ').startsWith(v)) ? 2 : 9;
+      };
+      hits = v ? STARTS.filter((o) => o.id !== st.sel).map((o) => [score(o), o]).filter(([k]) => k < 9).sort((a, b) => a[0] - b[0]).map(([, o]) => o).slice(0, 6) : [];
+      list.innerHTML = hits.length
+        ? hits.map((o, i) => `<li role="option" id="${list.id}-${i}" aria-selected="${i === at}" data-i="${i}">${o.label.replace(/[&<>"]/g, '')}<span>${subOf(o).replace(/[&<>"]/g, '')}</span></li>`).join('')
+        : v ? '<li role="option" aria-disabled="true" aria-selected="false">No place by that name on this map</li>' : '';
+      list.hidden = !list.innerHTML;
+      input.setAttribute('aria-expanded', String(!list.hidden));
+      if (at >= 0) input.setAttribute('aria-activedescendant', `${list.id}-${at}`);
+      else input.removeAttribute('aria-activedescendant');
+    };
+    const pick = (o) => {
+      close();
+      input.value = o.label;
+      useStart(o);
+    };
+    f.addEventListener('submit', (e) => e.preventDefault());
+    input.addEventListener('input', () => {
+      if (input.dataset.google === '1') return; // Google's own search shows its own list
+      at = -1;
+      show();
+    });
+    input.addEventListener('keydown', (e) => {
+      if (input.dataset.google === '1') return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!hits.length) return show();
+        at = (at + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length;
+        show();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (hits.length) pick(hits[Math.max(0, at)]);
+      } else if (e.key === 'Escape') close();
+    });
+    list.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the focus in the box
+    list.addEventListener('click', (e) => {
+      const li = e.target.closest('[data-i]');
+      if (li) pick(hits[Number(li.dataset.i)]);
+    });
+    input.addEventListener('blur', () => setTimeout(close, 100));
+    $('[data-me]', f).addEventListener('click', () => {
+      close();
+      input.value = '';
+      const d = f.closest('details');
+      st.me = null;
+      showWay(NOTE.wait);
+      findMe(d);
+      paint();
+    });
+  });
+
   $$('.back').forEach((a) =>
     a.addEventListener('click', (e) => {
       e.preventDefault();
@@ -325,10 +422,24 @@
       const dir = new g.DirectionsRenderer({ map, suppressMarkers: false, preserveViewport: false, polylineOptions: { strokeColor: '#F5AB1E', strokeWeight: 6 } });
       const svc = new g.DirectionsService();
       google = { map, marks, dir, svc, g, key: '' };
+      // With Google, the start box also finds any address in Baku, and the page says Google gets the start.
+      $$('.later').forEach((el) => (el.textContent += ' With this map, your browser sends the start to Google Maps to draw the way.'));
+      if (g.places) {
+        const bounds = new g.LatLngBounds({ lat: 40.3, lng: 49.7 }, { lat: 40.5, lng: 50.0 });
+        $$('.startbox input').forEach((input) => {
+          input.dataset.google = '1';
+          const ac = new g.places.Autocomplete(input, { bounds, strictBounds: true, fields: ['geometry', 'name'] });
+          ac.addListener('place_changed', () => {
+            const pl = ac.getPlace();
+            const loc = pl && pl.geometry && pl.geometry.location;
+            if (loc) useStart({ label: pl.name || 'Your start', at: [loc.lat(), loc.lng()], walk: null });
+          });
+        });
+      }
       route();
     };
     const s = document.createElement('script');
-    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(D.googleKey)}&callback=__r2rMap&loading=async`;
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(D.googleKey)}&libraries=places&callback=__r2rMap&loading=async`;
     s.async = true;
     document.head.append(s);
   }
@@ -336,7 +447,7 @@
     const { map, marks, dir, svc, g } = google;
     marks.forEach(([p, m]) => m.setVisible(st.sel ? st.sel === p.id || (p.g === 'sight' && layers.sight) : !!layers[p.g]));
     const p = st.sel && byId[st.sel];
-    const key = p && st.dir && !st.wait ? `${st.me ? st.me.join(',') : 'me'}>${p.id}` : p ? `place>${p.id}` : '';
+    const key = p && st.dir && !st.wait ? `${originOf().at.join(',')}>${p.id}` : p ? `place>${p.id}` : '';
     if (key === google.key) return;
     google.key = key;
     if (!p || !p.lat || !st.dir || st.wait) {
@@ -345,7 +456,7 @@
       else if (p.lat) map.panTo({ lat: p.lat, lng: p.lon });
       return;
     }
-    const start = st.me ? { lat: st.me[0], lng: st.me[1] } : { lat: D.meAt[0], lng: D.meAt[1] };
+    const start = { lat: originOf().at[0], lng: originOf().at[1] };
     svc.route({ origin: start, destination: { lat: p.lat, lng: p.lon }, travelMode: g.TravelMode.WALKING }, (res, ok) => {
       if (ok === 'OK' && google.key === key) dir.setDirections(res);
     });

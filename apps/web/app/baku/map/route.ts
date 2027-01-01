@@ -11,6 +11,7 @@ export const dynamic = 'force-static';
 const IC: Record<string, string> = {
   tower: 'M5 21h14M8 21V9l-1.5-4h11L16 9v12M10.5 21v-4a1.5 1.5 0 0 1 3 0v4M8 9h8',
   museum: 'M3 9.5l9-5.5 9 5.5v1.5H3zM6 11v7M10 11v7M14 11v7M18 11v7M3 20h18',
+  me: 'M12 2v3M12 19v3M2 12h3M19 12h3M12 7a5 5 0 1 0 0 10a5 5 0 0 0 0-10z',
   view: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
   metro: 'M5 18V6l7 8 7-8v12',
   bus: 'M6 4h12a2 2 0 0 1 2 2v10H4V6a2 2 0 0 1 2-2zM4 11h16M8 16v3M16 16v3',
@@ -49,7 +50,7 @@ function article(p: MapPlace) {
     .filter((w): w is readonly [keyof typeof FROM, NonNullable<typeof r>] => !!w[1]);
   const walk = ways.length
     ? `<details class="dir"><summary>${icon('walk', 18)}Directions</summary><section class="way" aria-labelledby="w-${p.id}"><h3 id="w-${p.id}">The way there, on foot</h3>${
-        '<p class="here" role="status" hidden></p>'
+        `<form class="startbox" role="search" hidden><label for="s-${p.id}">Start from</label><div class="row2"><div class="combo"><input id="s-${p.id}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="sug-${p.id}" autocomplete="off" placeholder="Search a place"><ul class="sug" id="sug-${p.id}" role="listbox" aria-label="Places to start from" hidden></ul></div><button type="button" data-me>${icon('me', 16)}Where I am</button></div></form><p class="here" role="status" hidden></p>`
       }${ways
         .map(
           ([from, w], i) =>
@@ -95,7 +96,7 @@ h3{margin:0;font-size:20px;line-height:26px;font-weight:650;letter-spacing:-.015
 .from button{flex:1;min-height:44px;padding:4px 6px;border-radius:20px;font-weight:600;font-size:14px;line-height:18px}.from button[aria-checked=true]{background:#fff;box-shadow:0 1px 2px rgba(11,27,63,.1),0 4px 12px rgba(11,27,63,.1)}
 .walk{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pill{padding:4px 12px;border-radius:14px;background:#FEF1D6;color:#7F5200;font-weight:600}
 .steps{margin:0;padding:0;list-style:none}.steps li{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 0;border-top:1px solid var(--line)}.steps li span:first-of-type{flex:1}
-.later{padding:14px 16px;border-radius:20px;background:var(--sunken)}.here{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.here .small{flex-basis:100%;font-size:14px}
+.later{padding:14px 16px;border-radius:20px;background:var(--sunken)}.startbox{display:flex;flex-direction:column;gap:6px}.startbox label{font-weight:600;font-size:14px}.startbox .row2{display:flex;gap:8px}.combo{position:relative;flex:1;min-width:0}.sug{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;margin:0;padding:6px;list-style:none;border-radius:20px;background:#fff;box-shadow:0 2px 6px rgba(11,27,63,.12),0 12px 32px rgba(11,27,63,.16);max-height:300px;overflow:auto}.sug li{display:flex;flex-direction:column;justify-content:center;min-height:48px;padding:4px 12px;border-radius:14px;cursor:pointer}.sug li span{font-size:13px;color:var(--muted)}.sug li[aria-selected=true],.sug li:hover{background:var(--sunken)}.startbox input{width:100%;min-width:0;min-height:48px;padding:0 16px;border:0;border-radius:24px;background:#fff;box-shadow:0 1px 2px rgba(11,27,63,.08),0 4px 12px rgba(11,27,63,.08);font:inherit}.startbox input[aria-invalid=true]{box-shadow:inset 0 0 0 2px #B42318}.startbox button{display:flex;align-items:center;gap:6px;min-height:48px;padding:0 14px;border-radius:24px;background:#E7ECF6;font-weight:600;white-space:nowrap}.here{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.here .small{flex-basis:100%;font-size:14px}
 footer{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;line-height:19px}footer p+p{margin-top:6px}
 #map{flex:1;position:relative;overflow:hidden;background:#EDF0F4}
 .stage{position:absolute;inset:0;touch-action:none;user-select:none;cursor:grab}.stage.drag{cursor:grabbing}

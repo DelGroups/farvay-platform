@@ -55,6 +55,25 @@ test('a person or an agent picks a place and sees the way from where they are', 
   await expect(art.getByText('from Fountains Square', { exact: true })).toBeHidden();
   await expect(page.locator('.line')).toHaveAttribute('d', /^M[\d.-]+ [\d.-]+L[\d.-]+ [\d.-]+$/);
   await expect(page.locator('.start')).toContainText('You');
+  // Another start, searched like on a map: a place with its own walk, then any place, then back to where I am.
+  const box = art.getByRole('combobox', { name: 'Start from' });
+  await box.fill('metro');
+  await expect(art.getByRole('option').first()).toHaveText(/^Icherisheher metro/); // names before descriptions
+  await art.getByRole('option').first().click();
+  await expect(art.getByText('from Icherisheher metro', { exact: true })).toBeVisible();
+  await expect(page.locator('.start')).toContainText('Icherisheher metro');
+  await expect(page.locator('.line')).toHaveAttribute('d', /^M[\d.]+ [\d.]+L[\d.]+ [\d.]+L/);
+  await box.fill('shirv');
+  await box.press('ArrowDown');
+  await box.press('Enter');
+  await expect(art.locator('.here')).toContainText("from Shirvanshahs' Palace");
+  await expect(art.getByText('from Icherisheher metro', { exact: true })).toBeHidden();
+  await box.fill('nowhere at all');
+  await expect(art.getByRole('option', { name: /No place by that name/ })).toBeVisible();
+  await box.press('Escape');
+  await art.getByRole('button', { name: 'Where I am' }).click();
+  await expect(art.locator('.here')).toContainText('from where you are');
+  await expect(page.locator('.start')).toContainText('You');
   // Closing Directions takes the way off the map again.
   await art.getByText('Directions', { exact: true }).click();
   await expect(page.locator('.line')).toHaveAttribute('d', '');
