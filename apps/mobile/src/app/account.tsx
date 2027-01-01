@@ -1,18 +1,22 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
-import { Card, Hair, Icon, ListRow, Screen, SoftButton, T, TopBar, s } from '@/components/ui';
+import { Card, Hair, Icon, ListRow, Note, Screen, SoftButton, T, TopBar, s } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { openSite } from '@/lib/site';
 import { C, R } from '@/lib/theme';
 
 /** Account. Privacy pages (view, export, delete data and what Chista remembers) open the site's own pages for now. */
 export default function Account() {
-  const { me, signOut } = useAuth();
+  const { me, signOut, deleteAccount } = useAuth();
+  const [sure, setSure] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const rows: [Parameters<typeof ListRow>[0]['icon'], string, string | undefined, () => void][] = [
     ['user', 'Personal details', me?.email, () => openSite('/account#details')],
     ['card', 'Payment methods and vouchers', 'Cards stay with the payment provider', () => openSite('/account#payments')],
     ['bell', 'Notifications', 'Push and SMS on service day', () => router.push('/notifications')],
     ['spark', 'What Chista remembers about you', 'View, export or delete', () => openSite('/account#privacy')],
+    ['share', 'Export my data', 'A copy of everything we keep about you', () => openSite('/account#privacy')],
     ['off', 'Offline tickets', 'Tickets you opened are kept on this phone', () => router.push('/trips')],
     ['globe', 'Language and currency', 'English · AZN', () => {}],
     ['help', 'Help', undefined, () => openSite('/help')],
@@ -37,6 +41,25 @@ export default function Account() {
           </View>
         ))}
       </View>
+      {me ? (
+        <>
+          {sure ? <Note tone="bad">Your account is deleted and you are signed out everywhere. Signing in again within 30 days brings it back.</Note> : null}
+          {err ? <Note tone="bad">{err}</Note> : null}
+          <SoftButton
+            label={sure ? 'Yes, delete my account' : 'Delete my account'}
+            danger
+            onPress={async () => {
+              if (!sure) return setSure(true);
+              try {
+                await deleteAccount();
+                router.replace('/');
+              } catch (e) {
+                setErr((e as Error).message);
+              }
+            }}
+          />
+        </>
+      ) : null}
       {me ? (
         <SoftButton
           label="Sign out"

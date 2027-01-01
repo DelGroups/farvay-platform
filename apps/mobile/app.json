@@ -16,6 +16,7 @@
     },
     "android": {
       "package": "com.ride2room.app",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",

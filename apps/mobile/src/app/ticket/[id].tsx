@@ -8,34 +8,47 @@ import { Badge, Card, Loading, Note, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { dayLabel } from '@/lib/format';
 import { photoFor } from '@/lib/images';
-import { savedTickets, saveTickets, type SavedTicket } from '@/lib/store';
+import { useAuth } from '@/lib/auth';
+import { forgetOrder, savedTickets, saveTickets, type SavedTicket } from '@/lib/store';
 import { C } from '@/lib/theme';
 import type { TicketOrder } from '@/lib/types';
 
 /** A ticket order. Paid codes are saved on the phone, so the ticket opens at the gate with no internet. */
 export default function TicketScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { me } = useAuth();
+  const userId = me?.id ?? null;
   const [order, setOrder] = useState<TicketOrder | null>(null);
   const [saved, setSaved] = useState<SavedTicket[]>([]);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const local = (await savedTickets()).filter((t) => t.orderId === id);
+    if (!userId) return;
+    const local = (await savedTickets(userId)).filter((t) => t.orderId === id);
     setSaved(local);
     try {
       const r = await api<{ order: TicketOrder }>(`/api/v1/tickets/orders/${id}`);
       setOrder(r.order);
       setErr(null);
-      const paid = r.order.tickets.filter((t) => t.code);
-      if (paid.length) {
-        const list = paid.map((t) => ({ orderId: r.order.id, ref: r.order.ref, place: t.place.name, placeId: t.place.id, day: t.day, time: t.time, people: t.people, code: t.code!, savedAt: new Date().toISOString() }));
-        await saveTickets(list);
-        setSaved(list);
+      if (r.order.status !== 'paid') {
+        // Refunded, cancelled or ended: no valid-looking code may stay on the phone.
+        await forgetOrder(r.order.id);
+        setSaved([]);
+        return;
       }
+      const paid = r.order.tickets.filter((t) => t.code);
+      const list = paid.map((t) => ({ userId, orderId: r.order.id, ref: r.order.ref, place: t.place.name, placeId: t.place.id, day: t.day, time: t.time, people: t.people, code: t.code!, savedAt: new Date().toISOString() }));
+      await forgetOrder(r.order.id);
+      if (list.length) await saveTickets(list);
+      setSaved(list);
     } catch (e) {
+      if ((e as { status?: number }).status === 404) {
+        await forgetOrder(id);
+        setSaved([]);
+      }
       if (!local.length) setErr((e as Error).message);
     }
-  }, [id]);
+  }, [id, userId]);
 
   useEffect(() => {
     const t = setTimeout(load, 0);

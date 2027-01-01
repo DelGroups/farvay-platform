@@ -26,7 +26,8 @@ export default function SignIn() {
         setSent(true);
       } else {
         await signIn(email.trim(), code.trim());
-        if (next && next.startsWith('/')) router.replace(next as never);
+        // Only in-app paths: a link can never send the traveller elsewhere after sign-in.
+        if (next && /^\/(?!\/)[\w\-/()]*$/.test(next)) router.replace(next as never);
         else if (router.canGoBack()) router.back();
         else router.replace('/');
       }

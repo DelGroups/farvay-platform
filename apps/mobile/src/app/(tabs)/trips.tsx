@@ -31,30 +31,23 @@ function open(t: TripItem) {
 }
 
 export default function TripsTab() {
-  const { me, ready } = useAuth();
+  const { me, ready, offline: noNet } = useAuth();
   const [tab, setTab] = useState<Tab>('upcoming');
   const trips = useApi<Trips>(me ? '/api/v1/me/trips' : null, 20_000);
   const [offline, setOffline] = useState<SavedTicket[]>([]);
   useFocusEffect(
     useCallback(() => {
-      savedTickets().then(setOffline);
+      savedTickets(me?.id).then(setOffline);
       trips.reload();
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []),
+    }, [me?.id]),
   );
 
   if (ready && !me)
     return (
       <Screen footer={<MainButton label="Sign in" onPress={() => router.push({ pathname: '/sign-in', params: { next: '/trips' } })} />}>
         <T size={32} w={700} a11y="header">Trips</T>
-        <Note>Sign in with your email to see your rides, tickets, stays and tours in one place. Tickets you saved on this phone open without internet.</Note>
-        {offline.map((t) => (
-          <Card key={t.orderId + t.code} onPress={() => router.push(`/ticket/${t.orderId}`)} style={{ padding: 16 }} label={`${t.place}, saved on this phone`}>
-            <T size={17} w={600}>{t.place}</T>
-            <T size={13} color={C.muted}>{`${dayLabel(t.day)}${t.time ? ` · ${t.time}` : ''} · ${t.people} people`}</T>
-            <Badge label="Saved on this phone" tone="ok" icon="check" />
-          </Card>
-        ))}
+        <Note>Sign in with your email to see your rides, tickets, stays and tours in one place. </Note>
       </Screen>
     );
 
@@ -65,6 +58,18 @@ export default function TripsTab() {
       <Segmented<Tab> label="Trips" value={tab} onChange={setTab} items={[['upcoming', 'Upcoming'], ['past', 'Past'], ['plans', 'Plans']]} />
       {trips.loading && !trips.data ? <Loading /> : null}
       {trips.error && !trips.data ? <Note tone="bad">{trips.error.message}</Note> : null}
+      {(noNet || (trips.error && !trips.data)) && offline.length ? (
+        <>
+          <T size={15} w={600} color={C.muted}>Saved on this phone</T>
+          {offline.map((t) => (
+            <Card key={t.orderId + t.code} onPress={() => router.push(`/ticket/${t.orderId}`)} style={{ padding: 16, gap: 4 }} label={`${t.place}, saved on this phone`}>
+              <T size={17} w={600}>{t.place}</T>
+              <T size={13} color={C.muted}>{`${dayLabel(t.day)}${t.time ? ` · ${t.time}` : ''} · ${t.people} people`}</T>
+              <Badge label="Works without internet" tone="ok" icon="check" />
+            </Card>
+          ))}
+        </>
+      ) : null}
 
       {tab === 'upcoming' && trips.data?.requests.length ? (
         <>
