@@ -11,8 +11,10 @@ import { scrub } from '@/server/community/text';
 import { draft, townOfPlace } from '@/lib/chista-trip';
 import { accept, activity, decline, messagesOf, reply, send, threads } from '@/server/community/messages';
 import { answer, ask, asksForMe, checkIdentity, groupOf, groupSay, leaveGroup, lookAround, matchesFor, mySharing, turnOff, turnOn } from '@/server/community/sharing';
+import { cancelBooking } from '@/server/transfers/service';
+import { askDrivers, checkDeadline, groupOffers, partsBySeats, paySeat, pickOffer, seatsOf, settleSeat } from '@/server/community/sharing-book';
 import { getDb } from '@/server/db';
-import { communityPost, communityProfile, event, user } from '@/server/db/schema';
+import { booking, offer, transferRequest, communityPost, communityProfile, event, shareGroup, shareSeat, user } from '@/server/db/schema';
 import { deleteAccount, purgeDeleted } from '@/server/me';
 import { ownAddress } from './helpers';
 
@@ -270,6 +272,144 @@ test('trip sharing: who matches, the identity check, everyone says yes, leaving'
   expect(ev.map((x) => x.type)).toEqual(expect.arrayContaining(['share_ask.sent', 'share_ask.vote_yes', 'share_ask.yes']));
 });
 
+test('trip sharing booking: one request, the opener picks, each pays their part, deadlines and leaving', async ({}, info) => {
+  test.skip(info.project.name !== 'laptop', 'server rules: runs once');
+  delete process.env.DATABASE_URL;
+  const db = await getDb();
+  const tag = `sb-${Date.now()}`;
+  const ids = ['ann', 'ben', 'cat'].map((n) => `${n}-${tag}`);
+  for (const id of ids) await db.insert(user).values({ id, name: id, email: `${id}@example.com`, emailVerified: true });
+  let [ann, ben, cat] = (await Promise.all(ids.map((id, i) => join(db, id, { name: ['Ann Moe', 'Ben Aho', 'Cat Lee'][i]!, home: '', languages: 'English', about: '' }))))!;
+  for (const p of [ann, ben]) await checkIdentity(db, p!, true);
+  const fresh = async (id: string) => (await db.select().from(communityProfile).where(eq(communityProfile.userId, id)))[0]!;
+  ann = await fresh(ann!.userId);
+  ben = await fresh(ben!.userId);
+  const now = new Date();
+  const dayAt = (n: number) => new Date(now.getTime() + n * 864e5).toISOString().slice(0, 10);
+  const base = { what: 'car' as const, from: 'baku', to: 'gabala', flexible: false, bags: { small: 0, medium: 1, large: 0 }, area: 'City centre area', leaveFrom: '08:00', leaveTo: '10:00', language: null };
+  const together = async (day: string) => {
+    const a = await turnOn(db, ann!, { ...base, day, people: 2 });
+    const b = await turnOn(db, ben!, { ...base, day, people: 1 });
+    const r = await ask(db, ann!, a.id, { target: b.id, message: '' });
+    expect((await answer(db, ben!, r.ask.id, true)).status).toBe('yes');
+    return (await mySharing(db, ann!)).find((x) => x.intent.id === a.id)!.groupId!;
+  };
+
+  expect(partsBySeats(15000, [2, 1])).toEqual([10000, 5000]);
+  expect(partsBySeats(10000, [1, 1, 1])).toEqual([3400, 3300, 3300]);
+
+  // 1. Only the one who opened the trip first asks; one request for everyone; outsiders see nothing.
+  const gid = await together(dayAt(30));
+  await expect(askDrivers(db, ben!, gid, now)).rejects.toMatchObject({ status: 403, code: 'opener_only' });
+  const asked = await askDrivers(db, ann!, gid, now);
+  expect(asked.requestId).toBeTruthy();
+  expect((await db.select().from(shareGroup).where(eq(shareGroup.id, gid)))[0]!.status).toBe('asking');
+  await expect(groupOffers(db, cat!, gid, now)).rejects.toMatchObject({ status: 404 });
+  const later = new Date(now.getTime() + 3 * 3600_000);
+  const offers = await groupOffers(db, ben!, gid, later);
+  expect(offers.length).toBeGreaterThan(0);
+  const o = offers[0]!;
+  expect(o.yourPartMinor).toBe(partsBySeats(o.offer.totalMinor, [2, 1])[1]);
+  // Ben may pick only 12 hours after asking; Ann picks now.
+  await expect(pickOffer(db, ben!, gid, o.offer.id, later)).rejects.toMatchObject({ code: 'opener_picks' });
+  await expect(pickOffer(db, cat!, gid, o.offer.id, later)).rejects.toMatchObject({ status: 404 });
+  const picked = await pickOffer(db, ann!, gid, o.offer.id, later);
+  expect(picked.payBy.getTime()).toBeLessThanOrEqual(later.getTime() + 12 * 3600_000);
+  const seats = await seatsOf(db, gid);
+  expect(seats.map((x) => x.amountMinor).reduce((x, y) => x + y, 0)).toBe(o.offer.totalMinor);
+  // Each pays their own part; nobody can pay or open another's.
+  const pa = await paySeat(db, ann!, gid, later);
+  expect(pa.continueUrl).toBe(`/pay/sandbox/seat/${pa.seat.id}`);
+  await expect(paySeat(db, cat!, gid, later)).rejects.toMatchObject({ status: 404 });
+  expect((await settleSeat(db, pa.seat.id, 'succeeded', later)).status).toBe('held');
+  expect((await db.select().from(shareGroup).where(eq(shareGroup.id, gid)))[0]!.status).toBe('picked');
+  const pb = await paySeat(db, ben!, gid, later);
+  expect((await settleSeat(db, pb.seat.id, 'failed', later)).status).toBe('due');
+  expect((await settleSeat(db, pb.seat.id, 'succeeded', later)).status).toBe('charged');
+  // Every part held: the car is booked once, in the opener's name, and paid.
+  const g = (await db.select().from(shareGroup).where(eq(shareGroup.id, gid)))[0]!;
+  expect(g.status).toBe('booked');
+  const bk = (await db.select().from(booking).where(eq(booking.id, g.bookingId!)))[0]!;
+  expect(bk.status).toBe('paid');
+  expect(bk.customerId).toBe(ann!.userId);
+  expect((await seatsOf(db, gid)).every((x) => x.status === 'charged')).toBe(true);
+  // The opener cannot cancel the shared car alone and take the whole refund.
+  await expect(cancelBooking(db, ann!.userId, g.bookingId!, later)).rejects.toMatchObject({ status: 409, code: 'shared_booking' });
+  // Leaving a booked car gives the seat up; the car stays booked for the others.
+  await leaveGroup(db, ben!, gid);
+  expect((await seatsOf(db, gid)).find((x) => x.userId === ben!.userId)!.status).toBe('given_up');
+  expect((await db.select().from(shareGroup).where(eq(shareGroup.id, gid)))[0]!.status).toBe('booked');
+  // A booked group takes nobody new.
+  await checkIdentity(db, cat!, true);
+  cat = await fresh(cat!.userId);
+  const c = await turnOn(db, cat!, { ...base, day: dayAt(30), people: 1 });
+  const annIntent = (await mySharing(db, ann!)).find((x) => x.groupId === gid)!.intent.id;
+  expect((await matchesFor(db, cat!, c.id)).map((x) => x.target.id)).not.toContain(annIntent); // Ben left, so he alone may match
+  await turnOff(db, cat!, c.id);
+
+  // 2. Whoever has not paid by the deadline leaves; the holds are let go; with one left the group ends.
+  const g2 = await together(dayAt(31));
+  // Two quick taps send one request only.
+  const [t1, t2] = await Promise.all([askDrivers(db, ann!, g2, now), askDrivers(db, ann!, g2, now)]);
+  expect(t2.requestId ?? t1.requestId).toBeTruthy();
+  expect((await db.select().from(transferRequest).where(eq(transferRequest.customerId, ann!.userId))).length).toBe(2); // group 1 and group 2
+  const o2 = (await groupOffers(db, ann!, g2, later))[0]!;
+  const p2 = await pickOffer(db, ann!, g2, o2.offer.id, later);
+  const s2 = await paySeat(db, ann!, g2, later);
+  await settleSeat(db, s2.seat.id, 'succeeded', later);
+  await checkDeadline(db, g2, new Date(p2.payBy.getTime() + 1000));
+  expect((await db.select().from(shareGroup).where(eq(shareGroup.id, g2)))[0]!.status).toBe('ended');
+  const ev2 = await db.select().from(event).where(eq(event.entityId, s2.seat.id));
+  expect(ev2.map((x) => x.type)).toEqual(expect.arrayContaining(['share_seat.due', 'share_seat.held', 'share_seat.released']));
+
+  // 3. Leaving while the others pay lets every hold go, and the group picks again.
+  const g3 = await together(dayAt(32));
+  const cat3 = await turnOn(db, cat!, { ...base, day: dayAt(32), people: 1, leaveFrom: '09:00', leaveTo: '10:00' });
+  const r3 = await ask(db, cat!, cat3.id, { target: (await mySharing(db, ann!)).find((x) => x.groupId === g3)!.intent.id, message: '' });
+  await answer(db, ann!, r3.ask.id, true);
+  expect((await answer(db, ben!, r3.ask.id, true)).status).toBe('yes');
+  await askDrivers(db, ann!, g3, now);
+  const o3 = (await groupOffers(db, ann!, g3, later))[0]!;
+  await pickOffer(db, ann!, g3, o3.offer.id, later);
+  const s3 = await paySeat(db, ann!, g3, later);
+  await settleSeat(db, s3.seat.id, 'succeeded', later);
+  await leaveGroup(db, cat!, g3);
+  const g3row = (await db.select().from(shareGroup).where(eq(shareGroup.id, g3)))[0]!;
+  expect(g3row.status).toBe('asking');
+  expect(g3row.offerId).toBeNull();
+  expect((await db.select().from(event).where(eq(event.entityId, s3.seat.id))).map((x) => x.type)).toContain('share_seat.released');
+  // The new price for two is shown to pick again.
+  expect((await groupOffers(db, ben!, g3, later)).length).toBeGreaterThan(0);
+  // 4. The offer goes while they pay: nothing is booked or charged, every hold is let go, and they pick again.
+  const o4 = (await groupOffers(db, ann!, g3, later))[0]!;
+  await pickOffer(db, ann!, g3, o4.offer.id, later);
+  const a4 = await paySeat(db, ann!, g3, later);
+  await settleSeat(db, a4.seat.id, 'succeeded', later);
+  await db.update(offer).set({ status: 'withdrawn' }).where(eq(offer.id, o4.offer.id));
+  const b4 = await paySeat(db, ben!, g3, later);
+  expect((await settleSeat(db, b4.seat.id, 'succeeded', later)).status).toBe('released');
+  const g4row = (await db.select().from(shareGroup).where(eq(shareGroup.id, g3)))[0]!;
+  expect(g4row).toMatchObject({ status: 'asking', offerId: null, bookingId: null });
+  expect((await db.select().from(booking).where(eq(booking.offerId, o4.offer.id))).filter((x) => x.status === 'paid')).toHaveLength(0);
+  // 5. A booking that stopped halfway (the server died after every part was held) is finished or undone on the
+  //    next read after 5 minutes (here the offer is still there, so the car is booked).
+  const o5 = (await groupOffers(db, ann!, g3, later))[0]!;
+  await pickOffer(db, ann!, g3, o5.offer.id, later);
+  for (const who of [ann!, ben!]) {
+    const s = await paySeat(db, who, g3, later);
+    await db.update(shareSeat).set({ status: 'held', heldAt: later }).where(eq(shareSeat.id, s.seat.id));
+  }
+  await db.update(shareGroup).set({ status: 'booking' }).where(eq(shareGroup.id, g3));
+  await db.insert(event).values({ id: `ev-${tag}-stuck`, entity: 'share_group', entityId: g3, type: 'share_group.booking', actor: 'system', data: {}, at: later });
+  await checkDeadline(db, g3, new Date(later.getTime() + 60_000)); // too soon: left alone
+  expect((await db.select().from(shareGroup).where(eq(shareGroup.id, g3)))[0]!.status).toBe('booking');
+  await checkDeadline(db, g3, new Date(later.getTime() + 6 * 60_000));
+  const g5 = (await db.select().from(shareGroup).where(eq(shareGroup.id, g3)))[0]!;
+  expect(g5.status).toBe('booked'); // the offer was still there: the stopped booking is finished
+  // Their export lists their parts.
+  expect((await exportCommunity(db, ann!.userId))!.sharedCarParts.length).toBeGreaterThanOrEqual(3);
+});
+
 async function signIn(request: APIRequestContext, email: string) {
   expect((await request.post('/api/auth/email-otp/send-verification-otp', { data: { email, type: 'sign-in' } })).status()).toBe(200);
   const res = await request.post('/api/auth/sign-in/email-otp', { data: { email, otp: '123456' } });
@@ -389,6 +529,24 @@ test.describe('API', () => {
     const g = await (await ctx.get(`/api/v1/community/sharing/groups/${gid}`)).json();
     expect(g.travellers.length).toBeGreaterThanOrEqual(3);
     expect(g.messages.at(-1)).toMatchObject({ mine: true, text: 'See you at 8' });
+    // Booking: the sample travellers never act, so the first real traveller asks our drivers and picks.
+    expect(g).toMatchObject({ status: 'open', opener: true, offers: [], parts: [] });
+    const dr = await ctx.post(`/api/v1/community/sharing/groups/${gid}/drivers`);
+    expect(dr.status(), await dr.text()).toBe(200);
+    let offers: { id: string; yourPartMinor: number; totalMinor: number }[] = [];
+    await expect(async () => {
+      offers = (await (await ctx.get(`/api/v1/community/sharing/groups/${gid}`)).json()).offers;
+      expect(offers.length).toBeGreaterThan(0);
+    }).toPass({ timeout: 10_000 });
+    expect(offers[0]!.yourPartMinor).toBeLessThan(offers[0]!.totalMinor);
+    // The sample people go on in a fresh group, so the next visitor can still try sharing with them.
+    const again = await (await request.get(`/api/v1/community/sharing/find?from=baku&to=shahdag&day=${day}&people=1`)).json();
+    expect(again.travellers).toBeGreaterThanOrEqual(2);
+    const pk = await ctx.post(`/api/v1/community/sharing/groups/${gid}/pick`, { data: { offer: offers[0]!.id } });
+    expect(pk.status(), await pk.text()).toBe(200);
+    const pay = await (await ctx.post(`/api/v1/community/sharing/groups/${gid}/pay`)).json();
+    expect(pay.continueUrl).toMatch(/^\/pay\/sandbox\/seat\//);
+    expect(pay.seat).toMatchObject({ status: 'due', amountMinor: offers[0]!.yourPartMinor });
 
     // Someone else: no group, no chat, no turning your sharing off. Signed out: nothing.
     const other = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.151' } });
@@ -398,13 +556,28 @@ test.describe('API', () => {
     expect((await other.post(`/api/v1/community/sharing/groups/${gid}/messages`, { headers: { 'Idempotency-Key': key() }, data: { text: 'x' } })).status()).toBe(404);
     expect((await other.delete(`/api/v1/community/sharing/${id}`)).status()).toBe(404);
     expect((await other.get(`/api/v1/community/sharing/${id}/matches`)).status()).toBe(404);
+    for (const step of ['drivers', 'pay']) expect((await other.post(`/api/v1/community/sharing/groups/${gid}/${step}`)).status()).toBe(404);
+    expect((await other.post(`/api/v1/community/sharing/groups/${gid}/pick`, { data: { offer: offers[0]!.id } })).status()).toBe(404);
+    expect((await other.get(pay.continueUrl)).status()).toBe(404);
     const anon = await playwright.request.newContext({ baseURL });
     expect((await anon.get(`/api/v1/community/sharing/groups/${gid}`)).status()).toBe(401);
     expect((await anon.get('/api/v1/community/sharing/asks')).status()).toBe(401);
+    expect((await anon.post(`/api/v1/community/sharing/groups/${gid}/pay`)).status()).toBe(401);
+    expect((await anon.get(pay.continueUrl)).status()).toBe(404);
     await anon.dispose();
     await other.dispose();
 
-    // Leave, then turn sharing off: the sample group goes on with its own two.
+    // The test gateway page holds my part; the sample parts count as held, so the car is booked.
+    const gate = await ctx.get(pay.continueUrl);
+    expect(gate.status()).toBe(200);
+    expect(await gate.text()).toContain('Test payment, no real money');
+    expect((await ctx.post(pay.continueUrl, { form: { outcome: 'succeeded' }, maxRedirects: 0 })).status()).toBe(303);
+    const booked = await (await ctx.get(`/api/v1/community/sharing/groups/${gid}`)).json();
+    expect(booked.status).toBe('booked');
+    expect(booked.booking.ref).toBeTruthy();
+    expect(booked.parts.find((p: { mine: boolean }) => p.mine).status).toBe('charged');
+
+    // Leave (the seat is given up), then turn sharing off.
     expect((await ctx.delete(`/api/v1/community/sharing/groups/${gid}`)).status()).toBe(200);
     expect((await ctx.delete(`/api/v1/community/sharing/${id}`)).status()).toBe(200);
     await ctx.dispose();

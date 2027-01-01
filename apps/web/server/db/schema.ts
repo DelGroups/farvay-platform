@@ -1358,9 +1358,42 @@ export const shareGroup = pgTable('share_group', {
   toPlace: text('to_place').notNull(),
   fromPlace: text('from_place').notNull(),
   day: text('day').notNull(),
-  status: text('status').notNull().default('open'), // open | ended
+  status: text('status').notNull().default('open'), // open | asking | picked | booked | ended
+  /** Part 4b: the one car request for the group (owned by the opener), the offer picked, and the booking once all paid. */
+  requestId: text('request_id'),
+  askedAt: timestamp('asked_at', { withTimezone: true }),
+  offerId: text('offer_id'),
+  pickedAt: timestamp('picked_at', { withTimezone: true }),
+  payBy: timestamp('pay_by', { withTimezone: true }),
+  bookingId: text('booking_id'),
   createdAt: created(),
 });
+
+/**
+ * Each traveller's part of the picked offer, by seats (ADR 0041 part 4b). Paid on the gateway's page: first only held
+ * on the card, then charged once every part is held. Never one traveller paying for another.
+ */
+export const shareSeat = pgTable(
+  'share_seat',
+  {
+    id: id(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => shareGroup.id, { onDelete: 'cascade' }),
+    intentId: text('intent_id').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    offerId: text('offer_id').notNull(),
+    seats: integer('seats').notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    currency: text('currency').notNull().default('AZN'),
+    status: text('status').notNull().default('due'), // due | held | charged | released | given_up
+    heldAt: timestamp('held_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index('share_seat_group').on(t.groupId)],
+);
 
 /** A request to join someone's trip: every traveller already in it says yes or no within 24 hours; no answer counts as no. */
 export const shareAsk = pgTable(

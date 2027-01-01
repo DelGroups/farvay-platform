@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { carPrice } from '@/lib/chista-trip';
 import { townRoad } from '@/lib/towns';
@@ -8,6 +8,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId } from '../ids';
 import { blockedBetween, type Profile } from './people';
+import { onLeave } from './sharing-book';
 import { line, scrub } from './text';
 
 /*
@@ -142,13 +143,18 @@ export async function turnOff(db: Db, me: Profile, id: string, now = new Date())
     await tx.update(shareIntent).set({ status: 'off', endedAt: now, groupId: null }).where(eq(shareIntent.id, i.id));
     await tx.update(shareAsk).set({ status: 'withdrawn', decidedAt: now }).where(and(eq(shareAsk.intentId, i.id), eq(shareAsk.status, 'waiting')));
     await record(tx, 'share_intent', i.id, 'share_intent.off', `user:${me.userId}`);
-    if (i.groupId) await settleGroup(tx as unknown as Db, i.groupId, now);
+    if (i.groupId) {
+      await onLeave(tx as unknown as Db, i.groupId, i.id, now);
+      await settleGroup(tx as unknown as Db, i.groupId, now);
+    }
   });
   return { off: true };
 }
 
 /** A group with fewer than two travellers left ends; the one left keeps sharing on alone. */
 async function settleGroup(db: Db, groupId: string, now: Date) {
+  const [g] = await db.select({ status: shareGroup.status }).from(shareGroup).where(eq(shareGroup.id, groupId));
+  if (g?.status === 'booked') return; // the car is booked: it goes for whoever is still in it
   const left = await db.select().from(shareIntent).where(and(eq(shareIntent.groupId, groupId), eq(shareIntent.status, 'on')));
   if (left.length >= 2) return;
   await db.update(shareIntent).set({ groupId: null }).where(eq(shareIntent.groupId, groupId));
@@ -215,6 +221,10 @@ export async function matchesFor(db: Db, me: Profile, id: string): Promise<Match
     if (seen.has(key)) continue;
     seen.add(key);
     if (r.intent.day !== i.day && !(i.flexible && r.intent.flexible)) continue;
+    if (r.intent.groupId) {
+      const [grp] = await db.select({ status: shareGroup.status }).from(shareGroup).where(eq(shareGroup.id, r.intent.groupId));
+      if (grp?.status !== 'open') continue; // drivers were asked: the group takes nobody new
+    }
     const party = await partyOf(db, r.intent);
     if (!party.length || party.some((x) => x.day !== r.intent.day)) continue;
     if (party.some((x) => blocked.has(x.userId) || x.userId === me.userId)) continue;
@@ -285,7 +295,11 @@ async function decide(db: Db, askId: string, now: Date) {
     };
     if (!target || !asker || target.status !== 'on' || asker.status !== 'on' || asker.groupId) return end('withdrawn');
     const party = await partyOf(tx as unknown as Db, target);
-    if ((target.groupId ?? null) !== (preTarget?.groupId ?? null)) return end('withdrawn'); // the trip changed while we waited for the lock
+    if ((target.groupId ?? null) !== (preTarget?.groupId ?? null)) return end('withdrawn');
+    if (target.groupId) {
+      const [grp] = await tx.select({ status: shareGroup.status }).from(shareGroup).where(eq(shareGroup.id, target.groupId));
+      if (grp?.status !== 'open') return end('withdrawn');
+    } // the trip changed while we waited for the lock
     const votes = await tx.select().from(shareVote).where(eq(shareVote.askId, a.id));
     if (votes.some((v) => !v.yes)) return end('no');
     // A block made while the request waited ends it.
@@ -415,6 +429,7 @@ export async function leaveGroup(db: Db, me: Profile, groupId: string, now = new
   await db.transaction(async (tx) => {
     await tx.update(shareIntent).set({ groupId: null }).where(eq(shareIntent.id, g.mine.id));
     await record(tx, 'share_group', groupId, 'share_group.left', `user:${me.userId}`, { intent: g.mine.id });
+    await onLeave(tx as unknown as Db, groupId, g.mine.id, now);
     await settleGroup(tx as unknown as Db, groupId, now);
   });
   return { left: true };
@@ -447,7 +462,9 @@ export async function lookAround(db: Db, q: { from: string; to: string; day: str
     .select({ people: shareIntent.people })
     .from(shareIntent)
     .innerJoin(user, eq(user.id, shareIntent.userId))
-    .where(and(eq(shareIntent.status, 'on'), eq(shareIntent.fromPlace, q.from), eq(shareIntent.toPlace, q.to), eq(shareIntent.day, q.day), isNull(user.deletedAt)));
+    .leftJoin(shareGroup, eq(shareGroup.id, shareIntent.groupId))
+    // Only those one could still share with: a group that asked drivers takes nobody new.
+    .where(and(eq(shareIntent.status, 'on'), eq(shareIntent.fromPlace, q.from), eq(shareIntent.toPlace, q.to), eq(shareIntent.day, q.day), isNull(user.deletedAt), or(isNull(shareIntent.groupId), eq(shareGroup.status, 'open'))));
   const others = rows.reduce((a, x) => a + x.people, 0);
   const total = Math.min(7, others + q.people);
   return { travellers: rows.length, people: others, estimate: estimate(q.from, q.to, q.people, others ? total : q.people) };

@@ -8,7 +8,7 @@ import { sendNotice } from '../email';
 import { quietly, teamEmails } from '../tours';
 import { townRoadByName } from '@/lib/towns';
 import { sendAutoOffers } from '../partner/auto';
-import { booking, hotelBooking, offer, payment, provider, transferRequest, ride } from '../db/schema';
+import { booking, hotelBooking, offer, payment, provider, transferRequest, ride, shareGroup } from '../db/schema';
 import { SAMPLE_TRANSFER_COMPANIES } from '../db/seed';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
@@ -488,8 +488,12 @@ export async function listBookings(db: Db, userId: string) {
   return db.select().from(booking).where(eq(booking.customerId, userId)).orderBy(desc(booking.createdAt));
 }
 
-export async function cancelBooking(db: Db, userId: string, bookingId: string, now = new Date()) {
+export async function cancelBooking(db: Db, userId: string, bookingId: string, now = new Date(), opts: { sharedUndo?: boolean } = {}) {
   await ownBooking(db, userId, bookingId); // 404 for anyone else
+  // A shared car (ADR 0041 part 4b) is booked in the opener's name but paid by every traveller's part: the opener
+  // cannot cancel it alone and take the whole refund. Only undoing a booking that went wrong (full refund) passes.
+  const [shared] = await db.select({ id: shareGroup.id }).from(shareGroup).where(eq(shareGroup.bookingId, bookingId));
+  if (shared && !opts.sharedUndo) throw new ApiError(409, 'shared_booking', 'This car is shared with other travellers, who paid their own parts. To leave, leave the group in Lobby; for anything else, ask Ride2Room support.');
   const out = await db.transaction(async (tx) => {
     // Decided under the booking's row lock, so a payment arriving now waits and then sees the cancel.
     const [b] = await tx
@@ -509,7 +513,7 @@ export async function cancelBooking(db: Db, userId: string, bookingId: string, n
     if (rd && rd.leg === 2) throw new ApiError(409, 'ride_under_way', 'The first ride is done. To change or call off the way back, ask Ride2Room support.');
     const [o] = await tx.select().from(offer).where(eq(offer.id, b.offerId));
     const free = now <= o!.freeCancelUntil;
-    const refundMinor = b.status === 'paid' ? (free ? b.totalMinor : 0) : 0;
+    const refundMinor = b.status === 'paid' ? (free || opts.sharedUndo ? b.totalMinor : 0) : 0;
     const [nb] = await tx
       .update(booking)
       .set({ status: 'cancelled' })

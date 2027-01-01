@@ -137,7 +137,9 @@ export function matchSection(v: Viewer, me: Profile, x: MySharing) {
           );
         })
         .join('')
-    : '<p class="lead">Nobody goes your way yet. We tell you as soon as someone does.</p>';
+    : new Date(`${i.day}T00:00:00+04:00`).getTime() - Date.now() < 3 * 864e5
+      ? `<p class="lead">Nobody goes your way yet, and the day is close. Other ways to keep it cheap:</p><ul class="acts-list"><li><a href="/baku/tours">A seat in a group tour</a><small>A fixed price for each seat, with a guide.</small></li><li><a href="/baku/transfers">A car of your own</a><small>Drivers send offers; you choose.</small></li>${i.flexible ? '' : '<li><span>Say you are flexible by a day</span><small>Turn sharing off and on again with “A day before or after is fine” ticked.</small></li>'}</ul>`
+      : '<p class="lead">Nobody goes your way yet. We tell you as soon as someone does.</p>';
   const est = x.matches[0]?.est;
   return sec(
     `match-${i.id}`,
@@ -193,7 +195,58 @@ export type GroupData = {
   est: { part: number; car: number; alone: number } | null;
   messages: { id: string; authorId: string; text: string }[];
   names: Map<string, Profile>;
+  /** Part 4b: where the group is in booking. */
+  status: string;
+  offers: { id: string; company: string; sample: boolean; car: string; year: number; totalMinor: number; yourPartMinor: number }[];
+  parts: { mine: boolean; seats: number; amountMinor: number; status: string }[];
+  payBy: Date | null;
+  askedAt: Date | null;
+  bookingRef: string | null;
 };
+
+const money = (minor: number) => `${Math.round(minor / 100)} AZN`;
+const at = (d: Date) => new Date(d.getTime() + 4 * 3600_000).toISOString().slice(11, 16) + ', ' + DAY(new Date(d.getTime() + 4 * 3600_000).toISOString().slice(0, 10));
+
+/** What the group does now: ask drivers, pick an offer, pay each part, or booked. */
+function stage(g: GroupData) {
+  const opener = g.members.find((m) => !m.profile.sample) ?? g.members[0]!;
+  const iOpen = opener.intent.userId === g.mineUser;
+  const first = (p: Profile) => p.name.split(' ')[0] ?? p.name;
+  const box = (inner: string) => `<div class="fv-banner" style="margin-top:16px;display:block">${inner}</div>`;
+  if (g.status === 'open')
+    return iOpen
+      ? box(`<b>Ask our drivers for the group</b><p>One request with all ${plural(g.people, 'person', 'people')} and every bag. Drivers see the pick-up areas, never an address. Nothing is paid now.</p><button class="fv-btn fv-btn--primary" type="button" data-lgask="${e(g.id)}" style="margin-top:12px">Ask drivers</button>`)
+      : box(`<b>Waiting for ${e(first(opener.profile))} to ask our drivers</b><p>${e(first(opener.profile))} opened this trip first, so they ask and pick the offer.</p>`);
+  if (g.status === 'asking') {
+    const late = g.askedAt && Date.now() - g.askedAt.getTime() > 12 * 3600_000;
+    const canPick = iOpen || late;
+    const list = g.offers.length
+      ? `<ul class="acts-list" style="margin-top:12px">${g.offers
+          .map(
+            (o) =>
+              `<li><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;width:100%"><span><b>${e(o.company)}</b>${o.sample ? ' <span class="fv-badge">Sample</span>' : ''}<small>${e(o.car)}, ${o.year} or newer. The car ${money(o.totalMinor)}, your part <b>${money(o.yourPartMinor)}</b></small></span>${canPick ? `<button class="fv-btn fv-btn--outline fv-btn--sm" style="flex:none;width:auto;min-width:0" type="button" data-lgpick="${e(o.id)}" data-lg="${e(g.id)}">Choose</button>` : ''}</div></li>`,
+          )
+          .join('')}</ul>`
+      : '<p>Offers are coming. This page shows them as they arrive.</p>';
+    return box(`<b>${canPick ? 'Choose the offer for the group' : `${e(first(opener.profile))} chooses the offer`}</b><p>Divided by seats. ${canPick ? (iOpen ? 'You have 12 hours from asking.' : `${e(first(opener.profile))} did not choose in 12 hours, so anyone in the group may.`) : 'Within 12 hours of asking; after that anyone in the group may.'}</p>${list}`);
+  }
+  if (g.status === 'picked') {
+    const mine = g.parts.find((p) => p.mine);
+    const paid = g.parts.filter((p) => p.status === 'held').length;
+    return box(
+      `<b>Each pays their own part by ${g.payBy ? at(g.payBy) : 'the deadline'}</b><p>${paid} of ${g.parts.length} paid. Your part is held on your card and taken only when everyone’s part is held. Whoever does not pay in time leaves the group; the rest then see the new price and choose again, or leave for free.</p>` +
+        (mine?.status === 'due'
+          ? `<button class="fv-btn fv-btn--primary" type="button" data-lgpay="${e(g.id)}" style="margin-top:12px">Pay my part, ${money(mine.amountMinor)}</button>`
+          : mine?.status === 'held'
+            ? `<p><b>Your part, ${money(mine.amountMinor)}, is held.</b> We wait for the others.</p>`
+            : ''),
+    );
+  }
+  if (g.status === 'booking') return box('<b>Everyone paid. Booking the car now</b><p>This takes a moment. Nobody can leave until it is done.</p>');
+  if (g.status === 'booked')
+    return box(`<b>Booked${g.bookingRef ? `, ${e(g.bookingRef)}` : ''}</b><p>Everyone paid their part. The driver gets each pick-up address; you get the driver’s name, car and plate the day before.</p>`);
+  return '';
+}
 
 /** #group-<group>: everyone said yes. The car request, offers and each one's payment come in the next step. */
 export function groupSection(v: Viewer, g: GroupData) {
@@ -217,19 +270,26 @@ export function groupSection(v: Viewer, g: GroupData) {
 ${h1(`group-${g.id}`, `To ${e(to)} together`)}
 <p class="lead">${time(g.day)}, leaving ${e(FROM[g.fromPlace] ?? '')} at ${clockOf(g.leave)}. ${plural(g.people, 'person', 'people')} in one ${carName(g.car).toLowerCase()}.</p>
 <ol class="steps3 gst"><li data-done><span class="no">${I('check')}</span><div><b>Everyone said yes</b><p>${e([...others, 'you'].join(', ').replace(/, ([^,]*)$/, ' and $1'))}.</p></div></li>
-<li><span class="no">2</span><div><b>Chista asks our drivers for the group</b><p>One request for all of you. ${e(first(opener.profile))}${opener.intent.userId === g.mineUser ? ' (you)' : ''}, who opened this trip first, picks the offer.</p></div></li>
-<li><span class="no">3</span><div><b>Each confirms and pays their own part</b><p>Divided by seats. Nobody pays for another traveller.</p></div></li>
+<li${g.status !== 'open' ? ' data-done' : ''}><span class="no">${g.status !== 'open' ? I('check') : '2'}</span><div><b>Chista asks our drivers for the group</b><p>One request for all of you. ${(() => { const o = g.members.find((m) => !m.profile.sample) ?? g.members[0]!; return o.intent.userId === g.mineUser ? 'You opened this trip first, so you pick the offer.' : `${e(first(o.profile))}, who opened this trip first, picks the offer.`; })()}</p></div></li>
+<li${g.status === 'booked' ? ' data-done' : ''}><span class="no">${g.status === 'booked' ? I('check') : '3'}</span><div><b>Each confirms and pays their own part</b><p>Divided by seats. Nobody pays for another traveller.</p></div></li>
 <li><span class="no">4</span><div><b>The driver gets each address</b><p>Only the driver sees them. You see the pick-up order and hours.</p></div></li></ol>
-<div class="fv-banner" style="margin-top:16px"><div><b>Booking a shared car opens soon.</b>Until then nothing is sent to drivers and nothing is paid. Your group and its chat stay here.</div></div>
+${stage(g)}
 <h2 class="h2">Who goes</h2>
 <table class="cost cmp"><tbody>${g.members.map((m) => `<tr><th scope="row">${m.intent.userId === g.mineUser ? 'You' : e(m.profile.name)}, ${plural(m.intent.people, 'person', 'people')}</th><td>${e(m.intent.area)}</td></tr>`).join('')}</tbody></table>
 <h2 class="h2">Group chat</h2>
-<div class="chat" id="lgchat-${e(g.id)}" data-lgroup="${e(g.id)}" aria-live="polite">${bubbles || '<p class="sys">Say hello. Everyone here said yes to travelling together.</p>'}</div>
+<div class="chat" id="lgchat-${e(g.id)}" data-lgroup="${e(g.id)}" data-lgstate="${e(`${g.status}:${g.offers.length}:${g.parts.filter((p) => p.status !== 'due').length}`)}" aria-live="polite">${bubbles || '<p class="sys">Say hello. Everyone here said yes to travelling together.</p>'}</div>
 <form class="cmf" data-lgchat="${e(g.id)}" novalidate><label class="vh" for="lgc-${e(g.id)}">Message to the group</label><input class="fv-input" id="lgc-${e(g.id)}" name="message" maxlength="500" autocomplete="off" placeholder="Message to the group"><button class="fv-btn fv-btn--outline fv-btn--sm" type="submit">Send</button></form>
 <p class="fv-note">Phone numbers, emails and links are removed. Nothing you write here is an order to Chista.</p>
-<ul class="acts-list" style="margin-top:20px"><li><button type="button" class="dg" data-lgleave="${e(g.id)}"><span>Leave the group<small>Free until the car is booked. After that your money comes back only if someone takes your seat. The others never pay more.</small></span></button></li></ul>
+<ul class="acts-list" style="margin-top:20px"><li><button type="button" class="dg" data-lgleave="${e(g.id)}"><span>Leave the group<small>${g.status === 'booked' ? 'The car is booked: leaving gives nothing back for now. Giving your seat to another traveller, with your money back, comes in a later step. The others never pay more.' : 'Free until the car is booked. The others then choose again at the new price.'}</small></span></button></li></ul>
 </div>
-<aside class="side ride-side" aria-label="Your part"><div class="split"><p class="big num">${g.est ? g.est.part : '–'} <small>AZN, your part, an estimate</small></p><p>${g.est ? `Today’s estimate: ${g.est.car} AZN for the car, in place of ${g.est.alone} AZN alone. ` : ''}You pay Ride2Room for your own seats, after you have seen the driver’s offer.</p></div></aside></div>`,
+<aside class="side ride-side" aria-label="Your part"><div class="split">${(() => {
+    const mine = g.parts.find((p) => p.mine);
+    if (mine) {
+      const word = { due: 'to pay', held: 'held on your card', charged: 'paid', given_up: 'given up' }[mine.status] ?? '';
+      return `<p class="big num">${Math.round(mine.amountMinor / 100)} <small>AZN, your part, ${word}</small></p><p>${plural(mine.seats, 'seat')} of the chosen offer, divided by seats. Nobody pays for another traveller.</p>`;
+    }
+    return `<p class="big num">${g.est ? g.est.part : '–'} <small>AZN, your part, an estimate</small></p><p>${g.est ? `Today’s estimate: ${g.est.car} AZN for the car, in place of ${g.est.alone} AZN alone. ` : ''}You pay Ride2Room for your own seats, after you have seen the driver’s offer.</p>`;
+  })()}</div></aside></div>`,
   );
 }
 
