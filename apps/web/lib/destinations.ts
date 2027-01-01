@@ -81,6 +81,15 @@ export function countryOf(city: City | string): Country {
 
 export const currencyOf = (city?: City | string | null) => countryOf(typeof city === 'object' && city ? city : cityOf(city)).currency;
 
+/** Whether a company working in these cities serves this one (companies made before ADR 0053 work in the launch city). */
+export const servesCity = (cities: readonly string[] | null | undefined, city: string) => (cities?.length ? cities : [DEFAULT_CITY]).includes(city);
+
+/** The city a request names, checked: live and offering the service. Left out, the launch city. Null when not served. */
+export function servedCity(id: string | null | undefined, service: ServiceId): City | null {
+  const c = findCity(id ?? DEFAULT_CITY);
+  return c && c.live && c.services.includes(service) ? c : null;
+}
+
 export const offers = (city: City | string, service: ServiceId) => (typeof city === 'string' ? cityOf(city) : city).services.includes(service);
 
 /* ---------- Time in the city ---------- */

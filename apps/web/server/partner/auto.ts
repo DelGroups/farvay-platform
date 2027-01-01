@@ -1,3 +1,4 @@
+import { servesCity } from '@/lib/destinations';
 import { cityClock } from '@/lib/destinations';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
@@ -163,6 +164,8 @@ export async function sendAutoOffers(db: Db, r: typeof transferRequest.$inferSel
   let sent = 0;
   for (const { a, p } of rows) {
     if (taken.some((t) => t.providerId === p.id)) continue;
+    // Only companies working in the request's city (ADR 0053).
+    if (!servesCity(p.cities, r.city)) continue;
     // One company's rules can never stop the traveller's request: each runs in its own savepoint, and a failure is skipped.
     try {
       // Outside the company's work area, no automatic price goes out (ADR 0038).

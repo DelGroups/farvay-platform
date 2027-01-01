@@ -1,3 +1,4 @@
+import { servedCity, servesCity } from '@/lib/destinations';
 import { NOW_ASK_MS, NOW_ETA_MINUTES, NOW_FREE_CANCEL_MS } from '@/lib/ride-now';
 import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -41,6 +42,8 @@ export const RequestInput = z
   .object({
     /** transfer (default): from A to B. hourly: a car and driver for some hours from the pickup place, no "to". */
     kind: z.enum(['transfer', 'hourly']).default('transfer'),
+    /** The city of the ride (GET /api/v1/destinations). Left out: the launch city. */
+    city: z.string().trim().toLowerCase().min(2).max(40).optional(),
     from: place,
     to: place.optional(),
     /** By the hour: 2, 4, 8 or 10 hours, 20 km for each hour included. */
@@ -174,6 +177,7 @@ export function requestView(r: typeof transferRequest.$inferSelect) {
   return {
     id: r.id,
     ref: r.ref,
+    city: r.city,
     status: r.status,
     /** offers, fixed, or now (Ride now, ADR 0032). */
     mode: r.mode,
@@ -235,6 +239,8 @@ export function bookingView(b: typeof booking.$inferSelect) {
 /* ---------- Requests ---------- */
 
 export async function createRequest(db: Db, userId: string, input: RequestInput, now = new Date()) {
+  const city = servedCity(input.city, 'transfers');
+  if (!city) throw new ApiError(422, 'city_not_served', 'Rides are not offered in this city yet. See GET /api/v1/destinations.');
   const rideNow = input.mode === 'now';
   const pickupAt = rideNow ? new Date(now.getTime() + (NOW_ETA_MINUTES[input.car]?.[input.level] ?? 10) * 60_000) : new Date(input.pickupAt!);
   const hourly = input.kind === 'hourly';
@@ -274,6 +280,7 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
       .insert(transferRequest)
       .values({
         id,
+        city: city.id,
         ref: newRef('RQ'),
         customerId: userId,
         fromPlace: input.from,
@@ -304,7 +311,7 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
     const baseAzn = sampleOneWayAzn(road, input);
     const cancelUntil = rideNow ? new Date(now.getTime() + NOW_FREE_CANCEL_MS) : new Date(pickupAt.getTime() - freeCancelHours * 3600_000);
     // Only companies that can meet every need (an English-speaking driver, a pet ...) answer.
-    const able = SAMPLE_TRANSFER_COMPANIES.filter((c) => !input.needs.some((n) => (c.cannot as readonly string[]).includes(n)));
+    const able = SAMPLE_TRANSFER_COMPANIES.filter((c) => servesCity(null, city.id) && !input.needs.some((n) => (c.cannot as readonly string[]).includes(n)));
     // Ride now, like the fixed price, goes to the first sample company that can meet the needs, at the fixed price,
     // a few seconds later (the nearest driver saying yes). Real companies take it from their requests (ADR 0032).
     const once = input.mode === 'fixed' || rideNow;

@@ -57,3 +57,15 @@ An audit the same day found everything built around Baku, not around "a city":
 - Until step 2 every helper call passes no city (`null`) and means the launch city; step 2 replaces those with the record's city. A test refuses hard-coded Baku clock code (`Asia/Baku`, `+04:00`, `+ 4 * 36…`) outside `lib/destinations.ts`.
 - The approved design files stay Baku-specific until step 5; a design thread making a page for a second city makes it
   from the same template, not a copy.
+
+## Step 2, first part (2027-01-01)
+
+- Migration `0052_city`: a `city` column (default the launch city) on `transfer_request`, `hotel_booking`,
+  `price_request`, `ticket_order`, `tour_booking`, `trip`, `community_post`, `share_intent` and `share_group`, and
+  `provider.cities` (the cities a company works in, default the launch city). Existing rows become Baku, which they are.
+- A ride request may name its `city` (`POST /api/v1/transfers/requests`); left out it is the launch city, and a city
+  that is not live or has no transfers is refused with `422 city_not_served`. The request and the partner view show it.
+- A company sees, answers and auto-prices only requests of its own cities: the open-request list, `sendOffer` (another
+  city's request is a 404, as if it did not exist) and automatic offers. Sample companies work in the launch city.
+- Still to do in step 2: hotels, tickets, tours and events take the city from their catalogue entry; the planner, Lobby
+  and trip sharing set the city on their rows and match by it; the currency of new records comes from the city.

@@ -365,6 +365,13 @@
       "when": 1798815369197,
       "tag": "0051_share_booking",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798818119800,
+      "tag": "0052_city",
+      "breakpoints": true
     }
   ]
 }
