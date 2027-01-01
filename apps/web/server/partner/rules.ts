@@ -137,7 +137,7 @@ export type ReadyCar = { id: string; car: CarType; level: Level; model: string; 
 
 export async function readyCars(db: Db, providerId: string): Promise<ReadyCar[]> {
   return (await db.select().from(partnerCar).where(eq(partnerCar.providerId, providerId)))
-    .filter((c) => c.status === 'ready')
+    .filter((c) => c.status === 'ready' && c.providerId === providerId) // only this company's own cars, for its automatic offers (ADR 0048)
     .map((c) => ({ id: c.id, car: c.car as CarType, level: c.level as Level, model: c.model.split(',')[0]!.trim(), year: c.year }));
 }
 
