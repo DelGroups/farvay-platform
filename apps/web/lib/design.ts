@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SOCIAL, withBrand } from './brand';
-import { DEFAULT_CITY } from './destinations';
+import { countryOf, currencyOf, DEFAULT_CITY, offers, type City } from './destinations';
 import { withOwnAddress } from './site';
-import { TOURS } from './tours';
+import { TOURS, tourCity } from './tours';
 
 /**
  * Approved page designs, imported as they are by scripts/import-design.mjs.
@@ -15,8 +15,18 @@ export type DesignName = 'home' | 'baku' | 'transfers' | 'hotels' | 'tickets' | 
 const dir = path.join(process.cwd(), 'designs');
 
 export function readDesign(name: DesignName, ext: 'html' | 'md' = 'html'): string {
-  const text = withBrand(withOwnAddress(fs.readFileSync(path.join(dir, `${name}.${ext}`), 'utf8')));
-  return ext === 'html' ? withLiveMenu(text) : text;
+  return finishDesign(rawDesign(name, ext), ext);
+}
+
+/** A design file as imported, before the serve-time changes (brand, own address, live menu). */
+export function rawDesign(name: DesignName, ext: 'html' | 'md' = 'html'): string {
+  return fs.readFileSync(path.join(dir, `${name}.${ext}`), 'utf8');
+}
+
+/** The serve-time changes every design gets: the brand, Ride2Room's own address, and the live menu. */
+export function finishDesign(text: string, ext: 'html' | 'md' = 'html'): string {
+  const out = withBrand(withOwnAddress(text));
+  return ext === 'html' ? withLiveMenu(out) : out;
 }
 
 /**
@@ -184,10 +194,20 @@ export const LIGHT_SCENE_ON_PHONES =
   '<style>@media (max-width:759px),(pointer:coarse){#scene>.pl{animation:none!important;will-change:auto!important;transform:none!important}#scene .lamp.show{animation:none!important}#plane{will-change:auto!important}}</style>';
 
 /** For the .md twins of Home and Baku: what the menu now links to, so agents see what people see (tours, the planner). */
-export function toursAndPlannerMarkdown(): string {
-  const tours = TOURS.map(
-    (t) =>
-      `- [${t.name}](/baku/tours#tour-${t.id}--private): ${t.days === 1 ? 'a day' : `${t.days} days`}${t.group ? `, from ${t.group.price} AZN a person in a small group` : ', private car with a guide only'}.`,
-  ).join('\n');
-  return `\n\n## Tours from Baku, with a guide\n\nSample prices. A seat in a small group is paid at once; a private car with a guide brings offers from tour companies. Details and the API: [/baku/tours.md](/baku/tours.md).\n\n${tours}\n\n## Trip planner\n\nPlan days across Azerbaijan and ask drivers and Baku hotels for the whole trip at once: [/plan](/plan), described in [/plan.md](/plan.md).\n\n## Baku on one map\n\nSights, food, metro and essentials in central Baku, with hours, prices and the walking way to each place: [/baku/map](/baku/map), as text in [/baku/map.md](/baku/map.md).\n`;
+/** Tours, the trip planner and the map under a city's text twin (the city page was designed before them). */
+export function toursAndPlannerMarkdown(city: City): string {
+  const id = city.id;
+  const list = TOURS.filter((t) => tourCity(t) === id)
+    .map(
+      (t) =>
+        `- [${t.name}](/${id}/tours#tour-${t.id}--private): ${t.days === 1 ? 'a day' : `${t.days} days`}${t.group ? `, from ${t.group.price} ${currencyOf(city)} a person in a small group` : ', private car with a guide only'}.`,
+    )
+    .join('\n');
+  const tours = offers(city, 'tours') && list
+    ? `\n\n## Tours from ${city.name}, with a guide\n\nSample prices. A seat in a small group is paid at once; a private car with a guide brings offers from tour companies. Details and the API: [/${id}/tours.md](/${id}/tours.md).\n\n${list}`
+    : '';
+  const map = offers(city, 'map')
+    ? `\n\n## ${city.name} on one map\n\nSights, food, metro and essentials in central ${city.name}, with hours, prices and the walking way to each place: [/${id}/map](/${id}/map), as text in [/${id}/map.md](/${id}/map.md).`
+    : '';
+  return `${tours}\n\n## Trip planner\n\nPlan days across ${countryOf(city).name} and ask drivers and ${city.name} hotels for the whole trip at once: [/plan](/plan), described in [/plan.md](/plan.md).${map}\n`;
 }

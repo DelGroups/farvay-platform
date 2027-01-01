@@ -8,5 +8,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cit
   const found = city && !city.md ? serviceFromSlug(city.city, s) : undefined;
   const to = found && !found.md && found.page.item ? found.page.item(city!.city, item) : null;
   if (!to) return new Response('This is not on Ride2Room.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-  return new Response(null, { status: 308, headers: { Location: to } });
+  // The known items change only with a new build, so the redirect may be kept for an hour.
+  return new Response(null, { status: 308, headers: { Location: to, 'Cache-Control': 'public, max-age=3600' } });
 }
