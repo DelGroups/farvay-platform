@@ -33,7 +33,7 @@ const STUCK_MS = 5 * 60_000;
 const lockTrip = (db: Db, groupId: string) => db.execute(sql`select pg_advisory_xact_lock(hashtext(${'share-trip:' + groupId}))`);
 
 /** Baku time (UTC+4, no summer time) for a day and minutes after midnight. */
-export const bakuAt = (day: string, minutes: number) => cityMoment(null, day, clockOf(minutes));
+export const cityAt = (city: string, day: string, minutes: number) => cityMoment(city, day, clockOf(minutes));
 
 /** Parts by seats, in whole manat; what is left after rounding goes to the one who opened the trip (index `opener`). */
 export function partsBySeats(totalMinor: number, seats: number[], opener = 0) {
@@ -137,7 +137,7 @@ export async function askDrivers(db: Db, me: Profile, groupId: string, now = new
   if (openerOf(g.members).intent.userId !== me.userId) throw new ApiError(403, 'opener_only', 'The one who opened this trip first asks the drivers.');
   if (g.group.status !== 'open') return { requestId: g.group.requestId };
   if (!g.car) throw new ApiError(409, 'does_not_fit', 'Everyone and every bag no longer fit one car.');
-  const pickup = bakuAt(g.group.day, g.leave.from);
+  const pickup = cityAt(g.group.city, g.group.day, g.leave.from);
   if (pickup.getTime() < now.getTime() + 2 * 3600_000) throw new ApiError(409, 'too_late', 'It is too close to leaving to ask drivers for a shared car.');
   // Samples answer only in the preview: with real payments a group with sample travellers never reaches real drivers.
   if (process.env.PAYMENTS_SANDBOX === '0' && g.members.some((m) => m.profile.sample)) throw new ApiError(409, 'sample_group', 'This group has sample travellers, shown only in the preview.');
@@ -149,10 +149,11 @@ export async function askDrivers(db: Db, me: Profile, groupId: string, now = new
   if (!claimed.length) return { requestId: (await groupRow(db, groupId)).requestId };
   const areas = [...new Set(g.members.map((m) => m.intent.area))];
   const r = await createRequest(db, me.userId, {
+    city: g.group.city,
     kind: 'transfer',
     from: FROM[g.group.fromPlace] ?? g.group.fromPlace,
     to: TO[g.group.toPlace] ?? g.group.toPlace,
-    pickupAt: cityIso(null, g.group.day, clockOf(g.leave.from)),
+    pickupAt: cityIso(g.group.city, g.group.day, clockOf(g.leave.from)),
     car: g.car,
     level: 'economy',
     people: g.people,
@@ -178,7 +179,7 @@ export async function askDrivers(db: Db, me: Profile, groupId: string, now = new
     const samples = g.members.filter((m) => m.intent.sample);
     if (samples.length) {
       const copy = `sample-share-${newId()}`;
-      await tx.insert(shareGroup).values({ id: copy, fromPlace: g.group.fromPlace, toPlace: g.group.toPlace, day: g.group.day, createdAt: now });
+      await tx.insert(shareGroup).values({ id: copy, city: g.group.city, fromPlace: g.group.fromPlace, toPlace: g.group.toPlace, day: g.group.day, createdAt: now });
       for (const m of samples) await tx.insert(shareIntent).values({ ...m.intent, id: `sample-share-${newId()}`, groupId: copy });
       await record(tx, 'share_group', copy, 'share_group.sample_copy', 'system', { from: groupId });
     }
@@ -213,7 +214,7 @@ export async function pickOffer(db: Db, me: Profile, groupId: string, offerId: s
   const offers = await groupOffers(db, me, groupId, now);
   const o = offers.find((x) => x.offer.id === offerId);
   if (!o) throw notFound('offer');
-  const pickup = bakuAt(g.group.day, g.leave.from);
+  const pickup = cityAt(g.group.city, g.group.day, g.leave.from);
   const payBy = new Date(Math.min(now.getTime() + PAY_HOURS * 3600_000, pickup.getTime() - LAST_PAY_BEFORE_HOURS * 3600_000, o.offer.expiresAt.getTime()));
   if (payBy <= now) throw new ApiError(409, 'too_late', 'It is too close to leaving to pay in parts. Each of you can still book a car alone.');
   return db.transaction(async (tx) => {
