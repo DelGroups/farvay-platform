@@ -93,6 +93,7 @@ test('reports count real bookings and are for owners and money only', async ({ b
   const t = await (await owner.api.get('/api/v1/admin/today')).json();
   expect(t.bookingsToday).toBe(todayBefore.bookingsToday + 1);
   expect(t.perDay).toHaveLength(14);
+  expect(t.needs).toEqual([]); // cases and requests are support's work: the server sends none to the money team
   expect(t.money.paidToday).toBeCloseTo(todayBefore.money.paidToday + bj.payment.amount, 2);
   expect(JSON.stringify(t)).not.toMatch(/Rami|Saleh|@example\.com|\+994/);
 
@@ -105,6 +106,7 @@ test('reports count real bookings and are for owners and money only', async ({ b
   // Support sees Today without money; a traveller gets nothing.
   const st = await (await sup.api.get('/api/v1/admin/today')).json();
   expect(st.money).toBeNull();
+  expect(Array.isArray(st.needs)).toBe(true);
   expect(st.bookingsToday).toBe(t.bookingsToday);
   expect((await guest.get('/api/v1/admin/today')).status()).toBe(403);
 
