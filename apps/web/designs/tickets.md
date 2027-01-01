@@ -21,17 +21,17 @@ One ticket for several places, valid 72 hours from the first gate: Ateshgah and 
 
 1. Search: `/baku/tickets?kind=&day=YYYY-MM-DD&adults=`, kind is one of old-city, museum, outside, water.
 2. Open a place (`#ticket-<id>` or `#ticket-<id>--YYYY-MM-DD`), choose the day, the time for the boat, and the number of each ticket. Press Book.
-3. Type name and email, pay on the bank's page. The tickets come by email and open on the page.
+3. Type name and email, pay on the bank's page. The tickets open on the page and in your account.
 
 ## Good to know
 
 ### Do I need to print the ticket?
 
-No. The ticket is a code on your phone. It comes by email and opens without internet.
+No. The ticket is a code on your phone that you show at the gate. Keep the page open or find it in your account under My trips.
 
 ### Can I cancel?
 
-Yes, free until the end of the day before your visit. Your money goes back to the same card.
+It depends on the ticket. Each ticket shows its own rule before you pay, and some can’t be cancelled. If the visit is called off, we help you get your money back.
 
 ### Do I have to come at a fixed time?
 
