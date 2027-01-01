@@ -91,7 +91,9 @@ test('a new team member signs in, adds this device and makes backup codes', asyn
   // The panel opens its work pages now, and the server agrees about who this is.
   await page.goto('/admin#dashboard');
   await expect(page).toHaveURL(/#dashboard$/);
-  // Work pages not yet connected say so, so nobody acts on made-up bookings.
+  // Today is real (ADR 0051); work pages not yet connected say so, so nobody acts on made-up bookings.
+  await expect(page.getByRole('note')).toContainText('Real bookings, rides and cases of today');
+  await page.goto('/admin#live');
   await expect(page.getByRole('note')).toContainText('Sample data');
   const me = await page.evaluate(() => fetch('/api/v1/admin/me').then((r) => r.json()));
   expect(me.me).toMatchObject({ role: 'support', codesLeft: 10, devices: 1 });
