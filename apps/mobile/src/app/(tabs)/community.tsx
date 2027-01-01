@@ -1,4 +1,5 @@
 import { LOBBY_CREDIT, LobbyStage } from '@/components/lobby/LobbyStage';
+import { SharingTab } from '@/components/lobby/SharingTab';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -13,7 +14,7 @@ import { C, R } from '@/lib/theme';
 import { useApi } from '@/lib/useApi';
 import { useSignedIn } from '@/lib/useSignedIn';
 
-type Tab = 'feed' | 'discover';
+type Tab = 'feed' | 'discover' | 'sharing';
 
 /**
  * Lobby (approved look, Del 2027-01-01): the photo stage with the big word, one panel with the tabs and New post,
@@ -56,9 +57,10 @@ export default function Lobby() {
     [base],
   );
   useEffect(() => {
+    if (tab === 'sharing') return;
     const t = setTimeout(() => load(null), 0);
     return () => clearTimeout(t);
-  }, [load, me?.id]);
+  }, [load, me?.id, tab]);
 
   const drop = (id: string) => setItems((l) => l.filter((x) => x.id !== id));
 
@@ -68,9 +70,9 @@ export default function Lobby() {
       <View style={{ marginTop: -26, borderTopLeftRadius: R.panel, borderTopRightRadius: R.panel, backgroundColor: C.white, paddingTop: 14 }}>
         <View style={[s.row, { paddingHorizontal: 16, gap: 10 }]}>
           <View style={[s.row, { flex: 1, backgroundColor: C.sunk, borderRadius: R.pill, padding: 4 }]}>
-            {([['feed', 'Feed'], ['discover', 'Discover']] as [Tab, string][]).map(([id, label]) => (
+            {([['feed', 'Feed'], ['discover', 'Discover'], ['sharing', 'Trip sharing']] as [Tab, string][]).map(([id, label]) => (
               <Pressable key={id} onPress={() => setTab(id)} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} style={[{ flex: 1, height: 40, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' }, tab === id ? s.soft : null]}>
-                <T size={15} w={tab === id ? 600 : 500} color={tab === id ? C.ink : C.muted}>{label}</T>
+                <T size={14} w={tab === id ? 600 : 500} color={tab === id ? C.ink : C.muted} lines={1}>{label}</T>
               </Pressable>
             ))}
           </View>
@@ -110,7 +112,7 @@ export default function Lobby() {
               </View>
             ) : null}
           </>
-        ) : (
+        ) : tab === 'discover' ? (
           <View style={{ paddingVertical: 16, gap: 10 }}>
             <T size={15} color={C.muted} style={{ paddingHorizontal: 20 }}>Posts from one place, newest first.</T>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
@@ -119,8 +121,12 @@ export default function Lobby() {
               ))}
             </ScrollView>
           </View>
+        ) : (
+          <SharingTab signedInNow={Boolean(me && !me.guest)} />
         )}
 
+        {tab !== 'sharing' ? (
+          <>
         {loading && !items.length ? <Loading /> : null}
         {err && !items.length ? <View style={{ padding: 20 }}><Note tone="bad" action={{ label: 'Try again', onPress: () => load(null) }}>{err}</Note></View> : null}
         {!loading && !err && !items.length ? (
@@ -138,6 +144,8 @@ export default function Lobby() {
           <View style={{ padding: 20 }}>
             <SoftButton label={loading ? 'Loading…' : 'Show more'} onPress={() => load(next)} />
           </View>
+        ) : null}
+          </>
         ) : null}
         <T size={13} color={C.muted} style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24 }}>{LOBBY_CREDIT}</T>
       </View>
