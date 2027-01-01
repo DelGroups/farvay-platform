@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, like } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, like, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { findRoad, price, type CarType, type Level } from '@/lib/transfers';
 import { plainTrip, tripName } from '@/lib/trip';
@@ -13,6 +13,7 @@ import { getSetting } from '../settings';
 import { sendNotice } from '../email';
 import { quietly, travellerEmail } from '../tours';
 import { SITE_URL } from '@/lib/site';
+import { NOW_FREE_CANCEL_MS } from '@/lib/ride-now';
 
 /**
  * The partner panel's server side: a company sees open requests it can serve, sends offers, and sees the bookings it won.
@@ -78,8 +79,13 @@ export function requestForPartner(r: typeof transferRequest.$inferSelect) {
   return {
     km: road?.km ?? null,
     minutes: road?.minutes ?? null,
-    /** The site's fixed price for this road and car, when there is one: a guide, not a rule. */
+    /** The site's fixed price for this road and car, when there is one: a guide, not a rule (for Ride now, the price). */
     fixedPrice: fixed,
+    /**
+     * now: Ride now (ADR 0032). The traveller wants a car in a few minutes at the fixed price; the first company to
+     * take it gets it. Otherwise "offers" (or "fixed").
+     */
+    mode: r.mode,
     id: r.id,
     ref: r.ref,
     from: r.fromPlace,
@@ -173,11 +179,13 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
     .from(offer)
     .where(and(eq(offer.requestId, r.id), eq(offer.providerId, p.company.id), inArray(offer.status, ['active', 'held', 'taken'])));
   if (already) throw new ApiError(409, 'already_offered', 'You already sent a price for this request. Withdraw it first to send a new one.');
-  const o = await insertOffer(db, r, p.company.id, input, `user:${p.userId}`, now, r.luggage ? { luggageChecked: r.luggage } : {});
+  const luggage = r.luggage ? { luggageChecked: r.luggage } : {};
+  const o = r.mode === 'now' ? await takeRideNow(db, r, p, input, now, luggage) : await insertOffer(db, r, p.company.id, input, `user:${p.userId}`, now, luggage);
   // The traveller hears of a company's own price at their checked sign-in address (ADR 0031); a failed email changes nothing.
   // Manual offers are visible at once (insertOffer sets visibleAt to now). One email per company per request: a price
   // withdrawn and sent again does not write again.
   await quietly(async () => {
+    if (r.mode === 'now') return; // Ride now: the traveller's page is already waiting for the yes
     const mine = await db.select({ id: offer.id }).from(offer).where(and(eq(offer.requestId, r.id), eq(offer.providerId, p.company.id)));
     if (mine.length > 1) return;
     const to = await travellerEmail(db, r.customerId);
@@ -189,6 +197,51 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
       );
   });
   return offerForPartner(o, now);
+}
+
+/**
+ * Ride now (ADR 0032): the company takes the ride at the site's fixed price, and only the first company gets it.
+ * Decided under the request's row lock, so two companies pressing at once cannot both take it.
+ */
+async function takeRideNow(
+  db: Db,
+  r: typeof transferRequest.$inferSelect,
+  p: Partner,
+  input: z.infer<typeof OfferInput>,
+  now: Date,
+  extra: Record<string, unknown>,
+) {
+  const fixed = requestForPartner(r).fixedPrice;
+  if (fixed === null || input.total !== fixed)
+    throw new ApiError(422, 'ride_now_fixed_price', `Ride now is at the fixed price: send ${fixed} AZN to take it.`);
+  return db.transaction(async (tx) => {
+    const [locked] = await tx.select().from(transferRequest).where(eq(transferRequest.id, r.id)).for('update');
+    if (!locked || locked.status !== 'open' || locked.offersCloseAt <= now) throw new ApiError(409, 'request_closed', 'This request is not taking offers any more.');
+    // The traveller already chose a yes (a hold still in its time, or paid): the ride is theirs with that company.
+    const [chosen] = await tx
+      .select({ id: booking.id })
+      .from(booking)
+      .where(and(eq(booking.requestId, r.id), or(eq(booking.status, 'paid'), and(eq(booking.status, 'held'), gt(booking.holdUntil, now)))));
+    if (chosen) throw new ApiError(409, 'ride_now_taken', 'Another driver already took this ride.');
+    const others = await tx
+      .select({ id: offer.id, status: offer.status, sample: provider.sample })
+      .from(offer)
+      .innerJoin(provider, eq(offer.providerId, provider.id))
+      .where(and(eq(offer.requestId, r.id), inArray(offer.status, ['active', 'held', 'taken'])));
+    // A sample company's yes gives way to a real company that has not been chosen yet (sample companies are stand-ins).
+    if (others.some((o) => !o.sample || o.status !== 'active')) throw new ApiError(409, 'ride_now_taken', 'Another driver already took this ride.');
+    for (const o of others) {
+      // The traveller may be holding this sample offer at this very moment: if it is no longer active, they chose it.
+      const gone = await tx
+        .update(offer)
+        .set({ status: 'withdrawn' })
+        .where(and(eq(offer.id, o.id), eq(offer.status, 'active')))
+        .returning({ id: offer.id });
+      if (!gone.length) throw new ApiError(409, 'ride_now_taken', 'Another driver already took this ride.');
+      await record(tx, 'offer', o.id, 'offer.withdrawn', 'system', { reason: 'ride_now_taken_by_real_company' });
+    }
+    return insertOffer(tx as unknown as Db, locked, p.company.id, input, `user:${p.userId}`, now, { ...extra, rideNow: true });
+  });
 }
 
 /** Writes an offer and its event. Shared by a person's offer and the company's automatic prices. */
@@ -218,7 +271,8 @@ export async function insertOffer(
       carYear: input.carYear,
       freeWaitMinutes: freeWait,
       payOnSite: input.payOnSite,
-      freeCancelUntil: new Date(r.pickupAt.getTime() - freeCancelHours * 3600e3),
+      // Ride now: free to cancel for a few minutes only, then the driver is on the way (ADR 0032).
+      freeCancelUntil: r.mode === 'now' ? new Date(now.getTime() + NOW_FREE_CANCEL_MS) : new Date(r.pickupAt.getTime() - freeCancelHours * 3600e3),
       visibleAt: now,
       expiresAt: new Date(Math.max(r.offersCloseAt.getTime(), now.getTime()) + 24 * 3600e3),
       status: 'active',

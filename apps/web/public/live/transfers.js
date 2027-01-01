@@ -10,7 +10,8 @@
  *   - the live trip page (#live)       -> the real driver's first name, car, plate and 4-digit code, and the ride's step
  * A return trip, stops and a car by the hour are real requests too (ADR 0024): companies price the whole trip.
  * Once a request is sent, the offers list shows the offers companies really sent, real companies included (ADR 0028).
- * Parts the API does not have yet (ride now, codes, pay on site) keep the design's sample behaviour, and the page says so.
+ * Ride now is real too (ADR 0032): the nearest company takes the ride at the fixed price, then the traveller pays.
+ * Parts the API does not have yet (codes, pay on site) keep the design's sample behaviour, and the page says so.
  *
  * It runs after the design's own script and uses its globals: S, ACT, go, toast, bad, cur, eff, CO, stage14.
  */
@@ -60,8 +61,8 @@
   /* ---------- what the API can book today ---------- */
   const COMPANIES = new Set(CO.map((c) => c.id));
   const NEEDS = { eng: 'english', big: 'big_item', pet: 'pet', chair: 'wheelchair' };
-  const tripIsLive = () => S.mode === 'later' || S.mode === 'hour';
-  const payIsLive = () => tripIsLive() && (COMPANIES.has(S.offer) || svHas(S.offer)) && !S.code && S.how !== 'site';
+  const tripIsLive = () => S.mode === 'later' || S.mode === 'hour' || (S.offer === 'quick' && !!L.nowOffer);
+  const payIsLive = () => tripIsLive() && (COMPANIES.has(S.offer) || svHas(S.offer) || (S.offer === 'quick' && !!L.nowOffer)) && !S.code && S.how !== 'site';
 
   // Every piece by size, as the page's luggage step collects it (lc cabin, lm medium, ll large, lx extra large; ip pram, iw wheelchair, is ski or golf, ib bike).
   function luggageInput() {
@@ -137,6 +138,10 @@
               ? 'Too many tries. Wait a minute, then try the code again.'
               : 'That code is not right, or it is older than 10 minutes. Check the email, or press Change to get a new one.',
           );
+          return;
+        }
+        if (L.now) {
+          await askNow(); // Ride now pressed while signed out (ADR 0032): ask the nearest driver now
           return;
         }
         L = { live: tripIsLive() };
@@ -373,7 +378,7 @@
   }
 
   async function preparePayment() {
-    const o = await offerFor(S.offer);
+    const o = L.nowOffer && S.offer === 'quick' ? { id: L.nowOffer, total: L.nowTotal } : await offerFor(S.offer);
     if (o.total !== cur().price) {
       const e = new Error(`The price of this offer is now ${o.total} AZN. Look at it again before you pay.`);
       e.code = 'price_changed';
@@ -416,7 +421,8 @@
         L.payment = null;
         keep();
         toast(err.message);
-        if (['offer_taken', 'offer_expired', 'request_not_open', 'price_changed'].includes(err.code)) go('offers');
+        if (L.now) go('now');
+        else if (['offer_taken', 'offer_expired', 'request_not_open', 'price_changed'].includes(err.code)) go('offers');
         else if (err.status === 401) go('request');
         else go('details');
         throw err;
@@ -705,4 +711,106 @@
       step();
       followOffers();
     })();
+
+  /* ---------- 8. Ride now (ADR 0032) ---------- */
+  // "Request this car" asks for real: the ride goes at the fixed price to the first company that takes it (a sample
+  // company says yes in a few seconds; real companies see the bags before they take it). Then the traveller pays as for
+  // any booking and the trip page follows the ride. The design booked at once; a real booking needs the payment first.
+  // Signed out, the request card's email code signs in first, then the nearest driver is asked.
+  let nowTimer = 0;
+  function nowInput() {
+    const i = requestInput();
+    delete i.pickupAt;
+    delete i.stops;
+    delete i.returnAt;
+    delete i.sameDriverBack;
+    delete i.hours;
+    delete i.outsideCity;
+    return { ...i, kind: 'transfer', to: S.to.trim(), mode: 'now' };
+  }
+  async function askNow() {
+    try {
+      const r = await call('POST', '/api/v1/transfers/requests', nowInput(), key());
+      L = { live: true, now: true, request: r.request ? r.request.id : r.id, since: Date.now() };
+      keep();
+      go('now-finding');
+      followNow();
+    } catch (err) {
+      L = {};
+      keep();
+      toast(err.message);
+      go('now');
+    }
+  }
+  function followNow() {
+    clearTimeout(nowTimer);
+    if (!L.now || !L.request || L.nowOffer) return;
+    nowTimer = setTimeout(async () => {
+      if (!location.hash.startsWith('#now')) return;
+      try {
+        const r = await call('GET', `/api/v1/transfers/requests/${L.request}/offers`);
+        const o = r.offers.find((x) => x.status === 'active');
+        if (o) {
+          L.nowOffer = o.id;
+          L.nowTotal = o.total;
+          keep();
+          S.offer = 'quick';
+          S.booked = false;
+          S.cancelled = false;
+          S.how = 'all';
+          go('pay');
+          return;
+        }
+        if (!r.stillComing && Date.now() > (L.since || 0) + 125e3) {
+          L = {};
+          keep();
+          go('now-none');
+          return;
+        }
+      } catch (err) {
+        if (err.status === 401 || err.status === 404) {
+          L = {};
+          keep();
+          return go('now');
+        }
+      }
+      followNow();
+    }, 1500);
+  }
+  if (typeof now16 === 'function') {
+    const drawNow = now16;
+    now16 = function (...a) {
+      const out = drawNow(...a);
+      if (L.now && L.request) {
+        clearTimeout(findT); // the design's sample "yes": the real one comes from the server
+        followNow();
+      }
+      return out;
+    };
+  }
+  const reqnow = ACT.reqnow;
+  ACT.reqnow = async () => {
+    if (typeof lugstop === 'function' && lugstop()) return; // the luggage must be complete first, as in the design
+    const signedIn = await fetch('/api/auth/get-session', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => !!(j && j.user))
+      .catch(() => false);
+    if (!signedIn) {
+      L = { now: true };
+      keep();
+      toast('Sign in with a code from your email, then we ask the nearest driver');
+      return go('request');
+    }
+    if (!reqnow) return;
+    await askNow();
+  };
+  const stopnow = ACT.stopnow;
+  ACT.stopnow = async () => {
+    clearTimeout(nowTimer);
+    const id = L.now && L.request;
+    L = {};
+    keep();
+    if (id) await call('POST', `/api/v1/transfers/requests/${id}/cancel`, {}).catch(() => {});
+    stopnow();
+  };
 })();

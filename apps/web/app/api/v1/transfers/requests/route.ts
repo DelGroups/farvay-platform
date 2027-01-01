@@ -1,7 +1,7 @@
 import { api, body, idempotent } from '@/server/http';
 import { createRequest, listOffers, requestView, RequestInput } from '@/server/transfers/service';
 
-// Ask drivers for offers (mode "offers"), or take the fixed price at once (mode "fixed").
+// Ask drivers for offers (mode "offers"), take the fixed price at once (mode "fixed"), or Ride now (mode "now", ADR 0032).
 export function POST(request: Request) {
   return api(request, async (ctx) => {
     const input = await body(request, RequestInput);

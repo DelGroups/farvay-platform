@@ -124,6 +124,8 @@ export const transferRequest = pgTable(
     flight: text('flight'),
     note: text('note'),
     offersCloseAt: timestamp('offers_close_at', { withTimezone: true }).notNull(),
+    /** offers: companies send prices (default). fixed: the fixed price at once. now: Ride now, the nearest company takes it at the fixed price (ADR 0032). */
+    mode: text('mode').notNull().default('offers'),
     /** transfer: from A to B (with up to 2 stops, maybe back again). hourly: a car and driver for some hours (ADR 0024). */
     kind: text('kind').notNull().default('transfer'),
     /** By the hour: how many hours (2, 4, 8 or 10), and whether the driver may leave the city. */
