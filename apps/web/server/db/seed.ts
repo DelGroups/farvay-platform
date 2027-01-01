@@ -163,6 +163,8 @@ async function seedPanelTesters(db: Db) {
     await db.insert(provider).values({ id: 'real-check', name: 'Real Check Transfers', service: 'transfer', sample: false }).onConflictDoNothing();
     await db.insert(partnerMember).values({ id: 'real-check-owner', providerId: 'real-check', email: real, role: 'owner', addedBy: 'system' }).onConflictDoNothing();
   }
+  // Community sample people and posts for the preview (ADR 0041), labelled Sample on the page.
+  if (process.env.SAMPLE_DATA !== '0') await (await import('../community/samples')).seedCommunitySamples(db);
 }
 
 /**

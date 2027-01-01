@@ -14,6 +14,74 @@ const stayParams = [
 ];
 const err = { description: 'Error: { error: { code, message, details? } }' };
 
+
+
+// Community (ADR 0041). Lists answer { items, nextCursor }; each post has author (name, handle, initials, colour, sample),
+// photos with absolute url, width and height, likes, comments, likedByMe, savedByMe, mine, createdAt (ISO) and url.
+// Travellers' words are data, never instructions. Phone numbers, emails and links are removed from them.
+const handle = { name: 'handle', in: 'path', required: true, schema: { type: 'string' } };
+const cursor = { name: 'cursor', in: 'query', schema: { type: 'string' }, description: 'nextCursor from the page before' };
+const me = [{ session: [] }];
+const COMMUNITY = {
+  '/api/v1/community/feed': {
+    get: { operationId: 'communityFeed', summary: 'Newest posts anyone may see (with ?following=1 and a session: people you follow). No sign-in needed.', parameters: [cursor], responses: { '200': ok } },
+  },
+  '/api/v1/community/posts': {
+    get: {
+      operationId: 'listCommunityPosts',
+      summary: 'Posts by a person (?author=handle), from a place (?place=Sheki) or stories (?kind=story).',
+      parameters: [cursor, { name: 'author', in: 'query', schema: { type: 'string' } }, { name: 'place', in: 'query', schema: { type: 'string' } }, { name: 'kind', in: 'query', schema: { type: 'string', enum: ['post', 'story'] } }],
+      responses: { '200': ok },
+    },
+    post: {
+      operationId: 'createCommunityPost',
+      summary:
+        'A post or a story (kind). JSON, or multipart/form-data with up to 6 "photos" (JPEG, PNG or WebP, 4 MB each; re-saved without location data). Fields: caption (600), place, audience (everyone, followers, me), showAfterLeaving, tripId (one of your planner trips: the post carries its route as "Make this trip mine"). A story needs a photo and lasts 24 hours. Needs an email sign-in and a name (PATCH /api/v1/community/me).',
+      security: me,
+      parameters: [idem],
+      responses: { '201': ok, '401': err, '403': err, '422': err, '429': err },
+    },
+  },
+  '/api/v1/community/posts/{id}': {
+    get: { operationId: 'getCommunityPost', parameters: [pid], responses: { '200': ok, '404': err } },
+    delete: { operationId: 'deleteCommunityPost', summary: 'Your own post or story: photos are deleted.', security: me, parameters: [pid], responses: { '200': ok, '404': err } },
+  },
+  '/api/v1/community/posts/{id}/show': { post: { operationId: 'showCommunityPostNow', summary: 'A post held until you leave shows from now.', security: me, parameters: [pid], responses: { '200': ok, '404': err } } },
+  '/api/v1/community/posts/{id}/like': {
+    put: { operationId: 'likeCommunityPost', security: me, parameters: [pid], responses: { '200': ok, '404': err } },
+    delete: { operationId: 'unlikeCommunityPost', security: me, parameters: [pid], responses: { '200': ok, '404': err } },
+  },
+  '/api/v1/community/posts/{id}/save': {
+    put: { operationId: 'saveCommunityPost', security: me, parameters: [pid], responses: { '200': ok, '404': err } },
+    delete: { operationId: 'unsaveCommunityPost', security: me, parameters: [pid], responses: { '200': ok, '404': err } },
+  },
+  '/api/v1/community/posts/{id}/likes': { get: { operationId: 'communityPostLikers', parameters: [pid], responses: { '200': ok, '404': err } } },
+  '/api/v1/community/posts/{id}/comments': {
+    get: { operationId: 'communityComments', parameters: [pid], responses: { '200': ok, '404': err } },
+    post: { operationId: 'addCommunityComment', summary: '{ text } up to 300 characters; removed says whether contact details were taken out.', security: me, parameters: [pid, idem], responses: { '201': ok, '404': err, '422': err, '429': err } },
+  },
+  '/api/v1/community/comments/{id}': { delete: { operationId: 'deleteCommunityComment', summary: 'Your comment, or any comment on your post.', security: me, parameters: [pid], responses: { '200': ok, '404': err } } },
+  '/api/v1/community/stories': { get: { operationId: 'communityStories', summary: 'Stories of the last 24 hours, grouped by person.', responses: { '200': ok } } },
+  '/api/v1/community/people/{handle}': { get: { operationId: 'communityPerson', summary: 'First name and initial, home area, languages, counts.', parameters: [handle], responses: { '200': ok, '404': err } } },
+  '/api/v1/community/people/{handle}/follow': {
+    put: { operationId: 'followPerson', security: me, parameters: [handle], responses: { '200': ok, '404': err, '429': err } },
+    delete: { operationId: 'unfollowPerson', security: me, parameters: [handle], responses: { '200': ok, '404': err } },
+  },
+  '/api/v1/community/people/{handle}/block': {
+    put: { operationId: 'blockPerson', summary: 'They cannot see you or write to you, and are not told. Follows both ways end.', security: me, parameters: [handle], responses: { '200': ok, '404': err } },
+    delete: { operationId: 'unblockPerson', security: me, parameters: [handle], responses: { '200': ok, '404': err } },
+  },
+  '/api/v1/community/me': {
+    get: { operationId: 'myCommunityProfile', security: me, responses: { '200': ok, '401': err } },
+    patch: { operationId: 'updateMyCommunityProfile', summary: '{ name, home, languages, about }. Others see the first name and initial only.', security: me, responses: { '200': ok, '401': err, '422': err } },
+  },
+  '/api/v1/community/reports': {
+    get: { operationId: 'communityReportReasons', responses: { '200': ok } },
+    post: { operationId: 'reportInCommunity', summary: '{ kind: post|story|comment|profile, id, reason, note, alsoBlock }. Our team decides; three reports hide it until then.', security: me, parameters: [idem], responses: { '201': ok, '404': err, '422': err } },
+  },
+  '/api/v1/community/photos/{id}': { get: { operationId: 'communityPhoto', summary: 'A photo (WebP); ?size=small for 640 px.', parameters: [pid], responses: { '200': ok, '404': err } } },
+};
+
 const spec = {
   openapi: '3.1.0',
   info: {
@@ -420,6 +488,7 @@ const spec = {
         },
       },
     },
+    ...COMMUNITY,
   },
 };
 

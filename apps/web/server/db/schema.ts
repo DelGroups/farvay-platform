@@ -1009,6 +1009,177 @@ export const signInTry = pgTable(
   (t) => [index('sign_in_try_email_at').on(t.email, t.kind, t.at)],
 );
 
+/* ---------- Community: travel posts, stories, follows (ADR 0041). Owned by the community thread; append below. ---------- */
+
+/**
+ * A traveller's public face in Community. Made the first time they post, follow or write, never before.
+ * Others see only `name` (first name and the family name's first letter), home, languages and about.
+ */
+export const communityProfile = pgTable('community_profile', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  /** The address of the profile: /community#profile-<handle>. Lower case letters and digits. */
+  handle: text('handle').notNull().unique(),
+  name: text('name').notNull(),
+  home: text('home').notNull().default(''),
+  languages: text('languages').notNull().default(''),
+  about: text('about').notNull().default(''),
+  /** Avatar colour 1-5 from the design. */
+  colour: integer('colour').notNull().default(1),
+  /** A sample person for the investor preview: labelled "Sample" on every screen, never a real traveller. */
+  sample: boolean('sample').notNull().default(false),
+  /** Shown as "Identity checked". Set only by the identity check (a stand-in until a licensed company is chosen). */
+  idCheckedAt: timestamp('id_checked_at', { withTimezone: true }),
+  createdAt: created(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A post (stays) or a story (gone 24 hours after it shows). */
+export const communityPost = pgTable(
+  'community_post',
+  {
+    id: id(),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(), // post | story
+    caption: text('caption').notNull().default(''),
+    /** The town or the sight, never the exact spot. */
+    place: text('place').notNull().default(''),
+    /** everyone | followers | me */
+    audience: text('audience').notNull().default('everyone'),
+    /** What the post carries: { kind: 'plan', route, title, days, people } | { kind: 'chista', dest } | null. */
+    attach: jsonb('attach'),
+    /** A real booking of the author stands behind it ("Booked with Ride2Room"). Set by the server, never by the author. */
+    booked: boolean('booked').notNull().default(false),
+    /** Held until the author says they have left the place (the default for stories made while travelling). */
+    shownAt: timestamp('shown_at', { withTimezone: true }),
+    sample: boolean('sample').notNull().default(false),
+    /** Hidden by moderation (three reports, or a person in the team). */
+    hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index('community_post_author').on(t.authorId, t.createdAt), index('community_post_shown').on(t.shownAt)],
+);
+
+/** Photos of a post, in order. Sample photos point at the design's own files (`src`), uploaded ones at stored files. */
+export const communityPhoto = pgTable(
+  'community_photo',
+  {
+    id: id(),
+    postId: text('post_id')
+      .notNull()
+      .references(() => communityPost.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    fileKey: text('file_key'),
+    src: text('src'),
+    alt: text('alt').notNull().default(''),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+  },
+  (t) => [index('community_photo_post').on(t.postId, t.position)],
+);
+
+export const communityLike = pgTable(
+  'community_like',
+  {
+    postId: text('post_id')
+      .notNull()
+      .references(() => communityPost.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId] })],
+);
+
+export const communitySave = pgTable(
+  'community_save',
+  {
+    postId: text('post_id')
+      .notNull()
+      .references(() => communityPost.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId] })],
+);
+
+export const communityComment = pgTable(
+  'community_comment',
+  {
+    id: id(),
+    postId: text('post_id')
+      .notNull()
+      .references(() => communityPost.id, { onDelete: 'cascade' }),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** As others see it: phone numbers, emails and links already removed. */
+    text: text('text').notNull(),
+    sample: boolean('sample').notNull().default(false),
+    hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index('community_comment_post').on(t.postId, t.createdAt)],
+);
+
+export const communityFollow = pgTable(
+  'community_follow',
+  {
+    followerId: text('follower_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    followeeId: text('followee_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.followerId, t.followeeId] }), index('community_follow_followee').on(t.followeeId)],
+);
+
+/** A block works both ways: neither sees the other's posts, stories, comments or profile, and neither can write. */
+export const communityBlock = pgTable(
+  'community_block',
+  {
+    blockerId: text('blocker_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    blockedId: text('blocked_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index('community_block_blocked').on(t.blockedId)],
+);
+
+/** A report from a traveller. A person in the team decides every one; three reporters hide the thing at once. */
+export const communityReport = pgTable(
+  'community_report',
+  {
+    id: id(),
+    /** post | story | comment | profile */
+    kind: text('kind').notNull(),
+    targetId: text('target_id').notNull(),
+    aboutUserId: text('about_user_id').references(() => user.id, { onDelete: 'set null' }),
+    byUserId: text('by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    reason: text('reason').notNull(),
+    note: text('note').notNull().default(''),
+    /** open | kept | removed */
+    status: text('status').notNull().default('open'),
+    decidedBy: text('decided_by'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index('community_report_status').on(t.status, t.createdAt), uniqueIndex('community_report_once').on(t.kind, t.targetId, t.byUserId)],
+);
+
 /* ---------- Ride chat (ADR 0042) ---------- */
 
 /** What the traveller and the company's driver or office write about one booking. Append-only: never updated or deleted, except text blanked when the traveller's account is purged. */
