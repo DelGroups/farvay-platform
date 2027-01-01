@@ -512,6 +512,10 @@ export const ticketItem = pgTable(
     freeCancelUntil: text('free_cancel_until'),
     /** Checked at the door by the seller (ADR 0014): once only. The check is also an event. */
     usedAt: timestamp('used_at', { withTimezone: true }),
+    /** Who sells and issues this ticket (ADR 0034): own | city-seller. */
+    seller: text('seller').notNull().default('own'),
+    /** The seller's reference for the tickets it keeps while the traveller pays. */
+    sellerHold: text('seller_hold'),
   },
   (t) => [index('ticket_item_order').on(t.orderId), index('ticket_item_slot').on(t.placeId, t.day, t.slot)],
 );

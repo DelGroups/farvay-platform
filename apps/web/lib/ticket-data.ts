@@ -28,7 +28,13 @@ export type Place = {
    * null: this ticket cannot be cancelled for free. The sample places use the approved page's rule.
    */
   cancel: { freeDaysBefore: number } | null;
+  /**
+   * Who sells and issues this ticket (ADR 0034). "own": a company in our partner panel, with our door code (the boat).
+   * "city-seller": the city's ticket seller, reached through server/tickets/sellers.ts; a stand-in until a contract is signed.
+   */
+  seller: SellerId;
 };
+export type SellerId = "own" | "city-seller";
 export type Combo = {
   id: string;
   places: string[];
@@ -49,6 +55,7 @@ export const PLACES: Place[] = [
     id: "maiden-tower",
     name: "Maiden Tower",
     kind: "old-city",
+    seller: "city-seller",
     hours: [
       ["10:00", "19:00"],
       ["10:00", "19:00"],
@@ -89,6 +96,7 @@ export const PLACES: Place[] = [
     id: "shirvanshahs-palace",
     name: "Palace of the Shirvanshahs",
     kind: "old-city",
+    seller: "city-seller",
     hours: [
       ["10:00", "19:00"],
       ["10:00", "19:00"],
@@ -129,6 +137,7 @@ export const PLACES: Place[] = [
     id: "aliyev-center",
     name: "Heydar Aliyev Center",
     kind: "museum",
+    seller: "city-seller",
     hours: [
       null,
       ["11:00", "19:00"],
@@ -162,6 +171,7 @@ export const PLACES: Place[] = [
     id: "carpet-museum",
     name: "Azerbaijan Carpet Museum",
     kind: "museum",
+    seller: "city-seller",
     hours: [
       null,
       ["10:00", "18:00"],
@@ -202,6 +212,7 @@ export const PLACES: Place[] = [
     id: "ateshgah",
     name: "Ateshgah Fire Temple",
     kind: "outside",
+    seller: "city-seller",
     hours: [
       ["10:00", "18:00"],
       ["10:00", "18:00"],
@@ -235,6 +246,7 @@ export const PLACES: Place[] = [
     id: "yanardag",
     name: "Yanardag, the burning hill",
     kind: "outside",
+    seller: "city-seller",
     hours: [
       ["10:00", "19:00"],
       ["10:00", "19:00"],
@@ -268,6 +280,7 @@ export const PLACES: Place[] = [
     id: "mud-volcanoes",
     name: "Mud Volcanoes",
     kind: "outside",
+    seller: "city-seller",
     hours: [
       ["10:00", "19:00"],
       ["10:00", "19:00"],
@@ -301,6 +314,7 @@ export const PLACES: Place[] = [
     id: "bay-cruise",
     name: "Evening bay cruise",
     kind: "water",
+    seller: "own",
     hours: [
       ["16:30", "20:30"],
       ["16:30", "20:30"],

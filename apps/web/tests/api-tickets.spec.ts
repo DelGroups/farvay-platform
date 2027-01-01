@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { sellerById } from '@/server/tickets/sellers';
 import { cancelRule, closedReason, COMBOS, comboCancelUntil, freeCancelUntil, placeById, PLACES, sampleSeats } from '@/lib/tickets';
 
 // An AI agent books fixed-price tickets through the public API only (ADR 0011),
@@ -36,6 +37,9 @@ test('places, hours and prices are public', async ({ request }) => {
   expect(boat.slots[0].seatsLeft).toBe(sampleSeats(day(30), '16:30'));
   expect(boat.freeCancelUntil).toBe(day(29));
   expect(boat.place.cancelRule).toBe('Free to cancel until the end of the day before the visit.');
+  // each place says who sells it (ADR 0034): the boat is our partner's, the sights come from the city seller (a stand-in)
+  expect(boat.place.seller.id).toBe('own');
+  expect(tower.seller).toMatchObject({ id: 'city-seller', name: 'City ticket seller (sample)' });
   expect((await request.get('/api/v1/tickets/nowhere')).status()).toBe(404);
   expect((await request.get('/api/v1/tickets/maiden-tower?day=soon')).status()).toBe(422);
 });
@@ -87,6 +91,8 @@ test('book at the shown price, pay, get door codes; another customer sees none o
   const paid = (await (await request.get(`/api/v1/tickets/orders/${a.order.id}`)).json()).order;
   expect(paid.status).toBe('paid');
   for (const t of paid.tickets) expect(t.code).toMatch(/^[A-Z0-9]{4,}$/);
+  expect(paid.tickets.map((t: { seller: { id: string } }) => t.seller.id)).toEqual(['city-seller', 'city-seller']);
+  expect(paid.tickets[0].seller.entry).toContain('not valid at the gate');
   expect((await (await request.get('/api/v1/tickets/orders')).json()).orders.map((o: { id: string }) => o.id)).toContain(a.order.id);
 
   // free until the end of the day before: all the money back
@@ -118,6 +124,7 @@ test('the boat cannot sell more seats than it has, and a ticket for today stays'
   const boat = (n: number) => order(request, { items: [{ place: 'bay-cruise', day: day(d), slot: '19:30', quantities: { adult: Math.min(n, 30), child: Math.max(0, n - 30) } }] });
   const first = await boat(seats - 2);
   expect(first.status(), await first.text()).toBe(201);
+  expect((await first.json()).order.tickets[0].seller.id).toBe('own'); // our partner's boat: our seat count and door code
   const left = (await (await request.get(`/api/v1/tickets/bay-cruise?day=${day(d)}`)).json()).slots[2].seatsLeft;
   expect(left).toBe(2);
   const tooMany = await boat(3);
@@ -152,4 +159,9 @@ test('every ticket keeps its own cancellation rule', () => {
   // A combo takes the strictest rule of its places (all samples: the day before).
   const combo = COMBOS[0]!;
   expect(comboCancelUntil(combo, '2027-03-20', now)).toBe('2027-03-19');
+});
+
+test('every catalogue ticket comes from a known seller; an unknown seller is an error', () => {
+  for (const p of PLACES) expect(sellerById(p.seller).id).toBe(p.seller);
+  expect(() => sellerById('nobody')).toThrow(/Unknown ticket seller/);
 });

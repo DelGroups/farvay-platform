@@ -261,7 +261,7 @@ const spec = {
       },
     },
     '/api/v1/tickets': {
-      get: { operationId: 'listTicketPlaces', summary: 'Places with tickets in Baku: hours, ticket types, prices and combo tickets (no sign-in). Same numbers as the ticket page.', responses: { '200': ok } },
+      get: { operationId: 'listTicketPlaces', summary: 'Places with tickets in Baku: hours, ticket types, prices, combo tickets and who sells each ticket (seller: id, name, entry) (no sign-in). Fixed prices set by the seller, no offers. Same numbers as the ticket page.', responses: { '200': ok } },
     },
     '/api/v1/tickets/{id}': {
       get: {
@@ -276,7 +276,7 @@ const spec = {
       post: {
         operationId: 'bookTickets',
         summary:
-          'Book tickets at the published prices. Body: { items: [{ place, day, slot? (the boat), combo?, quantities: { adult, child, baby } }], name, email, phone? (needed for the boat), expectedTotal? }. Answer has continueUrl: the payment page. Paid tickets get a code to show at the gate.',
+          'Book tickets at the published prices. Body: { items: [{ place, day, slot? (the boat), combo?, quantities: { adult, child, baby } }], name, email, phone? (needed for the boat), expectedTotal? }. Answer has continueUrl: the payment page. Each seller keeps the tickets until the time to pay runs out. Paid tickets get an entry code from their seller (seller.entry says how to show it).',
         security: [{ session: [] }],
         parameters: [idem],
         responses: { '201': ok, '401': err, '409': err, '422': err },
@@ -294,7 +294,7 @@ const spec = {
     '/api/v1/tickets/orders/{id}/cancel': {
       post: {
         operationId: 'cancelTicketOrder',
-        summary: "Cancel the whole order, all money back, while every ticket is within its own cancellation rule (each place's cancelRule; freeCancelUntil on each ticket).",
+        summary: "Cancel the whole order, all money back, while every ticket is within its own cancellation rule (each place's cancelRule; freeCancelUntil on each ticket) and its seller takes the tickets back (409 seller_refused_cancel otherwise).",
         security: [{ session: [] }],
         parameters: [pid, idem],
         responses: { '200': ok, '404': err, '409': err },
