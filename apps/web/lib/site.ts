@@ -67,6 +67,12 @@ export const PAGES = [
     summary: 'Day tours and two-day tours from Baku: a private car with a guide, or a seat in a small group.',
   },
   {
+    path: '/baku/events',
+    markdown: '/baku/events.md',
+    title: 'Concerts, theatre and shows for children in Baku',
+    summary: 'Events by day: choose the date and your seats on the plan of the hall, pay once, one ticket per seat. Sample programme.',
+  },
+  {
     path: '/baku/map',
     markdown: '/baku/map.md',
     title: 'Baku on one map',

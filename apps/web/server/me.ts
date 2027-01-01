@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { bakuToday, hotelById, nightsOf } from '@/lib/hotels';
 import type { Db } from './db';
 import { placeById, comboById } from '@/lib/tickets';
+import { eventById } from '@/lib/events';
 import { account, booking, event, hotelBooking, priceRequest, review, serviceText, session, supportCase, supportMessage, ticketItem, ticketOrder, tourBooking, tourOffer, transferRequest, trip, user } from './db/schema';
 import { tourById } from '@/lib/tours';
 import { textsFor } from './sms';
@@ -133,8 +134,10 @@ export async function trips(db: Db, userId: string, now = new Date()) {
       const mine = items.filter((i) => i.orderId === o.id).sort((a, b) => a.day.localeCompare(b.day));
       const first = mine[0];
       if (!first) return [];
-      const names = mine.map((i) => (i.comboId ? comboById(i.comboId)?.name : placeById(i.placeId)?.name) ?? i.placeId);
-      const people = mine.reduce((n, i) => Math.max(n, i.people), 0);
+      const ev = first.kind === 'event';
+      // An event order is one date of one event, one ticket per seat (ADR 0036).
+      const names = ev ? [eventById(first.placeId)?.t ?? first.placeId] : mine.map((i) => (i.comboId ? comboById(i.comboId)?.name : placeById(i.placeId)?.name) ?? i.placeId);
+      const people = ev ? mine.length : mine.reduce((n, i) => Math.max(n, i.people), 0);
       const last = mine[mine.length - 1]!.day;
       // An unpaid order past its time is shown as ended even before anyone opens it again.
       const status = o.status === 'awaiting_payment' && o.dueAt <= now ? 'expired' : o.status;
@@ -145,12 +148,12 @@ export async function trips(db: Db, userId: string, now = new Date()) {
           ref: o.ref,
           title: names.length > 1 ? `${names[0]} and ${names.length - 1} more` : names[0]!,
           date: first.day,
-          when: `${first.day}${first.slot ? `, ${first.slot}` : ''}, ${people} ${people === 1 ? 'person' : 'people'}`,
+          when: `${first.day}${first.slot ? `, ${first.slot}` : ''}, ${people} ${ev ? (people === 1 ? 'ticket' : 'tickets') : people === 1 ? 'person' : 'people'}`,
           status,
           total: o.totalMinor / 100,
           currency: o.currency,
           tab: GONE_TICKET.includes(status) ? 'cancelled' : last < today ? 'past' : 'upcoming',
-          links: { self: `/api/v1/tickets/orders/${o.id}`, cancel: `/api/v1/tickets/orders/${o.id}/cancel`, page: `/baku/tickets#ticket-${first.placeId}` },
+          links: { self: `/api/v1/tickets/orders/${o.id}`, cancel: `/api/v1/tickets/orders/${o.id}/cancel`, page: ev ? `/baku/events#event-${first.placeId}` : `/baku/tickets#ticket-${first.placeId}` },
         },
       ];
     }),

@@ -70,12 +70,15 @@ function ticketPage(r: NonNullable<Awaited<ReturnType<typeof getTicketPaymentFor
   const { p, o } = r;
   const total = `${(p.amountMinor / 100).toFixed(0)} AZN`;
   const tag = '<span class="tag">Test payment, no real money</span>';
+  // Event seats are kept before the buyer's details (ADR 0036): the card page opens only once we know who the tickets are for.
+  if (p.status === 'pending' && (!o.guestName || !o.guestEmail))
+    return page('Your details first', `${tag}<h1>Give your name and email first</h1><p>Tickets ${esc(o.ref)}: go back to the details step, then pay.</p>`, 409);
   if (p.status === 'pending')
     return page(
       'Pay',
       `${tag}<h1>Pay for tickets ${esc(o.ref)}</h1><p>This stands in for the bank’s secure page. On the real site you type your card here, on the bank’s page, never on Ride2Room.</p><p class="sum">${total}</p>${form('succeeded', 'The payment goes through', true)}${form('failed', 'The payment fails')}`,
     );
-  const word = { captured: 'Paid', refunded: 'Paid back', failed: 'Not paid', voided: 'Not paid in time' }[p.status] ?? 'Not paid';
+  const word = { captured: 'Paid', refunded: 'Paid back', partly_refunded: 'Partly paid back', failed: 'Not paid', voided: 'Not paid in time' }[p.status] ?? 'Not paid';
   return page('Payment', `${tag}<h1>${esc(word)}</h1><p>Tickets ${esc(o.ref)}: ${total}.</p><p><a href="/api/v1/tickets/orders/${esc(o.id)}">See the tickets</a></p>`);
 }
 
@@ -125,6 +128,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await hotelAnswer(r.db!, r.hotel.b.id, asked === 'hotel_yes' ? 'yes' : 'no', `provider:${r.hotel.b.hotelId}`).catch(() => null);
     return back;
   }
+  if (r.ticket && asked === 'succeeded' && (!r.ticket.o.guestName || !r.ticket.o.guestEmail))
+    return new Response(JSON.stringify({ error: { code: 'details_needed', message: 'Give your name and email before paying.' } }), {
+      status: 409,
+      headers: { 'Content-Type': 'application/json' },
+    });
   // The test page plays the bank: it sends the same signed notice a real gateway would, through the same checks.
   const p = r.hotel?.p ?? r.ticket?.p ?? r.tour?.p ?? r.row!.p;
   const body = JSON.stringify({ id: newId(), payment: id, outcome: asked === 'succeeded' ? 'succeeded' : 'failed', amountMinor: p.amountMinor, currency: p.currency });

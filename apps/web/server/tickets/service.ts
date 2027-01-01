@@ -23,6 +23,7 @@ import { record } from '../events';
 import { newId, newRef } from '../ids';
 import { getSetting } from '../settings';
 import { issueCodes, sellerById, soldFor, type SellerLine } from './sellers';
+import { eventById, hallSeats, seatLabel, sessionIndex } from '@/lib/events';
 
 /*
  * Fixed-price tickets (ADR 0011). Booked at once at the published price, paid on the payment provider's page.
@@ -112,6 +113,32 @@ export const OrderInput = z
   })
   .strict();
 
+/** One seat (or one place in an area) at an event (ADR 0036). */
+function eventTicketView(o: typeof ticketOrder.$inferSelect, i: typeof ticketItem.$inferSelect) {
+  const e = eventById(i.placeId);
+  const si = e ? sessionIndex(e, i.day, i.slot ?? '') : -1;
+  const seat = e && e.hall && si >= 0 ? hallSeats(e, si).find((s) => s.id === i.seat) : undefined;
+  const area = e?.zones?.find((z) => z[0] === i.seat);
+  return {
+    id: i.id,
+    kind: 'event' as const,
+    place: { id: i.placeId, name: e?.t ?? i.placeId },
+    places: [i.placeId],
+    venue: e ? { name: e.v, where: e.where } : null,
+    day: i.day,
+    time: i.slot,
+    seat: { id: i.seat, label: seat ? seatLabel(seat) : (area?.[1] ?? i.seat) },
+    quantities: i.quantities,
+    people: i.people,
+    price: i.priceMinor / 100,
+    code: o.status === 'paid' ? i.code : null,
+    seller: { id: i.seller, name: sellerById(i.seller).name, entry: sellerById(i.seller).entry },
+    freeCancelUntil: null,
+    cancelUntil: i.cancelUntil,
+    refundPct: i.refundPct,
+  };
+}
+
 export function orderView(o: typeof ticketOrder.$inferSelect, items: (typeof ticketItem.$inferSelect)[]) {
   return {
     id: o.id,
@@ -123,6 +150,7 @@ export function orderView(o: typeof ticketOrder.$inferSelect, items: (typeof tic
     email: o.guestEmail,
     payBy: o.status === 'awaiting_payment' ? o.dueAt : null,
     tickets: items.map((i) => {
+      if (i.kind === 'event') return eventTicketView(o, i);
       const p = placeById(i.placeId);
       const c = i.comboId ? comboById(i.comboId) : undefined;
       return {
@@ -181,7 +209,7 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
     const dueAt = new Date(now.getTime() + payMinutes * 60_000);
     const holds = new Map<string, string>();
     for (const sid of [...new Set(lines.map((l) => l.p.seller))]) {
-      const sl: SellerLine[] = lines.filter((l) => l.p.seller === sid).map((l) => ({ place: l.p, day: l.it.day, slot: l.it.slot, people: l.people, quantities: l.it.quantities, comboId: l.combo?.id }));
+      const sl: SellerLine[] = lines.filter((l) => l.p.seller === sid).map((l) => ({ placeId: l.p.id, place: l.p, day: l.it.day, slot: l.it.slot, people: l.people, quantities: l.it.quantities, comboId: l.combo?.id }));
       holds.set(sid, await sellerById(sid).hold(tx as unknown as Db, sl, dueAt, now));
     }
     const id = newId();
@@ -346,6 +374,16 @@ export async function settleTicketPayment(db: Db, paymentId: string, outcome: 's
       await record(tx, 'ticket_payment', p.id, 'payment.refunded', 'system', { reason: 'too_late', amountMinor: p.amountMinor });
       return np!;
     }
+    if (!o.guestName || !o.guestEmail) {
+      // The details step was skipped (the pay page refuses before it): the money taken goes straight back, no tickets.
+      const [np] = await tx
+        .update(ticketPayment)
+        .set({ status: 'refunded', refundedMinor: p.amountMinor })
+        .where(and(eq(ticketPayment.id, p.id), eq(ticketPayment.status, 'pending')))
+        .returning();
+      await record(tx, 'ticket_payment', p.id, 'payment.refunded', 'system', { reason: 'details_missing', amountMinor: p.amountMinor });
+      return np!;
+    }
     const [np] = await tx
       .update(ticketPayment)
       .set({ status: 'captured' })
@@ -387,8 +425,12 @@ export async function cancelOrder(db: Db, userId: string, id: string, now = new 
     if (!['awaiting_payment', 'paid'].includes(o.status)) throw new ApiError(409, 'cannot_cancel', `A ${o.status} order cannot be cancelled.`);
     const today = bakuToday(now);
     if (items.some((i) => i.usedAt)) throw new ApiError(409, 'ticket_used', 'A ticket in this order was already used at the door.');
-    if (o.status === 'paid' && items.some((i) => i.freeCancelUntil === null || i.freeCancelUntil < today))
-      throw new ApiError(409, 'too_late_to_cancel', 'At least one ticket in this order is past its own free cancellation day.');
+    const late = (i: (typeof items)[number]) =>
+      i.kind === 'event' ? i.cancelUntil === null || i.cancelUntil <= now : i.freeCancelUntil === null || i.freeCancelUntil < today;
+    if (o.status === 'paid' && items.some(late))
+      throw new ApiError(409, 'too_late_to_cancel', 'At least one ticket in this order is past its own cancellation time, or cannot be cancelled.');
+    // What goes back: the whole price of a sight or the boat; an event ticket gives back its own share (for example 70%).
+    const back = items.reduce((s, i) => s + (i.kind === 'event' ? Math.floor((i.priceMinor * (i.refundPct ?? 0)) / 100) : i.priceMinor), 0);
     if (o.status === 'paid') {
       for (const sid of [...new Set(items.map((i) => i.seller))]) {
         const mine = items.filter((i) => i.seller === sid);
@@ -409,9 +451,16 @@ export async function cancelOrder(db: Db, userId: string, id: string, now = new 
       .where(and(eq(ticketPayment.orderId, o.id), inArray(ticketPayment.status, ['pending', 'captured'])))
       .for('update')) {
       if (p.status === 'captured') {
-        refund += p.amountMinor;
-        await tx.update(ticketPayment).set({ status: 'refunded', refundedMinor: p.amountMinor }).where(eq(ticketPayment.id, p.id));
-        await record(tx, 'ticket_payment', p.id, 'payment.refunded', 'system', { amountMinor: p.amountMinor });
+        const amount = Math.min(p.amountMinor, back - refund);
+        refund += amount;
+        if (amount <= 0) {
+          // Nothing goes back under the tickets' own rule: the payment stays captured.
+          await record(tx, 'ticket_payment', p.id, 'payment.kept', 'system', { reason: 'cancelled_no_refund', ofMinor: p.amountMinor });
+          continue;
+        }
+        const status = amount < p.amountMinor ? 'partly_refunded' : 'refunded';
+        await tx.update(ticketPayment).set({ status, refundedMinor: amount }).where(eq(ticketPayment.id, p.id));
+        await record(tx, 'ticket_payment', p.id, status === 'refunded' ? 'payment.refunded' : 'payment.partly_refunded', 'system', { amountMinor: amount, ofMinor: p.amountMinor });
       } else {
         await tx.update(ticketPayment).set({ status: 'voided' }).where(eq(ticketPayment.id, p.id));
         await record(tx, 'ticket_payment', p.id, 'payment.voided', 'system', { amountMinor: p.amountMinor });

@@ -516,6 +516,13 @@ export const ticketItem = pgTable(
     seller: text('seller').notNull().default('own'),
     /** The seller's reference for the tickets it keeps while the traveller pays. */
     sellerHold: text('seller_hold'),
+    /** place (sights, boat) | event (concert, theatre, children's show: ADR 0036). */
+    kind: text('kind').notNull().default('place'),
+    /** Events: the seat ("S7-12") or the area without numbered seats ("stand"). One ticket per seat. */
+    seat: text('seat'),
+    /** Events: the ticket can be cancelled until this time (null: it cannot be cancelled), giving back refund_pct of its price. */
+    cancelUntil: timestamp('cancel_until', { withTimezone: true }),
+    refundPct: integer('refund_pct'),
   },
   (t) => [index('ticket_item_order').on(t.orderId), index('ticket_item_slot').on(t.placeId, t.day, t.slot)],
 );

@@ -19,7 +19,11 @@ import { newRef } from '../ids';
  */
 
 export type SellerLine = {
-  place: Place;
+  placeId: string;
+  /** A sight or the boat; absent for an event (ADR 0036), whose seats are checked by the event service under a lock. */
+  place?: Place;
+  /** Events: the seats or areas held, one per ticket. */
+  seats?: string[];
   day: string;
   slot?: string;
   people: number;
@@ -69,9 +73,9 @@ const own: Seller = {
   entry: 'Show the code at the gate. The seller checks it once.',
   async hold(tx, lines, _until, now) {
     // The boat: seats are checked under a lock, so two people cannot take the last seat.
-    for (const l of lines.filter((x) => x.place.slots)) {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ticket:${l.place.id}:${l.day}:${l.slot}`}))`);
-      const left = sampleSeats(l.day, l.slot!) - (await soldFor(tx, l.place.id, l.day, l.slot!, now));
+    for (const l of lines.filter((x) => x.place?.slots)) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ticket:${l.placeId}:${l.day}:${l.slot}`}))`);
+      const left = sampleSeats(l.day, l.slot!) - (await soldFor(tx, l.placeId, l.day, l.slot!, now));
       if (left < l.people) throw new ApiError(409, 'not_enough_seats', left > 0 ? `Only ${left} seats are left at ${l.slot}.` : `The ${l.slot} boat is full.`, { left: Math.max(0, left) });
     }
     return newRef('OH');
