@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { hotelById, lastFreeDay, roomsOf } from '@/lib/hotels';
 import { townRoadByName } from '@/lib/towns';
@@ -75,7 +75,7 @@ export async function tripOffers(db: Db, userId: string, tripId: string, now = n
         .select({ o: offer, p: provider })
         .from(offer)
         .innerJoin(provider, eq(provider.id, offer.providerId))
-        .where(and(inArray(offer.requestId, reqs.map((r) => r.id)), sql`${offer.visibleAt} <= ${now}`))
+        .where(and(inArray(offer.requestId, reqs.map((r) => r.id)), lte(offer.visibleAt, now)))
     : [];
   const mine = reqs.length
     ? await db
@@ -147,7 +147,7 @@ export async function tripOffers(db: Db, userId: string, tripId: string, now = n
     const answers = await db
       .select()
       .from(priceOffer)
-      .where(and(eq(priceOffer.requestId, s.priceRequestId), sql`${priceOffer.answerAt} <= ${now}`));
+      .where(and(eq(priceOffer.requestId, s.priceRequestId), lte(priceOffer.answerAt, now)));
     const taken = answers.length
       ? await db
           .select({ id: hotelBooking.priceOfferId })

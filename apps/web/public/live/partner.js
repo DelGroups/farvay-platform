@@ -183,6 +183,19 @@
   }
   const fill = (list, items) => list.splice(0, list.length, ...items);
 
+  // The bell's "Earlier today": what happened to the company's bookings since midnight in Baku, newest first, from
+  // the same events as each booking's history (no codes, no phone numbers).
+  const EARLIER_OF = /^(Paid by the traveller|Cancelled|Ride done|Bags said not to fit|The traveller chose this offer)/;
+  let EARLIER = [];
+  function earlierFrom(bookings) {
+    const out = [];
+    for (const b of bookings)
+      for (const h of b.history || [])
+        if (dayOff(h.at) === 0 && EARLIER_OF.test(h.text))
+          out.push([Date.parse(h.at), h.text, `${b.ride.from} → ${b.ride.to}, ${hhmm(h.at)}`, b.status === 'cancelled' ? '' : `booking-${b.id}`]);
+    EARLIER = out.sort((x, y) => y[0] - x[0]).slice(0, 8).map((x) => x.slice(1));
+  }
+
   // Demo activity (ADR 0039): the sample company's made-up rides, money and reviews are labelled as such.
   function demoNote() {
     if (!me.demo || document.getElementById('demo-note')) return;
@@ -218,6 +231,7 @@
       await loadRules(); // after the cars, so each rule's cars are known
       photosForHash(); // a car's photos, when the panel opened on a car
       const won = bk.bookings.filter((b) => b.status !== 'cancelled').map((b) => safe(asBooking(b)));
+      earlierFrom(bk.bookings);
       fill(BK.car, won);
       fill(
         DAY.car,
@@ -971,6 +985,7 @@
     L.wayLess = WAYLESS;
     // Ride chats (ADR 0042): bookings with messages; a driver's own sign-in gets only their rides.
     L.chats = CHATS;
+    L.earlier = EARLIER.map((x) => safe(x));
     window.PANEL_LIVE = L;
   }
 
@@ -1077,6 +1092,8 @@
     if (!bk) return;
     for (const k of Object.keys(S.bk || {})) if (BK.car.some((b) => b.id === k)) delete S.bk[k];
     fill(BK.car, bk.bookings.filter((b) => b.status !== 'cancelled').map((b) => safe(asBooking(b))));
+    earlierFrom(bk.bookings);
+    live();
     draw();
   };
   const giveRide = (id, driver, car, anyway) =>

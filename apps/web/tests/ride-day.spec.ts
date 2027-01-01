@@ -47,6 +47,11 @@ test('the company gives the ride to a driver, the driver boards the traveller wi
   await page.reload();
   await expect(page.locator('#main')).toContainText('Given to a driver and car');
   await expect(page.locator('#main')).toContainText('Paid by the traveller to Ride2Room');
+  // The bell's "Earlier today" comes from the same events: the payment made today is there, with its booking.
+  await page.locator('#be3').click();
+  await expect(page.locator('#bp3')).toContainText('Earlier today');
+  await expect(page.locator('#bp3')).toContainText('Paid by the traveller to Ride2Room');
+  await page.locator('#be3').click();
   await expect.poll(async () => (await (await tr.get(`/api/v1/bookings/${booking.id}`)).json()).ride?.step ?? null, { timeout: 10000 }).toBe('assigned');
 
   // The traveller's trip page shows the real driver, car, plate and code.

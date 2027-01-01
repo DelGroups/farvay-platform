@@ -38,12 +38,12 @@ linked, that sign-in:
   day). It gets the traveller's first name only, never their phone, email or pick-up code;
 - moves steps and shares its position only on those rides. Any other booking is 404.
 
-A driver-role sign-in that is not linked gets 403 `no_driver_profile` on the driver's ride list and in the chat. On
-ride steps and positions it keeps what team drivers could do before (the company's rides from the panel's job page),
-because the panel has no linking control yet. Once linked, it is limited to its own rides. **Before a real company with
-more than one driver joins:** add the linking control to the panel, then refuse unlinked driver sign-ins on steps and
-positions too (403 `no_driver_profile`), because until then one driver could move or place another driver's ride. Owners and office staff are
-unchanged.
+A driver-role sign-in that is not linked gets 403 `no_driver_profile` everywhere a driver acts: the driver's ride list,
+the chat, ride steps and positions. Linking happens when the owner invites a driver (the panel's "Invite a driver", which
+is the team invite with the Driver role): the new sign-in is linked to the company's listed driver of the same name that
+has no sign-in yet (names compared without case), or a new driver row is listed for them (event `driver.added`, `by:
+invite`). Taking the person off the team unlinks their driver row, which stays on the list for the next person.
+`PUT /api/v1/partner/drivers/{id}/member` still links or unlinks by hand. Owners and office staff are unchanged.
 
 ## Consequences
 

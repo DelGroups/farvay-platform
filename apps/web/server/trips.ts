@@ -1,4 +1,4 @@
-import { and, eq, gt, gte, inArray, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { HOTELS } from '@/lib/hotels';
 import { PLACES, TOWNS, townRoad } from '@/lib/towns';
@@ -202,7 +202,7 @@ export async function getTrip(db: Db, userId: string, id: string, now = new Date
     ? await db
         .select({ r: offer.requestId, n: sql<number>`count(*)::int` })
         .from(offer)
-        .where(and(inArray(offer.requestId, reqs.map((r) => r.id)), eq(offer.status, 'active'), sql`${offer.visibleAt} <= ${now}`))
+        .where(and(inArray(offer.requestId, reqs.map((r) => r.id)), eq(offer.status, 'active'), lte(offer.visibleAt, now)))
         .groupBy(offer.requestId)
     : [];
   const count = new Map(offers.map((o) => [o.r, o.n]));
@@ -211,7 +211,7 @@ export async function getTrip(db: Db, userId: string, id: string, now = new Date
     ? await db
         .select({ r: priceOffer.requestId, n: sql<number>`count(*)::int` })
         .from(priceOffer)
-        .where(and(inArray(priceOffer.requestId, prs.map((r) => r.id)), sql`${priceOffer.answerAt} <= ${now}`, sql`${priceOffer.totalMinor} is not null`))
+        .where(and(inArray(priceOffer.requestId, prs.map((r) => r.id)), lte(priceOffer.answerAt, now), sql`${priceOffer.totalMinor} is not null`))
         .groupBy(priceOffer.requestId)
     : [];
   const answered = new Map(answers.map((a) => [a.r, a.n]));

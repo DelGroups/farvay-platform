@@ -1,8 +1,8 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { sandboxCodes } from '../auth';
 import type { Db } from '../db';
-import { partnerMember } from '../db/schema';
+import { partnerDriver, partnerMember } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId } from '../ids';
@@ -64,6 +64,7 @@ export async function invite(db: Db, p: Partner, raw: z.input<typeof InviteInput
     // Two invitations for one email at the same moment: the unique index lets only one through.
     if (!m) throw new ApiError(409, 'email_not_free', 'This email cannot join your team. Ask them for another work email.');
     await record(tx, 'partner_member', m!.id, 'member.invited', `user:${p.userId}`, { role: input.role, name: input.name });
+    if (input.role === 'driver') await linkNewDriver(tx, p, m!.id, input.name);
     return view(m!, p.email.toLowerCase());
   });
 }
@@ -82,6 +83,39 @@ export async function removeMember(db: Db, p: Partner, id: string) {
     if (m.role === 'owner' && team.filter((x) => x.role === 'owner').length <= 1) throw new ApiError(409, 'last_owner', 'A company keeps at least one owner.');
     await tx.update(partnerMember).set({ removedAt: new Date() }).where(and(eq(partnerMember.id, id), isNull(partnerMember.removedAt)));
     await record(tx, 'partner_member', id, 'member.removed', `user:${p.userId}`, {});
+    // Their driver row stays on the company's list, without a sign-in, so it can be given to the next person invited.
+    const linked = await tx.update(partnerDriver).set({ memberId: null }).where(eq(partnerDriver.memberId, id)).returning({ id: partnerDriver.id });
+    for (const d of linked) await record(tx, 'partner_driver', d.id, 'partner_driver.unlinked', `user:${p.userId}`, { memberId: id, by: 'member_removed' });
     return { removed: true };
   });
+}
+
+/**
+ * "Invite a driver" (ADR 0042 review notes): the new driver sign-in is linked to the company's listed driver of the same
+ * name that has no sign-in yet (when there is exactly one), or a new driver row is listed for them, so they see their own rides from the first day.
+ */
+async function linkNewDriver(tx: Parameters<Parameters<Db['transaction']>[0]>[0], p: Partner, memberId: string, name: string) {
+  const same = await tx
+    .select({ id: partnerDriver.id })
+    .from(partnerDriver)
+    .where(
+      and(
+        eq(partnerDriver.providerId, p.company.id),
+        eq(partnerDriver.status, 'active'),
+        isNull(partnerDriver.memberId),
+        sql`lower(${partnerDriver.name}) = ${name.toLowerCase()}`,
+      ),
+    )
+    .limit(2)
+    .for('update');
+  // Exactly one such row: it is theirs. Two drivers listed with that name: a new row, so nobody gets another's rides.
+  if (same.length === 1) {
+    await tx.update(partnerDriver).set({ memberId }).where(eq(partnerDriver.id, same[0]!.id));
+    await record(tx, 'partner_driver', same[0]!.id, 'partner_driver.linked', `user:${p.userId}`, { memberId, by: 'invite' });
+    return;
+  }
+  const n = (await tx.select({ id: partnerDriver.id }).from(partnerDriver).where(and(eq(partnerDriver.providerId, p.company.id), eq(partnerDriver.status, 'active')))).length;
+  if (n >= 200) throw new ApiError(422, 'too_many_drivers', 'A company can list up to 200 drivers.');
+  const [d] = await tx.insert(partnerDriver).values({ id: newId(), providerId: p.company.id, name, memberId, addedBy: `user:${p.userId}` }).returning();
+  await record(tx, 'partner_driver', d!.id, 'driver.added', `user:${p.userId}`, { name, memberId, by: 'invite' });
 }

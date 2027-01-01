@@ -87,6 +87,7 @@
   async function loadTrips() {
     try {
       data = await call("GET", "/api/v1/me/trips");
+      reviewables();
       dispatchEvent(new Event("farvay:live-trips"));
     } catch {
       data = { requests: [], upcoming: [], past: [], cancelled: [] };
@@ -192,9 +193,93 @@
         : '<div class="none"><h3>Nothing here</h3><p>When you ask drivers for a price, the request shows up here.</p></div>';
     const l = data[tab] || [];
     return l.length
-      ? l.map((t) => trip(view(t))).join("")
+      ? l.map((t) => trip(view(t), tab === "past" ? rateButton(t) : "")).join("")
       : `<div class="none"><h3>Nothing here</h3><p>${tab === "upcoming" ? "Your next trip shows up here once you book it." : tab === "past" ? "Trips you have made show up here." : "You have not cancelled anything."}</p></div>`;
   };
+  /* ---------- a review after a tour or a hotel stay (ADR 0045) ---------- */
+  // The approved review page (W29) is for hotels and visits. A past tour or stay with a company on Ride2Room joins the
+  // design's list of past trips, so #review-<id> opens that page; sending it writes the review once on the server.
+  const TOUR_GOOD = ["Good guide", "On time", "Comfortable car", "Good stops", "Worth the price", "Good English"];
+  function reviewables() {
+    if (typeof PAST === "undefined") return;
+    for (const t of data.past || []) {
+      if (!t.review || (t.kind !== "hotel" && t.kind !== "tour")) continue;
+      const v = view(t);
+      const row = { id: t.id, k: t.kind === "hotel" ? "Hotel" : "Tour", t: v.t, w: v.w, st: v.st, im: v.im, rv: 1, live: t };
+      const i = PAST.findIndex((x) => x.id === t.id);
+      if (i >= 0) PAST[i] = row;
+      else PAST.push(row);
+      if (t.review === "done" && !S.done.includes(t.id)) S.done.push(t.id);
+    }
+    if (/^#review-/.test(location.hash)) route();
+  }
+  function rateButton(t) {
+    if (t.kind !== "hotel" && t.kind !== "tour") return "";
+    if (t.review === "done" || S.done.includes(t.id)) return '<p class="fv-help">Reviewed, thank you</p>';
+    if (t.review !== "can") return "";
+    return `<a class="fv-btn fv-btn--sm fv-btn--secondary" href="#review-${t.id}" aria-label="Review ${t.title.replace(/[&<>"']/g, "")}">Write a review</a>`;
+  }
+  const liveRev = () => {
+    const r = typeof rid !== "undefined" && PAST.find((x) => x.id === rid);
+    return r && r.live ? r.live : null;
+  };
+  const designGood = L.good29;
+  L.good29 = function () {
+    const t = liveRev();
+    if (!t || t.kind !== "tour") return designGood.call(this);
+    return TOUR_GOOD.map((g) => `<label class="ch"><input type="checkbox"><span>${g}</span></label>`).join("");
+  };
+  const designT = T;
+  // eslint-disable-next-line no-global-assign
+  T = function (...a) {
+    const out = designT.apply(this, a);
+    const t = liveRev();
+    if (t && t.kind === "tour") out.revq = "How was the tour?";
+    return out;
+  };
+  document.addEventListener(
+    "submit",
+    async (e) => {
+      if (e.target.id !== "f29") return;
+      const t = liveRev();
+      if (!t) return; // the design's own sample
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!S.stars) {
+        $("#e-star").textContent = "Choose the stars first.";
+        $("#e-star").hidden = false;
+        return $("[name=star]").focus();
+      }
+      const tags = [...document.querySelectorAll('#f29 [data-l="good29"] input:checked')].map((i) => i.nextElementSibling.textContent);
+      const btn = e.target.querySelector("[type=submit]");
+      btn.disabled = true;
+      try {
+        await fetch(t.reviewLink, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", Accept: "application/json", "Idempotency-Key": `rev-${t.id}-${S.stars}` },
+          body: JSON.stringify({ stars: S.stars, tags, text: $("#r-text").value.trim() }),
+        }).then(async (r) => {
+          if (r.ok) return;
+          const j = await r.json().catch(() => null);
+          if (j && j.error && j.error.code === "already_reviewed") return;
+          throw new Error((j && j.error && j.error.message) || "Something went wrong. Try again in a minute.");
+        });
+        t.review = "done";
+        S.done.push(t.id);
+        S.stars = 0;
+        $("#r-text").value = "";
+        go("trips--past");
+        toast("Thank you. Your review helps the next traveller");
+      } catch (err) {
+        toast(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    },
+    true,
+  );
+
   L.soon37 = () => {
     if (!data) return "";
     const t = data.upcoming[0];
