@@ -285,8 +285,15 @@
     {
       "idx": 40,
       "version": "7",
-      "when": 1798806470204,
-      "tag": "0040_community",
+      "when": 1798805908324,
+      "tag": "0040_chat_driver",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798807180022,
+      "tag": "0041_community",
       "breakpoints": true
     }
   ]
