@@ -9,7 +9,7 @@ import { record } from '../events';
 import { LEVEL_YEAR, type Partner } from './service';
 
 /*
- * A transfer company's price rules (ADR 0034, the new partner panel's "Prices"). The company writes rules; the server
+ * A transfer company's price rules (ADR 0035, the new partner panel's "Prices"). The company writes rules; the server
  * puts a price on every request from them, ready to send, and sends it by itself only when the company turned on
  * automatic offers (and Ride2Room's own switch allows it, ADR 0012).
  *

@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { and, eq, lt, sql } from 'drizzle-orm';
+import { and, eq, lt, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db';
 import { booking, offer, partnerCar, partnerDriver, ride, transferRequest } from '../db/schema';
@@ -9,6 +9,7 @@ import { rideText } from '../sms';
 import { driverPosition, forgetPosition } from './position';
 import { office } from './fleet';
 import { LEVEL_YEAR, type Partner } from './service';
+import { findRoad } from '@/lib/transfers';
 
 /*
  * Ride day (ADR 0009): the company gives a paid booking to one of its drivers and cars, then the driver's phone page
@@ -21,7 +22,18 @@ const RANK: Record<string, number> = { economy: 1, comfort: 2, premium: 3 };
 /** Wrong codes before the ride stops taking codes and support takes over. */
 const MAX_PIN_TRIES = 5;
 
-export const AssignInput = z.object({ carId: z.string().min(1).max(64), driverId: z.string().min(1).max(64) }).strict();
+export const AssignInput = z
+  .object({
+    carId: z.string().min(1).max(64),
+    driverId: z.string().min(1).max(64),
+    /** The office has seen that the driver or car has another ride close to this one, and gives it anyway. */
+    anyway: z.boolean().optional(),
+  })
+  .strict();
+
+/** Minutes a ride takes: the road's time, or an hour when the road is not known, plus half an hour to get to the next one. */
+const busyMinutes = (r: Pick<typeof transferRequest.$inferSelect, 'fromPlace' | 'toPlace' | 'kind' | 'hours'>) =>
+  (r.kind === 'hourly' ? (r.hours ?? 1) * 60 : (findRoad(r.fromPlace, r.toPlace)?.minutes ?? 60)) + 30;
 export const StepInput = z
   .object({ step: z.enum(['on_way', 'arrived', 'on_board', 'done']), pin: z.string().regex(/^\d{4}$/).optional() })
   .strict();
@@ -62,6 +74,29 @@ export async function assignRide(db: Db, p: Partner, bookingId: string, input: z
       .where(and(eq(partnerDriver.id, input.driverId), eq(partnerDriver.providerId, p.company.id), eq(partnerDriver.status, 'active')));
     if (!driver) throw notFound('driver');
 
+    // The same driver or car on another paid ride that overlaps this one: the office is told, and may give it anyway.
+    if (!input.anyway) {
+      const others = await tx
+        .select({ ref: booking.ref, r: transferRequest, carId: ride.carId, driverId: ride.driverId })
+        .from(ride)
+        .innerJoin(booking, eq(booking.id, ride.bookingId))
+        .innerJoin(transferRequest, eq(transferRequest.id, booking.requestId))
+        .where(and(eq(ride.providerId, p.company.id), ne(ride.bookingId, b.id), ne(ride.step, 'done'), eq(booking.status, 'paid')));
+      const start = r.pickupAt.getTime();
+      const clash = others.find(
+        (x) =>
+          (x.driverId === driver.id || x.carId === car.id) &&
+          start < x.r.pickupAt.getTime() + busyMinutes(x.r) * 6e4 &&
+          x.r.pickupAt.getTime() < start + busyMinutes(r) * 6e4,
+      );
+      if (clash)
+        throw new ApiError(
+          409,
+          clash.driverId === driver.id ? 'driver_busy' : 'car_busy',
+          `${clash.driverId === driver.id ? driver.name : car.model} already has ride ${clash.ref} at that time. Choose another, or give it anyway.`,
+        );
+    }
+
     const now = new Date();
     if (current) await tx.update(ride).set({ carId: car.id, driverId: driver.id, updatedAt: now }).where(eq(ride.bookingId, b.id));
     else
@@ -74,7 +109,7 @@ export async function assignRide(db: Db, p: Partner, bookingId: string, input: z
         pin: String(randomInt(0, 10000)).padStart(4, '0'),
         updatedAt: now,
       });
-    await record(tx, 'booking', b.id, current ? 'booking.ride_reassigned' : 'booking.ride_assigned', `user:${p.userId}`, { carId: car.id, driverId: driver.id });
+    await record(tx, 'booking', b.id, current ? 'booking.ride_reassigned' : 'booking.ride_assigned', `user:${p.userId}`, { carId: car.id, driverId: driver.id, anyway: !!input.anyway });
     return { bookingId: b.id, step: 'assigned' as Step, carId: car.id, driverId: driver.id, first: !current };
   });
   // The traveller gets one text with the driver and car the first time (ADR 0020); a change of driver shows on the trip page.

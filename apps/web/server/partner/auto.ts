@@ -163,7 +163,7 @@ export async function sendAutoOffers(db: Db, r: typeof transferRequest.$inferSel
     if (taken.some((t) => t.providerId === p.id)) continue;
     // One company's rules can never stop the traveller's request: each runs in its own savepoint, and a failure is skipped.
     try {
-      // A company that wrote price rules (ADR 0034) is priced by them; the switch stays this row's "on".
+      // A company that wrote price rules (ADR 0035) is priced by them; the switch stays this row's "on".
       const set = await loadRules(db, p.id);
       const d = set.rules.length ? autoFromRules(set, await readyCars(db, p.id), r, cap, now) : autoDecision(view(a), r, cap, now);
       if ('skip' in d) continue;

@@ -28,7 +28,8 @@ test('a paid ride gets a driver and car, and the driver moves it on with the tra
   for (const id of [p.userId, rider, stranger]) await db.insert(user).values({ id, name: id, email: `${id}@example.com`, emailVerified: true });
 
   // A paid booking for a comfort sedan, three people.
-  const req = await createRequest(db, rider, RequestInput.parse({ from: 'Baku airport', to: 'City centre', pickupAt: new Date(Date.now() + 2 * 864e5).toISOString(), car: 'sedan', level: 'comfort', people: 3 }));
+  const at = Date.now() + 2 * 864e5;
+  const req = await createRequest(db, rider, RequestInput.parse({ from: 'Baku airport', to: 'City centre', pickupAt: new Date(at).toISOString(), car: 'sedan', level: 'comfort', people: 3 }));
   const of = await sendOffer(db, p, req.id, { total: 40, carModel: 'Toyota Camry', carYear: 2022, payOnSite: false });
   const held = await holdOffer(db, rider, of.id, { passengerName: 'Rider', passengerPhone: '+994 50 123 45 67' });
 
@@ -54,6 +55,15 @@ test('a paid ride gets a driver and car, and the driver moves it on with the tra
   expect(await assignRide(db, p, held.id, { carId: camry.id, driverId: elvin.id })).toMatchObject({ step: 'assigned' });
   const { pin } = (await db.select({ pin: ride.pin }).from(ride).where(eq(ride.bookingId, held.id)))[0]!;
   expect(pin).toMatch(/^\d{4}$/);
+
+  // A second paid ride 30 minutes later: the same driver or car is busy (the road takes 30 minutes, plus 30 to move on).
+  const req2 = await createRequest(db, rider, RequestInput.parse({ from: 'Baku airport', to: 'City centre', pickupAt: new Date(at + 30 * 6e4).toISOString(), car: 'sedan', level: 'comfort', people: 2 }));
+  const held2 = await holdOffer(db, rider, (await sendOffer(db, p, req2.id, { total: 40, carModel: 'Toyota Camry', carYear: 2022, payOnSite: false })).id, { passengerName: 'Rider', passengerPhone: '+994 50 123 45 67' });
+  await settlePayment(db, (await startPayment(db, rider, held2.id, `k2-${tag}`)).id, 'succeeded');
+  const nigar = await addDriver(db, p, { name: 'Nigar Aliyeva', about: '' });
+  await expect(assignRide(db, p, held2.id, { carId: camry.id, driverId: elvin.id })).rejects.toMatchObject({ status: 409, code: 'driver_busy' });
+  await expect(assignRide(db, p, held2.id, { carId: camry.id, driverId: nigar.id })).rejects.toMatchObject({ status: 409, code: 'car_busy' });
+  expect(await assignRide(db, p, held2.id, { carId: camry.id, driverId: elvin.id, anyway: true })).toMatchObject({ step: 'assigned' });
 
   // The traveller sees the first name, car, plate and code; another person gets 404; the company never gets the code.
   const seen = await getBooking(db, rider, held.id);

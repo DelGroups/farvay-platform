@@ -7,7 +7,7 @@ import { getPriceRules, priceFromRules, rulePrice, savePriceRules, type ReadyCar
 import { openRequests, type Partner } from '@/server/partner/service';
 import { createRequest, RequestInput } from '@/server/transfers/service';
 
-// A company's price rules (ADR 0034), on an in-memory database of its own so that no other test sees its offers.
+// A company's price rules (ADR 0035), on an in-memory database of its own so that no other test sees its offers.
 const rule = (x: Partial<Rule> = {}): Rule => ({
   id: 'airport',
   name: 'Airport and city',

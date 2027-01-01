@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNull, like, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { findRoad, price, type CapacityTable, type CarType, type Level } from '@/lib/transfers';
-import { loadRules, priceFromRules, readyCars } from './rules';
+import { areaOf, loadRules, priceFromRules, readyCars } from './rules';
 import { plainTrip, tripName } from '@/lib/trip';
 import { sandboxCodes } from '../auth';
 import type { Db } from '../db';
@@ -80,6 +80,8 @@ export function requestForPartner(r: typeof transferRequest.$inferSelect) {
   return {
     km: road?.km ?? null,
     minutes: road?.minutes ?? null,
+    /** The areas of the two ends (airport, city, Absheron, further) that price rules use (ADR 0035); null when not known. */
+    areas: areaOf(r.fromPlace) && (r.kind === 'hourly' || areaOf(r.toPlace)) ? [areaOf(r.fromPlace), r.kind === 'hourly' ? areaOf(r.fromPlace) : areaOf(r.toPlace)] : null,
     /** The site's fixed price for this road and car, when there is one: a guide, not a rule (for Ride now, the price). */
     fixedPrice: fixed,
     /**
@@ -145,7 +147,7 @@ export async function openRequests(db: Db, p: Partner, now = new Date()) {
         .from(offer)
         .where(and(eq(offer.providerId, p.company.id), inArray(offer.requestId, rows.map((r) => r.id))))
     : [];
-  // The price the company's own rules put on each request, ready to send (ADR 0034). Worked out here, never in the page.
+  // The price the company's own rules put on each request, ready to send (ADR 0035). Worked out here, never in the page.
   const set = await loadRules(db, p.company.id);
   const cars = set.rules.length ? await readyCars(db, p.company.id) : [];
   const cap = set.rules.length ? await getSetting<CapacityTable>(db, 'transfer.capacity').catch(() => null) : null;

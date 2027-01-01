@@ -59,7 +59,7 @@ test('a company signs in, prices a request and sees the booking', async ({ page,
   const mine = offers.find((o: { company: { name: string } }) => o.company.name === 'Demo Transfers (sample)');
   expect(mine).toMatchObject({ total: 70 });
 
-  // Price rules: kept on the server (ADR 0034). A new rule starts switched off, so no other test gets its prices.
+  // Price rules: kept on the server (ADR 0035). A new rule starts switched off, so no other test gets its prices.
   await page.goto('/partner#prices');
   await expect.poll(() => view(page)).toBe('prices');
   await page.locator('[data-rule="add"]').first().click();

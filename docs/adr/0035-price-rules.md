@@ -1,4 +1,4 @@
-# ADR 0034: A transfer company's price rules and days off
+# ADR 0035: A transfer company's price rules and days off
 
 Status: accepted, 2027-01-01. Del approved the new partner panel (third version) for building on 2027-01-01 12:30 Baku
 ("for now"), on condition that its look matches the site. Its "Prices" screen replaces the single set of automatic
