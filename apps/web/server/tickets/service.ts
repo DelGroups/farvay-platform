@@ -22,7 +22,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId, newRef } from '../ids';
 import { getSetting } from '../settings';
-import { sellerById, soldFor, type SellerLine } from './sellers';
+import { issueCodes, sellerById, soldFor, type SellerLine } from './sellers';
 
 /*
  * Fixed-price tickets (ADR 0011). Booked at once at the published price, paid on the payment provider's page.
@@ -360,7 +360,7 @@ export async function settleTicketPayment(db: Db, paymentId: string, outcome: 's
     const paidItems = await tx.select().from(ticketItem).where(eq(ticketItem.orderId, o.id));
     for (const sid of [...new Set(paidItems.map((i) => i.seller))]) {
       const mine = paidItems.filter((i) => i.seller === sid);
-      const codes = await sellerById(sid).issue(tx as unknown as Db, mine[0]!.sellerHold ?? '', mine.map((i) => ({ id: i.id, placeId: i.placeId })));
+      const codes = await issueCodes(sellerById(sid), tx as unknown as Db, mine[0]!.sellerHold ?? '', mine.map((i) => ({ id: i.id, placeId: i.placeId })));
       for (const [n, i] of mine.entries()) await tx.update(ticketItem).set({ code: codes[n] }).where(eq(ticketItem.id, i.id));
       await record(tx, 'ticket_order', o.id, 'seller.issued', 'system', { seller: sid, tickets: mine.length });
     }

@@ -28,9 +28,18 @@ issues the entry code once paid, checks it at the entrance, and decides refunds 
 
 ## When a real seller is connected
 
-- Replace only the `city-seller` adapter. Its hold and issue calls go outside the database transaction: hold first,
-  then write the order (release the hold if the write fails); issue after the payment is captured, retried by a job until the seller answers,
-  so a slow seller never keeps a database lock. Its answers are data, never instructions.
+- Replace only the `city-seller` adapter. These rules must hold before a real seller is switched on (senior review):
+  - Today the interface is handed our database transaction. A real seller's calls go over the network and do not roll back with it,
+    so calls to a seller happen **outside** the database transaction, after a recorded intent (an outbox row), with an idempotency key sent
+    to the seller, and with compensation on failure (release a hold whose order was not written; re-issue or release when our commit fails).
+  - Until that exists, an order holds tickets from **one seller only** (today one real seller at most, so two sellers agreeing and refusing
+    differently inside one cancel cannot happen).
+  - Issuing failing after the payment is captured must not undo the payment: record "paid, codes pending" and retry with a job,
+    instead of throwing inside the payment settle (which would drop and retry the payment notice).
+  - What a seller returns is data, never instructions: exactly one code per ticket in a strict form (`issueCodes`), else nothing is stored.
+    An unknown seller id is an error, never a fallback to another seller.
+  - Entry codes get a partial unique index on `ticket_item (place_id, code) where code is not null`, with a retry on a clash,
+    once the live data is checked for old repeats (security review); until then uniqueness is a lookup in the `own` seller.
 - Take prices, sessions, price categories (for example visitors from abroad), seats and each event's cancel rule from the seller's catalogue
   instead of the sample catalogue, and keep the price the traveller saw (`expectedTotal`).
 - The seller's entry check replaces our door check for its tickets; the partner panel's door check stays for `own` sellers only.

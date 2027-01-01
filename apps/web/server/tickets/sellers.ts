@@ -115,4 +115,18 @@ const citySeller: Seller = {
 
 const SELLERS: Record<SellerId, Seller> = { own, 'city-seller': citySeller };
 
-export const sellerById = (id: string): Seller => SELLERS[id as SellerId] ?? own;
+/** A seller named in the catalogue or on a ticket. An unknown id is a bug: it must never fall back to another seller. */
+export function sellerById(id: string): Seller {
+  const s = SELLERS[id as SellerId];
+  if (!s) throw new Error(`Unknown ticket seller: ${id}`);
+  return s;
+}
+
+const CODE = /^[A-Z0-9-]{4,40}$/;
+/** What a seller returns is data: exactly one code per ticket, in a strict form, or nothing is stored. */
+export async function issueCodes(s: Seller, tx: Db, holdRef: string, lines: { id: string; placeId: string }[]): Promise<string[]> {
+  const codes = await s.issue(tx, holdRef, lines);
+  if (!Array.isArray(codes) || codes.length !== lines.length || !codes.every((c) => typeof c === 'string' && CODE.test(c)))
+    throw new Error(`Ticket seller ${s.id} returned entry codes in an unexpected form`);
+  return codes;
+}
