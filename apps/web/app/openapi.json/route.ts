@@ -113,6 +113,9 @@ const COMMUNITY = {
     get: { operationId: 'sharingGroup', summary: 'Your group: who goes, the car, your part of today’s estimate and the chat (?after=<message id>). Only its members; others get 404.', security: me, parameters: [pid], responses: { '200': ok, '404': err } },
     delete: { operationId: 'leaveSharingGroup', summary: 'Leave the group (free until a car is booked). A group with one member left ends.', security: me, parameters: [pid], responses: { '200': ok, '404': err } },
   },
+  '/api/v1/community/sharing/groups/{id}/drivers': { post: { operationId: 'sharingGroupAskDrivers', summary: 'The one who opened the trip (first real traveller) asks drivers: one request for the whole group. Nothing is paid.', security: me, parameters: [pid], responses: { '200': ok, '403': err, '404': err, '409': err } } },
+  '/api/v1/community/sharing/groups/{id}/pick': { post: { operationId: 'sharingGroupPick', summary: '{ offer }. The opener within 12 hours of asking, then anyone in the group. Each part is worked out by seats; returns payBy.', security: me, parameters: [pid], responses: { '200': ok, '403': err, '404': err, '409': err } } },
+  '/api/v1/community/sharing/groups/{id}/pay': { post: { operationId: 'sharingGroupPay', summary: 'Pay your own part: returns continueUrl, the payment page. Held until every part is held, then charged once and the car is booked.', security: me, parameters: [pid], responses: { '200': ok, '404': err, '409': err } } },
   '/api/v1/community/sharing/groups/{id}/messages': { post: { operationId: 'sharingGroupMessage', summary: '{ text (500) }. Numbers, emails and links are always removed.', security: me, parameters: [pid, idem], responses: { '201': ok, '404': err } } },
   '/api/v1/community/sharing/find': {
     get: { operationId: 'findSharing', summary: 'No sign-in: how many travellers share a road on a day (?from&to&day&people) and today’s estimate per seat. No names.', responses: { '200': ok, '422': err } },

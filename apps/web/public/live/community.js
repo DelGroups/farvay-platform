@@ -531,7 +531,7 @@
   document.addEventListener(
     'click',
     async (ev) => {
-      const t = ev.target.closest('[data-lstep],[data-lshoff],[data-lshyes],[data-lshno],[data-lsay],[data-lgleave]');
+      const t = ev.target.closest('[data-lstep],[data-lshoff],[data-lshyes],[data-lshno],[data-lsay],[data-lgleave],[data-lgask],[data-lgpick],[data-lgpay]');
       if (!t) return;
       cap(ev);
       const d = t.dataset;
@@ -561,12 +561,32 @@
           sessionStorage.setItem('r2r-c-toast', d.lshno ? 'You said no. They are not told who said it.' : r.status === 'yes' ? 'Everyone said yes. The group is open.' : 'You said yes. We wait for the others.');
           return again('#sharing');
         }
+        if (d.lgask) {
+          t.disabled = true;
+          await call('POST', `${API}/sharing/groups/${encodeURIComponent(d.lgask)}/drivers`);
+          sessionStorage.setItem('r2r-c-toast', 'Our drivers are asked. Offers show here as they come.');
+          return again(`#group-${d.lgask}`);
+        }
+        if (d.lgpick) {
+          t.disabled = true;
+          await call('POST', `${API}/sharing/groups/${encodeURIComponent(d.lg)}/pick`, { offer: d.lgpick });
+          sessionStorage.setItem('r2r-c-toast', 'Chosen. Each of you now pays your own part.');
+          return again(`#group-${d.lg}`);
+        }
+        if (d.lgpay) {
+          t.disabled = true;
+          const r = await call('POST', `${API}/sharing/groups/${encodeURIComponent(d.lgpay)}/pay`);
+          if (r.continueUrl) location.assign(r.continueUrl);
+          else again(`#group-${d.lgpay}`);
+          return;
+        }
         if (d.lgleave) {
           await call('DELETE', `${API}/sharing/groups/${encodeURIComponent(d.lgleave)}`);
           sessionStorage.setItem('r2r-c-toast', 'You left the group. Sharing stays on for your trip.');
           return again('#sharing');
         }
       } catch (e) {
+        t.disabled = false;
         failed(e);
       }
     },
@@ -672,6 +692,10 @@
     const last = [...box.querySelectorAll('[data-m]')].pop();
     try {
       const g = await call('GET', `${API}/sharing/groups/${encodeURIComponent(id)}${last ? `?after=${encodeURIComponent(last.dataset.m)}` : ''}`);
+      // Booking moved on (offers came, someone paid, booked): show the new state unless something is being typed.
+      const state = `${g.status}:${g.offers.length}:${g.parts.filter((p) => p.status !== 'due').length}`;
+      const typing = document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName) && document.activeElement.value;
+      if (box.dataset.lgstate && box.dataset.lgstate !== state && !typing) return again(location.hash);
       if (g.messages.length) box.querySelector('.sys')?.remove();
       for (const m of g.messages) {
         if (box.querySelector(`[data-m="${CSS.escape(m.id)}"]`)) continue;

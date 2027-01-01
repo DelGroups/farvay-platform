@@ -1,3 +1,4 @@
+import { checkDeadline, groupBooking, groupOffers, seatsOf } from './sharing-book';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../db';
 import { communityComment, communityFollow, communityPost, communityProfile, trip, user } from '../db/schema';
@@ -198,7 +199,11 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
       if (x.groupId) groups.add(x.groupId);
     }
     for (const gid of groups) {
+      await checkDeadline(db, gid, now).catch(() => null);
       const g = await groupOf(db, profile, gid);
+      const offers = g.group.status === 'asking' ? await groupOffers(db, profile, gid, now) : [];
+      const parts = await seatsOf(db, gid);
+      const b = await groupBooking(db, gid);
       out.push(
         RS.groupSection(viewer, {
           id: gid,
@@ -213,6 +218,12 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
           est: g.est,
           messages: g.messages,
           names: g.names,
+          status: g.group.status,
+          offers: offers.map((o) => ({ id: o.offer.id, company: o.provider.name, sample: o.provider.sample, car: o.offer.carModel, year: o.offer.carYear, totalMinor: o.offer.totalMinor, yourPartMinor: o.yourPartMinor })),
+          parts: parts.map((s) => ({ mine: s.userId === profile.userId, userId: s.userId, seats: s.seats, amountMinor: s.amountMinor, status: s.status })),
+          payBy: g.group.payBy,
+          askedAt: g.group.askedAt,
+          bookingRef: b?.ref ?? null,
         }),
       );
     }

@@ -16,7 +16,9 @@ import {
   shareGroup,
   shareIntent,
   shareMessage,
+  shareSeat,
 } from '../db/schema';
+import { onLeave } from './sharing-book';
 import { fileStore } from '../storage';
 
 /*
@@ -79,6 +81,7 @@ export async function exportCommunity(db: Db, userId: string) {
       .from(shareAsk)
       .innerJoin(shareIntent, eq(shareIntent.id, shareAsk.intentId))
       .where(eq(shareIntent.userId, userId)),
+    sharedCarParts: await db.select({ group: shareSeat.groupId, seats: shareSeat.seats, amountMinor: shareSeat.amountMinor, currency: shareSeat.currency, status: shareSeat.status, at: shareSeat.createdAt }).from(shareSeat).where(eq(shareSeat.userId, userId)),
     groupMessagesWritten: await db.select({ group: shareMessage.groupId, text: shareMessage.text, at: shareMessage.createdAt }).from(shareMessage).where(eq(shareMessage.authorId, userId)),
     // Reports they made: what and why, never who else reported.
     reportsMade: await db
@@ -122,10 +125,17 @@ export async function purgeCommunity(db: Db, ids: string[]) {
   // Their conversations go for both sides (messages and read marks with them).
   await db.delete(communityThread).where(or(inArray(communityThread.aId, ids), inArray(communityThread.bId, ids)));
   // Trip sharing: their sharing, requests and chat lines go; a group left with fewer than two travellers ends.
-  const groups = (await db.select({ g: shareIntent.groupId }).from(shareIntent).where(inArray(shareIntent.userId, ids))).map((r) => r.g).filter((g): g is string => Boolean(g));
+  // A group still choosing or paying lets every part go and picks again; in a booked car their seat is simply given up.
+  const inGroups = (await db.select({ id: shareIntent.id, g: shareIntent.groupId }).from(shareIntent).where(inArray(shareIntent.userId, ids))).filter((r): r is { id: string; g: string } => Boolean(r.g));
+  const groups = inGroups.map((r) => r.g);
   await db.delete(shareMessage).where(inArray(shareMessage.authorId, ids));
+  await db.update(shareIntent).set({ groupId: null }).where(inArray(shareIntent.userId, ids));
+  for (const r of inGroups) await onLeave(db, r.g, r.id, new Date());
+  await db.delete(shareSeat).where(inArray(shareSeat.userId, ids));
   await db.delete(shareIntent).where(inArray(shareIntent.userId, ids));
   for (const g of new Set(groups)) {
+    const [row] = await db.select({ status: shareGroup.status }).from(shareGroup).where(eq(shareGroup.id, g));
+    if (row?.status === 'booked') continue;
     const left = await db.select({ id: shareIntent.id }).from(shareIntent).where(and(eq(shareIntent.groupId, g), eq(shareIntent.status, 'on')));
     if (left.length < 2) {
       await db.update(shareIntent).set({ groupId: null }).where(eq(shareIntent.groupId, g));
