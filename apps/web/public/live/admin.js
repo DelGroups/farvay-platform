@@ -118,6 +118,7 @@
     if (me.role === 'owner' || me.role === 'content') await loadNotes();
     if (me.role === 'owner' || me.role === 'money') await loadMoney();
     if (me.role === 'owner' || me.role === 'money') await loadReports();
+    await loadToday();
     const want = (window.__farvayWant || '').replace(/^#/, '');
     window.__farvayWant = '';
     go(to || (want && !GATE.includes(viewOf('#' + want)) ? want : 'dashboard'));
@@ -650,6 +651,42 @@
     true,
   );
 
+  /* ---------- Today: real bookings, rides under way and what needs a person (ADR 0051) ---------- */
+  let todayData = null;
+  async function loadToday() {
+    try {
+      todayData = await call('GET', '/api/v1/admin/today');
+    } catch {
+      todayData = null;
+      return;
+    }
+    if (typeof V === 'undefined' || typeof h1 !== 'function') return;
+    const money = (n) => (typeof az === 'function' ? az(n) : `${n} AZN`);
+    const short = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(`${d}T12:00:00Z`));
+    V.dashboard = () => {
+      const t = todayData;
+      const when = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+      const needs = ['owner', 'support'].includes(me.role) ? t.needs : []; // cases and requests are the support team's work
+      const tiles = [
+        ['Bookings', String(t.bookingsToday), '<a href="#bookings">See them</a>'],
+        ...(t.money ? [['Travellers paid', money(t.money.paidToday), 'Online, test payments until a provider is chosen']] : []),
+        ['Under way now', String(t.underWay), 'Rides with a driver on the way or on board'],
+        ['Open cases', String(t.agents.casesOpen), '<a href="#support">Support</a>'],
+      ];
+      const w = t.perDay.map((d) => d.bookings);
+      const bars14 = typeof bars === 'function' ? bars(w, 'Bookings each day', 'bookings', t.perDay.map((d) => short(d.day))) : '';
+      return (
+        h1('Today', `${esc(when.replace(' at ', ', '))} in Baku`) +
+        (needs.length
+          ? `<h2 class="vh">Needs a person</h2><ul class="now">${needs.map((x) => `<li><div><h3 class="t3">${esc(x.title)}</h3><p>${esc(x.text)}</p></div><a class="fv-btn fv-btn--primary" href="#${encodeURI(x.link)}">Open</a></li>`).join('')}</ul>`
+          : none('Nothing waits for you', 'No urgent case and no request close to its pickup without an offer.')) +
+        `<h2 class="t2">So far today</h2><dl class="nm">${tiles.map(([a, b, c]) => `<div><dt>${a}</dt><dd><b>${b}</b><span>${c}</span></dd></div>`).join('')}</dl>` +
+        `<div class="duo"><section><h2 class="t2">Bookings, the last 14 days</h2>${w.some(Boolean) ? bars14 : '<p class="sub">No bookings in the last 14 days yet.</p>'}</section>` +
+        `<section><h2 class="t2">Today, from Chista and support</h2><dl class="dl"><div><dt>Requests Chista read</dt><dd>${t.agents.requestsRead}</dd></div><div><dt>Cases opened</dt><dd>${t.agents.casesOpened}</dd></div></dl></section></div>`
+      );
+    };
+  }
+
   /* ---------- reports: the last 30 days from real bookings and payments (ADR 0017) ---------- */
   let rep = null;
   async function loadReports() {
@@ -1031,6 +1068,8 @@
               ? 'Real numbers from bookings and payments of the last 30 days. Payments are test payments until the payment provider is chosen.'
               : realSupport && ['support', 'ticket'].includes(viewOf('#' + h))
               ? 'Real cases from travellers. Your answers and closing are real: the traveller sees them in their account, signed "Ride2Room support".'
+              : todayData && viewOf('#' + h) === 'dashboard'
+              ? 'Real bookings, rides and cases of today, from the server. Payments are test payments until the payment provider is chosen.'
               : realMoney && viewOf('#' + h) === 'payments'
               ? 'Real payments and refunds of the last 30 days, read only. They are test payments until the payment provider is chosen, so no real money moves.'
               : 'Sample data: this page is not connected yet. Nothing here is real and nothing you do here is saved.';

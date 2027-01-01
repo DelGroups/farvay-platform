@@ -68,6 +68,7 @@ test('reports count real bookings and are for owners and money only', async ({ b
   expect(await money.run('addDevice')).toBe('ok');
   const owner = money;
   const before = await (await owner.api.get('/api/v1/admin/reports')).json();
+  const todayBefore = await (await owner.api.get('/api/v1/admin/today')).json();
 
   // A hotel stay at Fountain (confirmed at once), paid online.
   const b = await guest.post('/api/v1/hotels/bookings', {
@@ -88,12 +89,26 @@ test('reports count real bookings and are for owners and money only', async ({ b
   expect(after.partners.length).toBeGreaterThan(0);
   expect(JSON.stringify(after)).not.toMatch(/Rami|Saleh|@example\.com|\+994/);
 
+  // Today (ADR 0051): the stay counts today, and its money shows for the money team.
+  const t = await (await owner.api.get('/api/v1/admin/today')).json();
+  expect(t.bookingsToday).toBe(todayBefore.bookingsToday + 1);
+  expect(t.perDay).toHaveLength(14);
+  expect(t.needs).toEqual([]); // cases and requests are support's work: the server sends none to the money team
+  expect(t.money.paidToday).toBeCloseTo(todayBefore.money.paidToday + bj.payment.amount, 2);
+  expect(JSON.stringify(t)).not.toMatch(/Rami|Saleh|@example\.com|\+994/);
+
   const c3 = await browser.newContext();
   const sup = await person(c3, 'report-support@demo-admin.example');
   await sup.signIn();
   expect(await sup.run('addDevice')).toBe('ok');
   expect((await sup.api.get('/api/v1/admin/reports')).status()).toBe(403);
   expect((await guest.get('/api/v1/admin/reports')).status()).toBe(403);
+  // Support sees Today without money; a traveller gets nothing.
+  const st = await (await sup.api.get('/api/v1/admin/today')).json();
+  expect(st.money).toBeNull();
+  expect(Array.isArray(st.needs)).toBe(true);
+  expect(st.bookingsToday).toBe(t.bookingsToday);
+  expect((await guest.get('/api/v1/admin/today')).status()).toBe(403);
 
   // The panel draws the real reports page for the money person, without a script error.
   const errors: string[] = [];
@@ -102,5 +117,11 @@ test('reports count real bookings and are for owners and money only', async ({ b
   await expect(money.page.getByRole('heading', { level: 1 })).toHaveText('Reports');
   await expect(money.page.getByRole('note')).toContainText('Real numbers');
   await expect(money.page.locator('#main')).toContainText('From a request to a booking');
+  // And the real Today page.
+  await money.page.goto('/admin#dashboard');
+  await expect(money.page.getByRole('heading', { level: 1 })).toHaveText('Today');
+  await expect(money.page.getByRole('note')).toContainText('Real bookings, rides and cases of today');
+  await expect(money.page.locator('#main')).toContainText('Bookings, the last 14 days');
+  await expect(money.page.locator('#main')).not.toContainText('Driver late'); // the design's sample
   expect(errors).toEqual([]);
 });
