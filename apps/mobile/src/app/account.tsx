@@ -12,14 +12,14 @@ export default function Account() {
   const [sure, setSure] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const rows: [Parameters<typeof ListRow>[0]['icon'], string, string | undefined, (() => void) | undefined][] = [
-    ['user', 'Personal details', me?.email, () => openSite('/account#details')],
-    ['card', 'Payment methods and vouchers', 'Cards stay with the payment provider', () => openSite('/account#payments')],
+    ['user', 'Personal details', me?.email, () => router.push('/account-pages/details')],
+    ['card', 'Payment methods and vouchers', 'Cards stay with the payment provider', () => router.push('/account-pages/payments')],
     ['bell', 'Notifications', 'Push and SMS on service day', () => router.push('/notifications')],
-    ['spark', 'What Chista remembers about you', 'View, export or delete', () => openSite('/account#privacy')],
-    ['share', 'Export my data', 'A copy of everything we keep about you', () => openSite('/account#privacy')],
+    ['spark', 'What Chista remembers about you', 'View, export or delete', () => router.push('/account-pages/privacy')],
+    ['share', 'Export my data', 'A copy of everything we keep about you', () => router.push('/account-pages/privacy')],
     ['off', 'Offline tickets', 'Tickets you opened are kept on this phone', () => router.push('/trips')],
     ['globe', 'Language and currency', 'English and AZN, the only ones for now', undefined],
-    ['help', 'Help', undefined, () => openSite('/help')],
+    ['help', 'Help', 'Something wrong with a booking? Our team answers', () => router.push('/help')],
     ['brief', 'Work with us as a driver or hotel', undefined, () => openSite('/partner-with-us')],
   ];
   return (
