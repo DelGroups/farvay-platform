@@ -1,3 +1,4 @@
+import { DEFAULT_CITY } from './destinations';
 /*
  * Concerts, theatre and shows for children (approved event ticket design, Del 2027-01-01). Fixed prices set by the seller,
  * no offers (ADR 0036). Everything here is the design's SAMPLE programme: events, halls, prices and rules are invented.
@@ -10,6 +11,8 @@ export type Band = 'P' | 'A' | 'B' | 'C';
 /** [id, name, what it is, price AZN, places in all] */
 export type Zone = [string, string, string, number, number];
 export type EventItem = {
+  /** Its city (ADR 0053). Left out: the launch city, where every sample entry is today. */
+  city?: string;
   id: string;
   k: EventKind;
   t: string;
@@ -331,3 +334,6 @@ export const EVENT_KINDS: [EventKind, string][] = [
   ['theatre', 'Theatre'],
   ['kids', 'For children'],
 ];
+
+/** The city of a catalogue entry (ADR 0053). */
+export const eventCity = (x: { city?: string }) => x.city ?? DEFAULT_CITY;

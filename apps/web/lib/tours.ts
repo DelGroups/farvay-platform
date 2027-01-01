@@ -1,4 +1,4 @@
-import { cityMoment } from './destinations';
+import { cityMoment, DEFAULT_CITY } from './destinations';
 /*
  * Tours from Baku with a guide (ADR 0027), as the approved tour pages (W13) show them.
  * Prices, companies, group days and seats are the page's samples until real tour companies join.
@@ -11,6 +11,8 @@ export type TourMode = 'private' | 'group';
 export type TourCar = 'suv' | 'van';
 
 export type Tour = {
+  /** Its city (ADR 0053). Left out: the launch city, where every sample entry is today. */
+  city?: string;
   id: string;
   name: string;
   days: 1 | 2;
@@ -93,3 +95,6 @@ export const SAMPLE_TOUR_COMPANIES = [
   { id: 'old-road', name: 'Old Road Tours', rating: 47, reviews: 118, f: 0.88, tickets: false, lunch: false, carYear: 2020, langs: ['English'], note: 'You can start an hour later if you like.' },
   { id: 'highland', name: 'Highland Days', rating: 49, reviews: 41, f: 1.2, tickets: true, lunch: true, carYear: 2025, langs: ['English', 'Azerbaijani'], note: 'A photo stop wherever you ask.' },
 ] as const;
+
+/** The city of a catalogue entry (ADR 0053). */
+export const tourCity = (x: { city?: string }) => x.city ?? DEFAULT_CITY;

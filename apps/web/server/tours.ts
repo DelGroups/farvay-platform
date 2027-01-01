@@ -1,3 +1,4 @@
+import { currencyOf } from '@/lib/destinations';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -19,6 +20,7 @@ import {
   type Tour,
   type TourBags,
   SAMPLE_TOUR_COMPANIES,
+  tourCity,
 } from '@/lib/tours';
 import { bakuToday } from '@/lib/hotels';
 import { SITE_URL } from '@/lib/site';
@@ -58,13 +60,13 @@ function tourView(t: Tour) {
     group: t.group ? { pricePerAdult: t.group.price, pricePerChild: Math.ceil(t.group.price / 2), weekdays: t.group.days, maxPeople: t.group.max, goesWith: GROUP_MIN, meet: GROUP_START_PLACE } : null,
     private: { suv: { about: t.private.suv, people: TOUR_CARS.suv.people }, van: { about: t.private.van, people: TOUR_CARS.van.people }, nightPerPerson: t.nightPerPerson || null },
     freeCancel: t.days === 2 ? 'until 3 days before the start' : 'until 24 hours before the start',
-    currency: 'AZN',
+    currency: currencyOf(tourCity(t)),
     links: { self: `/api/v1/tours/${t.id}`, page: `/baku/tours#tour-${t.id}` },
   };
 }
 
 export function listTours() {
-  return { tours: TOURS.map(tourView), currency: 'AZN', sample: true, languages: LANGS };
+  return { tours: TOURS.map(tourView), currency: currencyOf(null), sample: true, languages: LANGS };
 }
 
 /** People in a group on a day: the page's sample plus what Ride2Room sold (paid, or waiting for payment). */
@@ -139,7 +141,7 @@ export const TourBookingInput = z
     note: z.string().trim().max(300).optional(),
     name: z.string().trim().min(2).max(80),
     email: z.string().trim().email().max(200),
-    /** Group only: the total the person saw, in AZN. A different price now is refused rather than charged. */
+    /** Group only: the total the person saw, in the city's currency. A different price now is refused rather than charged. */
     expectedTotal: z.number().nonnegative().optional(),
   })
   .strict();
@@ -242,9 +244,9 @@ async function sampleOffers(tx: Tx, b: typeof tourBooking.$inferSelect, t: Tour,
   }
 }
 
-async function newPayment(tx: Tx, b: { id: string; customerId: string }, amountMinor: number, key: string) {
+async function newPayment(tx: Tx, b: { id: string; customerId: string; city: string }, amountMinor: number, key: string) {
   const pid = newId();
-  const [p] = await tx.insert(tourPayment).values({ id: pid, bookingId: b.id, gateway: 'sandbox', amountMinor, currency: 'AZN', idempotencyKey: key, status: 'pending' }).returning();
+  const [p] = await tx.insert(tourPayment).values({ id: pid, bookingId: b.id, gateway: 'sandbox', amountMinor, currency: currencyOf(b.city), idempotencyKey: key, status: 'pending' }).returning();
   await record(tx, 'tour_payment', pid, 'payment.started', actor(b.customerId), { amountMinor });
   return p!;
 }
@@ -263,6 +265,7 @@ export async function createTourBooking(db: Db, userId: string, input: BookingIn
       ref: newRef('TB'),
       customerId: userId,
       tourId: c.t.id,
+      city: tourCity(c.t),
       mode: input.mode,
       day: input.day,
       startAt: c.start,
@@ -284,7 +287,7 @@ export async function createTourBooking(db: Db, userId: string, input: BookingIn
       if (left < c.people) throw new ApiError(409, 'not_enough_seats', left > 0 ? `Only ${left} seats are left on ${input.day}. Choose another day.` : `The group on ${input.day} is full.`, { left: Math.max(0, left) });
       const total = groupPrice(c.t, input.adults, input.children);
       if (input.expectedTotal !== undefined && Math.round(input.expectedTotal * 100) !== total * 100)
-        throw new ApiError(409, 'price_changed', `The price is now ${total} AZN.`, { total });
+        throw new ApiError(409, 'price_changed', `The price is now ${total} ${currencyOf(tourCity(c.t))}.`, { total });
       const [b] = await tx
         .insert(tourBooking)
         .values({ ...common, status: 'awaiting_payment', totalMinor: total * 100, dueAt: new Date(now.getTime() + payMinutes * 60_000) })

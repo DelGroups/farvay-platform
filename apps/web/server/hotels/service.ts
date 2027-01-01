@@ -1,3 +1,4 @@
+import { currencyOf } from '@/lib/destinations';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -14,6 +15,7 @@ import {
   type Hotel,
   type Rate,
   type Room,
+  hotelCity,
 } from '@/lib/hotels';
 import type { Db } from '../db';
 import { hotelBooking, hotelPayment, priceOffer, priceRequest, provider } from '../db/schema';
@@ -105,7 +107,7 @@ function rateView(h: Hotel, q: Quote, s: Stay, now = new Date()) {
     payAtHotel: Boolean(h.payAtHotel && q.rate.freeCancellation),
     perNight: q.rate.perNight,
     total: q.total,
-    currency: 'AZN',
+    currency: currencyOf(hotelCity(h)),
   };
 }
 
@@ -120,7 +122,7 @@ function hotelSummary(h: Hotel, s: Stay) {
     reviews: h.reviews,
     confirmation: h.confirmsAtOnce ? 'at_once' : 'within_30_minutes',
     payAtHotel: h.payAtHotel,
-    from: best ? { total: best.total, perNight: best.rate.perNight, room: best.room.id, rate: best.rate.kind, currency: 'AZN' } : null,
+    from: best ? { total: best.total, perNight: best.rate.perNight, room: best.room.id, rate: best.rate.kind, currency: currencyOf(hotelCity(h)) } : null,
     page: `/baku/hotels#hotel-${h.id}`,
     sample: true,
   };
@@ -294,7 +296,8 @@ export async function createBooking(db: Db, userId: string, input: z.infer<typeo
         breakfast: q.rate.breakfast,
         totalMinor,
         firstNightMinor: Math.round(totalMinor / nights(s)),
-        currency: 'AZN',
+        city: hotelCity(h),
+        currency: currencyOf(hotelCity(h)),
         payAtHotel: input.payAtHotel,
         freeCancelUntil: q.rate.freeCancellation ? lastFreeDay(s.checkIn, now) : null,
         guestName: input.guestName,
@@ -308,7 +311,7 @@ export async function createBooking(db: Db, userId: string, input: z.infer<typeo
         dueAt: new Date(now.getTime() + payMinutes * 60_000),
       })
       .returning();
-    await record(tx, 'hotel_booking', id, 'booking.created', actor(userId), { hotelId: h.id, totalMinor, carMinor: car?.minor ?? 0, currency: 'AZN', kind });
+    await record(tx, 'hotel_booking', id, 'booking.created', actor(userId), { hotelId: h.id, totalMinor, carMinor: car?.minor ?? 0, currency: currencyOf(hotelCity(h)), kind });
     if (input.priceOfferId) await tx.update(priceOffer).set({ status: 'taken' }).where(eq(priceOffer.id, input.priceOfferId));
     const pid = newId();
     const [p] = await tx
@@ -319,7 +322,7 @@ export async function createBooking(db: Db, userId: string, input: z.infer<typeo
         kind,
         gateway: 'sandbox',
         amountMinor: online,
-        currency: 'AZN',
+        currency: currencyOf(hotelCity(h)),
         idempotencyKey: `${userId}:hotel:${idemKey}`,
         status: 'pending',
       })
@@ -581,7 +584,9 @@ export async function createPriceRequest(db: Db, userId: string, input: z.infer<
     if (want) return all.find((x) => x.room.id === want.room && x.rate.kind === want.rate);
     return cheapest(all.filter((x) => roomFits(x.room, wants) && rateFits(x.rate, wants))) ?? (input.hotelIds ? cheapest(all) : null);
   };
-  const list = chosen.filter((h) => bestFor(h));
+  // One request asks hotels of one city (ADR 0053): the city of the first hotel chosen.
+  const city = chosen[0] ? hotelCity(chosen[0]) : undefined;
+  const list = chosen.filter((h) => hotelCity(h) === city && bestFor(h));
   if (!list.length) throw new ApiError(422, 'no_hotels', 'No room on Ride2Room meets all of these wishes for this stay. Try with fewer.');
   const holdHours = await getSetting<number>(db, 'hotel.better_price_hold_hours');
   const sample = await getSetting<boolean>(db, 'hotel.sample_answers');
@@ -591,7 +596,7 @@ export async function createPriceRequest(db: Db, userId: string, input: z.infer<
     const id = newId();
     const [r] = await tx
       .insert(priceRequest)
-      .values({ id, customerId: userId, checkIn: s.checkIn, checkOut: s.checkOut, adults: s.adults, childAges: s.childAges, rooms: s.rooms, wants })
+      .values({ id, city, customerId: userId, checkIn: s.checkIn, checkOut: s.checkOut, adults: s.adults, childAges: s.childAges, rooms: s.rooms, wants })
       .returning();
     await record(tx, 'price_request', id, 'price_request.sent', actor(userId), { hotels: list.map((h) => h.id), wants });
     for (const h of list) {

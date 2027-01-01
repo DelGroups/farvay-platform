@@ -1,4 +1,4 @@
-import { servesCity } from '@/lib/destinations';
+import { currencyOf, servesCity } from '@/lib/destinations';
 import { and, asc, desc, eq, gt, inArray, isNull, like, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { findRoad, price, type CapacityTable, type CarType, type Level } from '@/lib/transfers';
@@ -318,7 +318,7 @@ export async function insertOffer(
       requestId: r.id,
       providerId,
       totalMinor,
-      currency: 'AZN',
+      currency: currencyOf(r.city),
       carModel: input.carModel,
       carYear: input.carYear,
       carId: input.carId ?? null,
@@ -332,7 +332,7 @@ export async function insertOffer(
       auto,
     })
     .returning();
-  await record(db, 'offer', id, 'offer.sent', by, { providerId, totalMinor, currency: 'AZN', ...extra, ...(auto ? { auto: true } : {}) });
+  await record(db, 'offer', id, 'offer.sent', by, { providerId, totalMinor, currency: currencyOf(r.city), ...extra, ...(auto ? { auto: true } : {}) });
   return o!;
 }
 

@@ -1,3 +1,4 @@
+import { currencyOf } from '@/lib/destinations';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -14,6 +15,7 @@ import {
   zoneSampleLeft,
   type EventItem,
 } from '@/lib/events';
+import { eventCity } from '@/lib/event-data';
 import type { Db } from '../db';
 import { ticketItem, ticketOrder, ticketPayment } from '../db/schema';
 import { ApiError, notFound } from '../errors';
@@ -59,7 +61,7 @@ function eventView(e: EventItem, now: Date) {
           price: z[3],
         })),
     from: minPrice(e),
-    currency: 'AZN',
+    currency: currencyOf(eventCity(e)),
     cancelRule: e.cancel,
     sessions: e.ses.map(([day, time], i) => ({
       n: i + 1,
@@ -89,7 +91,7 @@ function eventView(e: EventItem, now: Date) {
 export function listEvents(now = new Date()) {
   return {
     events: EVENTS.map((e) => eventView(e, now)),
-    currency: 'AZN',
+    currency: currencyOf(null),
     sample: true,
   };
 }
@@ -152,7 +154,7 @@ export async function eventSession(db: Db, id: string, session: number | undefin
     seats:
       a.seats?.map((s) => ({
         id: s.id,
-        label: `${seatLabel(s)}, ${s.price} AZN`,
+        label: `${seatLabel(s)}, ${s.price} ${currencyOf(eventCity(e))}`,
         part: s.partName,
         row: s.row,
         seat: s.num,
@@ -194,7 +196,7 @@ export const EventOrderInput = z
       .trim()
       .regex(/^\+?[0-9 ()-]{7,20}$/)
       .optional(),
-    /** The total the person saw, in AZN. A different price now is refused rather than charged. */
+    /** The total the person saw, in the city's currency. A different price now is refused rather than charged. */
     expectedTotal: z.number().nonnegative().optional(),
   })
   .strict();
@@ -248,7 +250,7 @@ export async function createEventOrder(db: Db, userId: string, input: z.infer<ty
       }
     const total = lines.reduce((s, l) => s + l.price, 0);
     if (input.expectedTotal !== undefined && Math.round(input.expectedTotal * 100) !== Math.round(total * 100))
-      throw new ApiError(409, 'price_changed', `The price is now ${total} AZN.`, { total });
+      throw new ApiError(409, 'price_changed', `The price is now ${total} ${currencyOf(eventCity(e))}.`, { total });
 
     const dueAt = new Date(now.getTime() + holdMinutes * 60_000);
     const seller = sellerById(EVENT_SELLER);
@@ -275,8 +277,9 @@ export async function createEventOrder(db: Db, userId: string, input: z.infer<ty
         id,
         ref: newRef('RT'),
         customerId: userId,
+        city: eventCity(e),
         totalMinor,
-        currency: 'AZN',
+        currency: currencyOf(eventCity(e)),
         guestName: input.name ?? '',
         guestEmail: input.email?.toLowerCase() ?? null,
         guestPhone: input.phone,
@@ -311,7 +314,7 @@ export async function createEventOrder(db: Db, userId: string, input: z.infer<ty
     }
     await record(tx, 'ticket_order', id, 'order.created', actor(userId), {
       totalMinor,
-      currency: 'AZN',
+      currency: currencyOf(eventCity(e)),
       event: e.id,
       day,
       time,
@@ -330,7 +333,7 @@ export async function createEventOrder(db: Db, userId: string, input: z.infer<ty
         orderId: id,
         gateway: 'sandbox',
         amountMinor: totalMinor,
-        currency: 'AZN',
+        currency: currencyOf(eventCity(e)),
         idempotencyKey: key,
         status: 'pending',
       })

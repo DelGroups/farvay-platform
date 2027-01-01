@@ -1,3 +1,4 @@
+import { DEFAULT_CITY } from './destinations';
 /**
  * Tickets in Baku: SAMPLE DATA, the same places, opening hours, ticket types and prices the approved ticket page shows
  * (taken from the design's PLACES and COMBO). The page, the API and the markdown twin must always agree.
@@ -12,6 +13,8 @@ export type TicketType = {
   minAge: number;
 };
 export type Place = {
+  /** Its city (ADR 0053). Left out: the launch city, where every sample entry is today. */
+  city?: string;
   id: string;
   name: string;
   kind: string;
@@ -371,3 +374,6 @@ export const COMBOS: Combo[] = [
     save: 10,
   },
 ];
+
+/** The city of a catalogue entry (ADR 0053). */
+export const placeCity = (x: { city?: string }) => x.city ?? DEFAULT_CITY;

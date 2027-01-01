@@ -1,4 +1,4 @@
-import { cityDay } from './destinations';
+import { cityDay, DEFAULT_CITY } from './destinations';
 /**
  * Hotels in Baku: SAMPLE DATA, the same hotels, rooms and prices the approved hotel pages show
  * (generated from the design's data.py). The page, the API and the markdown twin must always agree.
@@ -6,6 +6,8 @@ import { cityDay } from './destinations';
  */
 export type Area = { id: string; name: string; line: string; airportMinutes: number };
 export type Hotel = {
+  /** Its city (ADR 0053). Left out: the launch city, where every sample entry is today. */
+  city?: string;
   id: string;
   name: string;
   area: string;
@@ -94,3 +96,6 @@ export function rates(h: Hotel, r: Room, checkIn: string, now = new Date()): Rat
 export const roomsOf = (h: Hotel) => ROOMS[h.stars];
 export const hotelById = (id: string) => HOTELS.find((h) => h.id === id);
 export const fits = (r: Room, people: number, rooms: number) => r.people * rooms >= people;
+
+/** The city of a catalogue entry (ADR 0053). */
+export const hotelCity = (x: { city?: string }) => x.city ?? DEFAULT_CITY;
