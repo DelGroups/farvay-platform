@@ -74,3 +74,18 @@ export function bagsOf(l: Luggage): number {
 export function peopleBags(people: number, bags: number): string {
   return `${people} ${people === 1 ? 'person' : 'people'} · ${bags} ${bags === 1 ? 'bag' : 'bags'}`;
 }
+
+/** "1 cabin, 2 large" from a luggage list, for summaries. */
+export function bagWords(l: { cabin: number; medium: number; large: number; xl: number; special?: { kind: string }[] } | null | undefined): string {
+  if (!l) return 'no bags';
+  const parts = ([['cabin', 'cabin'], ['medium', 'medium'], ['large', 'large'], ['xl', 'extra large']] as const).filter(([k]) => l[k] > 0).map(([k, w]) => `${l[k]} ${w}`);
+  for (const x of l.special ?? []) parts.push(x.kind.replace(/_/g, ' '));
+  return parts.length ? parts.join(', ') : 'no bags';
+}
+
+const LEVEL: Record<string, string> = { economy: 'Economy', comfort: 'Comfort', premium: 'Premium' };
+const CAR: Record<string, string> = { sedan: 'sedan', suv: 'SUV', van: 'van' };
+/** "Comfort sedan" from the request's car and level. */
+export function carClass(car: string, level: string): string {
+  return `${LEVEL[level] ?? level} ${CAR[car] ?? car}`;
+}

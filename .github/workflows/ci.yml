@@ -61,6 +61,9 @@ jobs:
       - run: npm test
       # The web bundle proves every screen compiles and imports resolve (the phones use the same code).
       - run: npx expo export --platform web --output-dir /tmp/app-web
+      - run: npx expo export --platform web --output-dir /tmp/driver-web
+        env:
+          APP_VARIANT: driver
 
   secrets:
     name: Secret scan

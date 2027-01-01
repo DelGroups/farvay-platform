@@ -303,3 +303,59 @@ export function ListRow({ icon, title, note, onPress }: { icon: IconName; title:
     </Pressable>
   );
 }
+
+/** The ride flow's steps. */
+export const FLOW = ['Request', 'Offers', 'Pay', 'Booked'];
+
+/** The steps line of a booking flow (Request, Offers, Pay, Booked). Done steps are gold: gold means the way. */
+export function Steps({ items, at }: { items: string[]; at: number }) {
+  return (
+    <View accessible accessibilityLabel={`Step ${at + 1} of ${items.length}: ${items[at]}`} style={[s.row, { gap: 6, alignItems: 'flex-start' }]}>
+      {items.map((x, i) => (
+        <View key={x} style={{ flex: 1, gap: 5 }}>
+          <View style={{ height: 4, borderRadius: 4, backgroundColor: i <= at ? C.gold : C.line }} />
+          <T size={13} w={i === at ? 600 : 500} color={i <= at ? C.ink : C.muted}>{x}</T>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A quiet table of label and value rows inside a card. */
+export function Rows({ rows, style }: { rows: [string, string][]; style?: StyleProp<ViewStyle> }) {
+  return (
+    <Card style={[{ paddingHorizontal: 16 }, style]}>
+      {rows.map(([k, v], i) => (
+        <View key={k}>
+          {i ? <Hair /> : null}
+          <View style={[s.row, { minHeight: 48, justifyContent: 'space-between', gap: 12, paddingVertical: 8 }]}>
+            <T size={15} color={C.muted}>{k}</T>
+            <T size={15} w={600} style={{ flex: 1, textAlign: 'right' }}>{v}</T>
+          </View>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+/** One way to pay. `off` rows stay visible but cannot be chosen, with the reason in words. */
+export function PayWay({ icon, title, note, price, on, off, onPress }: { icon: IconName; title: string; note: string; price: string; on?: boolean; off?: string; onPress?: () => void }) {
+  return (
+    <Pressable
+      onPress={off ? undefined : onPress}
+      disabled={Boolean(off)}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: Boolean(on), disabled: Boolean(off) }}
+      accessibilityLabel={`${title}, ${off ?? note}, ${price}`}
+      style={[s.soft, s.row, { minHeight: 64, borderRadius: R.card, paddingHorizontal: 16, gap: 12, opacity: off ? 0.55 : 1 }, on && { boxShadow: `0px 0px 0px 2px ${C.ink}` }]}
+    >
+      <Icon name={icon} size={22} />
+      <View style={{ flex: 1 }}>
+        <T size={15} w={600}>{title}</T>
+        <T size={13} color={C.muted}>{off ?? note}</T>
+      </View>
+      <T size={15} w={600}>{price}</T>
+      <View style={{ width: 22, height: 22, borderRadius: R.pill, borderWidth: on ? 7 : 2, borderColor: on ? C.ink : C.line }} />
+    </Pressable>
+  );
+}

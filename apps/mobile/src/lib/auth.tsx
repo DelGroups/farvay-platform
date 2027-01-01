@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, authCall, setToken } from './api';
+import { forgetReminders } from './remind';
 import { forgetAll, loadMe, loadToken, saveMe, saveToken } from './store';
 import type { Me } from './types';
 
@@ -27,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     await saveToken(null);
     await forgetAll();
+    await forgetReminders();
     setMe(null);
   }, []);
 
@@ -35,7 +37,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const r = await api<{ me: Me }>('/api/v1/me');
       // Another person than the one the phone remembers: the old tickets must not show for them.
       const last = await loadMe();
-      if (last && last.id !== r.me.id) await forgetAll();
+      if (last && last.id !== r.me.id) {
+        await forgetAll();
+        await forgetReminders();
+      }
       await saveMe(r.me);
       setMe(r.me);
       setOffline(false);

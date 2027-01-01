@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Badge, Card, Icon, Loading, Note, Screen, Segmented, Star, T, TopBar, s } from '@/components/ui';
@@ -11,7 +12,7 @@ import { useApi } from '@/lib/useApi';
 
 type Answer = { stay: { checkIn: string; checkOut: string; adults: number; nights: number }; hotels: Hotel[] };
 
-/** Hotels, two ways (Del, 2027-01-01): choose a hotel and room, or let hotels send a price. Details open the site's approved pages for now. */
+/** Hotels, two ways (Del, 2027-01-01): choose a hotel and room, or let hotels send a price. A hotel opens its rooms and both prices; the request way still opens the site's form. */
 export default function Hotels() {
   const [way, setWay] = useState<'choose' | 'offer'>('choose');
   const { data, error, loading } = useApi<Answer>('/api/v1/hotels');
@@ -46,7 +47,7 @@ export default function Hotels() {
       {error && !data ? <Note tone="bad">{error.message}</Note> : null}
       {way === 'choose'
         ? data?.hotels.map((h, i) => (
-            <Card key={h.id} onPress={() => openSite(`/baku/hotels#hotel-${h.id}`)} label={`${h.name}, ${azn(h.from.perNight)} a night`}>
+            <Card key={h.id} onPress={() => router.push({ pathname: '/hotel/[id]', params: { id: h.id, checkIn: data.stay.checkIn, checkOut: data.stay.checkOut, adults: String(data.stay.adults) } })} label={`${h.name}, ${azn(h.from.perNight)} a night`}>
               <Image source={photoFor(h.id, i + 1)} style={{ height: 132 }} contentFit="cover" />
               <View style={[s.row, { padding: 16, gap: 12, alignItems: 'flex-end' }]}>
                 <View style={{ flex: 1, gap: 3 }}>

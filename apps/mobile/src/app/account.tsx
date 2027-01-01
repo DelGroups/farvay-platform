@@ -43,7 +43,7 @@ export default function Account() {
       </View>
       {me ? (
         <>
-          {sure ? <Note tone="bad">Your account is deleted and you are signed out everywhere. Signing in again within 30 days brings it back.</Note> : null}
+          {sure ? <Note tone="bad">Your account will be deleted and you will be signed out everywhere. Signing in within 30 days brings it back.</Note> : null}
           {err ? <Note tone="bad">{err}</Note> : null}
           <SoftButton
             label={sure ? 'Yes, delete my account' : 'Delete my account'}

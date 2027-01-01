@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
+import { useAskLocation } from '@/components/Ask';
 import { Card, Chip, Field, Hair, Icon, MainButton, Note, Screen, Segmented, Stepper, T, TopBar, s } from '@/components/ui';
 import { api } from '@/lib/api';
 import { bagsOf, bakuDay, bakuIso, bakuTime, luggagePointsOf, nextPickup, type Luggage } from '@/lib/format';
@@ -51,12 +52,12 @@ export default function BookRide() {
   const chosen = prices.data?.prices.find((c) => `${c.car}-${c.level}` === pick) ?? null;
   const blocked = chosen ? why(chosen) : 'Choose a car';
 
+  const { ask: askLocation, sheet: locationSheet } = useAskLocation();
   async function useMyLocation() {
     setLocBusy(true);
     setErr(null);
     try {
-      const p = await Location.requestForegroundPermissionsAsync();
-      if (p.status !== 'granted') {
+      if (!(await askLocation())) {
         setErr('Location is off for Ride2Room. Type the pickup place instead.');
         return;
       }
@@ -217,6 +218,7 @@ export default function BookRide() {
         <T size={13} color={C.muted}>{prices.error?.message ?? 'Loading cars…'}</T>
       )}
       {err ? <Note tone="bad">{err}</Note> : null}
+      {locationSheet}
     </Screen>
   );
 }

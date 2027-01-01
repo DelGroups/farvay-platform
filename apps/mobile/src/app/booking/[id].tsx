@@ -1,11 +1,10 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { RideMap } from '@/components/RideMap';
 import { Badge, Card, Hair, Icon, Loading, MainButton, Note, Screen, SoftButton, T, TopBar, s } from '@/components/ui';
 import { api } from '@/lib/api';
 import { azn, bakuWhen } from '@/lib/format';
-import { openPayment } from '@/lib/pay';
 import { C, R } from '@/lib/theme';
 import type { Booking, Offer, Ride, TransferRequest } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -40,20 +39,6 @@ export default function BookingScreen() {
   const ride = data?.ride;
   const st = b ? (STATUS[b.status] ?? { label: b.status, tone: 'quiet' as const }) : null;
 
-  async function pay() {
-    if (!b) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      const p = await api<{ continueUrl: string }>(`/api/v1/bookings/${b.id}/payment`, { method: 'POST', body: {} });
-      await openPayment(p.continueUrl);
-      await reload();
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
   async function cancel() {
     if (!b) return;
     if (!sure) return setSure(true);
@@ -74,7 +59,7 @@ export default function BookingScreen() {
   const free = data?.offer ? new Date(data.offer.freeCancelUntil).getTime() > now : false;
 
   return (
-    <Screen header={<TopBar title={ride && b?.status === 'paid' ? 'Live ride' : 'Your ride'} right={st ? <Badge label={st.label} tone={st.tone} /> : undefined} />} footer={b?.status === 'held' ? <MainButton label={`Pay ${azn(b.total)}`} onPress={pay} busy={busy} a11yHint="Opens the secure payment page." /> : null} pad={0} gap={0}>
+    <Screen header={<TopBar title={ride && b?.status === 'paid' ? 'Live ride' : 'Your ride'} right={st ? <Badge label={st.label} tone={st.tone} /> : undefined} />} footer={b?.status === 'held' ? <MainButton label={`Check and pay ${azn(b.total)}`} onPress={() => router.push(`/checkout/${b.id}`)} /> : null} pad={0} gap={0}>
       {loading && !data ? <Loading /> : null}
       {error && !data ? <View style={{ padding: 20 }}><Note tone="bad">{error.message}</Note></View> : null}
       {b ? (
@@ -141,7 +126,7 @@ export default function BookingScreen() {
             {(b.status === 'paid' || b.status === 'held') && ride?.step !== 'on_board' && ride?.step !== 'done' ? (
               <>
                 {sure ? <Note tone={free ? 'quiet' : 'bad'}>{b.status === 'held' ? 'Nothing was paid, so nothing is charged.' : free ? 'Free cancellation: the full amount comes back to your card.' : 'The free cancellation time has passed: this cancellation is not refunded.'}</Note> : null}
-                <SoftButton label={sure ? 'Yes, cancel this ride' : 'Cancel ride'} danger onPress={cancel} />
+                <SoftButton label={sure ? 'Yes, cancel this ride' : 'Cancel ride'} danger onPress={busy ? () => {} : cancel} />
               </>
             ) : null}
           </View>

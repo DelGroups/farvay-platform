@@ -6,7 +6,8 @@ import { Icon, T, s } from './ui';
 import type { IconName } from './icons';
 
 /** Bottom bar agreed with the social thread: Explore · Map · Chista (raised centre) · Community · Trips. */
-const TABS: Record<string, { label: string; icon: IconName }> = {
+export type Tabs = Record<string, { label: string; icon: IconName }>;
+const TABS: Tabs = {
   index: { label: 'Explore', icon: 'home' },
   map: { label: 'Map', icon: 'map' },
   chista: { label: 'Chista', icon: 'spark' },
@@ -14,12 +15,13 @@ const TABS: Record<string, { label: string; icon: IconName }> = {
   trips: { label: 'Trips', icon: 'bag' },
 };
 
-export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
+/** The traveller's bar by default; the driver app passes its own four tabs. */
+export function TabBar({ state, emitter, navigateToTab, tabs = TABS }: BottomTabBarProps & { tabs?: Tabs }) {
   const insets = useSafeAreaInsets();
   return (
     <View accessibilityRole="tablist" accessibilityLabel="Main" style={[s.row, { justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 12), backgroundColor: C.white, boxShadow: BAR }]}>
       {state.routes.map((route, i) => {
-        const tab = TABS[route.name];
+        const tab = tabs[route.name];
         if (!tab) return null;
         const on = state.index === i;
         const go = () => {
@@ -38,7 +40,7 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
             </Pressable>
           );
         return (
-          <Pressable key={route.key} onPress={go} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label} style={{ width: 70, height: 52, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+          <Pressable key={route.key} onPress={go} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label} style={{ flex: tabs === TABS ? undefined : 1, width: tabs === TABS ? 70 : undefined, height: 52, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
             <Icon name={tab.icon} size={24} color={on ? C.ink : C.muted} width={on ? 2.3 : 1.7} />
             <T size={13} w={on ? 700 : 500} color={on ? C.ink : C.muted} lines={1}>
               {tab.label}
