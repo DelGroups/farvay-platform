@@ -186,7 +186,7 @@
         sent: when(a.sentAt),
         ask: esc(a.contact || ''),
         // Staff can only let a company in after the applicant confirmed the email by signing in with it.
-        of: esc([a.size, a.emailChecked ? '' : 'Email not confirmed yet'].filter(Boolean).join(' · ')),
+        of: esc([a.size, a.invitedBy ? `Invited by ${a.invitedBy}` : '', a.emailChecked ? '' : 'Email not confirmed yet'].filter(Boolean).join(' · ')),
         tel: '',
         papers: [],
       })),

@@ -484,6 +484,13 @@ export const ApplicationInput = z
       .optional(),
     size: z.string().trim().max(40).optional(),
     note: z.string().trim().max(2000).optional(),
+    /** The invite code from another company's link (ADR 0046). */
+    referCode: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9]{4,16}$/)
+      .transform((x) => x.toUpperCase())
+      .optional(),
   })
   .strict();
 

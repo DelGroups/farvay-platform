@@ -50,6 +50,7 @@ export const DEFAULT_SETTINGS: Record<string, unknown> = {
    * rules on (Del, 2026-12-29); off stops them all at once.
    */
   'transfer.auto_price': 'on',
+  // The invite reward's terms (refer.rides, refer.percent; ADR 0046) are business numbers: set in the database only.
 };
 
 /** How each sample hotel answers "ask for a better price", as in the approved design: price factor (0 = no lower price) and seconds to answer. */

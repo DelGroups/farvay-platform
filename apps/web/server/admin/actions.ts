@@ -72,6 +72,9 @@ export async function moreTime(db: Db, st: Staff, requestId: string) {
   return { offersCloseAt: until, minutes };
 }
 
+/** Public mail services: sharing one of these says nothing about two companies being the same. */
+const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'live.com', 'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.com', 'gmx.de', 'mail.ru', 'yandex.ru', 'yandex.com', 'bk.ru', 'inbox.ru', 'list.ru', 'rambler.ru', 'mail.az', 'box.az']);
+
 /** Let a company in: it becomes a partner and the person who applied can open the partner panel with their email. */
 export async function approveApplication(db: Db, st: Staff, id: string) {
   const out = await db.transaction(async (tx) => {
@@ -94,7 +97,24 @@ export async function approveApplication(db: Db, st: Staff, id: string) {
     if (taken) throw new ApiError(409, 'email_on_other_company', 'This email already works for another partner company. Ask them for another work email.');
     const providerId = newId();
     // A test team's decision only ever makes a sample company.
-    await tx.insert(provider).values({ id: providerId, name: a.company, service: a.service, sample: st.member.sample });
+    // Invited by another company's link (ADR 0046): remembered on the new company, only between real companies (or
+    // between sample ones on a test team), never a company inviting itself.
+    const [by] = a.referCode
+      ? await tx.select({ id: provider.id, sample: provider.sample }).from(provider).where(eq(provider.referCode, a.referCode.toUpperCase()))
+      : [];
+    let referredBy = by && by.sample === st.member.sample ? by.id : null;
+    // A company cannot invite itself: the applicant's email (or its work-mail domain) on the inviting team drops the link.
+    if (referredBy) {
+      const team = await tx.select({ email: partnerMember.email }).from(partnerMember).where(eq(partnerMember.providerId, referredBy));
+      const dom = (e: string) => e.split('@')[1]?.toLowerCase() ?? '';
+      const mine = dom(a.email);
+      if (team.some((m) => m.email.toLowerCase() === a.email.toLowerCase() || (!FREE_MAIL.has(mine) && dom(m.email) === mine))) {
+        await record(tx, 'provider', providerId, 'referral.refused', actor(st), { by: referredBy, why: 'same_team' });
+        referredBy = null;
+      }
+    }
+    await tx.insert(provider).values({ id: providerId, name: a.company, service: a.service, sample: st.member.sample, referredBy });
+    if (referredBy) await record(tx, 'provider', providerId, 'referral.linked', actor(st), { by: referredBy });
     // The database keeps one email on one team: a lost race with an invite gives the same 409, and nothing is saved.
     const [m] = await tx.insert(partnerMember).values({ id: newId(), providerId, email: a.email, role: 'owner', addedBy: actor(st) }).onConflictDoNothing().returning({ id: partnerMember.id });
     if (!m) throw new ApiError(409, 'email_on_other_company', 'This email already works for another partner company. Ask them for another work email.');
