@@ -40,3 +40,17 @@ map.
 ## Change, 2027-01-01 (Del)
 
 A place shows only its pin and short facts. The way on foot (steps and the line on the map, or Google's walking route when the key is set) appears only after the visitor presses **Directions**, a native disclosure; closing it takes the line away. The steps stay in the page's HTML, so agents still read them.
+
+## Change, 2027-01-01 (Del): the way starts where the visitor is
+
+Del: pressing Directions should find where the visitor is and show the way from there, with no start to choose.
+
+- The browser is asked for the position only when Directions is pressed, once per press (`getCurrentPosition`, never `watchPosition`). Nothing follows the visitor and nothing navigates live.
+- The position stays in the page. It is never sent to Ride2Room, stored or logged. With the Google key set, the browser sends it to Google's directions service to draw the walking route.
+- The OpenStreetMap stand-in has no street router for an arbitrary start, so it draws a dashed straight line from "You" to the place, with the straight distance and a walking time estimate (distance × 1.3 at 80 m a minute), and says to follow the streets. Google, once its key is set, draws the real walking route from the visitor's position.
+- Refused, unavailable, or more than 25 km from the old city: the way from Fountains Square, as before, with one line saying why.
+- The "Start from" choice (Fountains Square or Icherisheher metro) is gone from the page. Both walks stay in the page text and in `/baku/map.md` for agents and readers without scripts.
+- Del, the same morning: the start can also be searched, "like Google Maps, a field where typing finds the place". Directions now has a "Start from" box: typing lists matching places on the map (names first, then descriptions; arrows, Enter and Escape work), and "Where I am" asks for the position again. Fountains Square and Icherisheher metro keep their worked-out walks and steps; any other start gets the dashed line. With the Google key, the box becomes Google's own place search, limited to Baku, and Google draws the walking route; the page then also says that the browser sends the start to Google Maps.
+- Privacy notice, before the Google key goes on: add that Google Maps (Google LLC) receives the start (the visitor's position, or the place they search for or type as their start, keystroke by keystroke) only when Directions is used, to draw the route, and that loading Google's map sends Google the visitor's IP address. The account page's privacy text is a design draft for the lawyer, so this goes with the other pending lines (driver position, Chista, public reviews).
+- No error logging (Sentry) is in the site yet. When it comes, it must not record the start position: no coordinates in error messages, and no Google request URLs in breadcrumbs.
+- Switch-on check for the Google key: Google closed the old `places.Autocomplete` widget to new customers in March 2025. If the key can't use it, switch the box to `PlaceAutocompleteElement` (Places API (New)) with the same Baku bounds. Until then, if Google's search fails to load, the page keeps its own place list, so the field never goes dead.
