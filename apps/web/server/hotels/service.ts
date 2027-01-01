@@ -1,4 +1,4 @@
-import { currencyOf } from '@/lib/destinations';
+import { currencyOf, DEFAULT_CITY } from '@/lib/destinations';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -268,6 +268,8 @@ export async function createBooking(db: Db, userId: string, input: z.infer<typeo
   const atOnce = h.confirmsAtOnce || rate === 'offer';
   const payMinutes = await getSetting<number>(db, 'hotel.pay_minutes');
   const totalMinor = Math.round(total * 100);
+  // The airport car with a stay comes from the launch city's companies, priced in its currency (ADR 0015, 0053).
+  if (input.airportCar && hotelCity(h) !== DEFAULT_CITY) throw new ApiError(422, 'car_not_here', 'The airport car with a stay is not offered in this city yet.');
   const car = input.airportCar ? await airportCar(db, s.adults + s.childAges.length, input.airportCar.luggage) : null;
   // Online: the room (unless paid at the hotel) and the car. Nothing online: the card is only checked.
   const online = (input.payAtHotel ? 0 : totalMinor) + (car?.minor ?? 0);
@@ -586,6 +588,8 @@ export async function createPriceRequest(db: Db, userId: string, input: z.infer<
   };
   // One request asks hotels of one city (ADR 0053): the city of the first hotel chosen.
   const city = chosen[0] ? hotelCity(chosen[0]) : undefined;
+  if ((input.items || input.hotelIds) && chosen.some((h) => hotelCity(h) !== city))
+    throw new ApiError(422, 'mixed_cities', 'Hotels of different cities are asked in separate requests.');
   const list = chosen.filter((h) => hotelCity(h) === city && bestFor(h));
   if (!list.length) throw new ApiError(422, 'no_hotels', 'No room on Ride2Room meets all of these wishes for this stay. Try with fewer.');
   const holdHours = await getSetting<number>(db, 'hotel.better_price_hold_hours');

@@ -244,9 +244,9 @@ async function sampleOffers(tx: Tx, b: typeof tourBooking.$inferSelect, t: Tour,
   }
 }
 
-async function newPayment(tx: Tx, b: { id: string; customerId: string; city: string }, amountMinor: number, key: string) {
+async function newPayment(tx: Tx, b: { id: string; customerId: string; currency: string }, amountMinor: number, key: string) {
   const pid = newId();
-  const [p] = await tx.insert(tourPayment).values({ id: pid, bookingId: b.id, gateway: 'sandbox', amountMinor, currency: currencyOf(b.city), idempotencyKey: key, status: 'pending' }).returning();
+  const [p] = await tx.insert(tourPayment).values({ id: pid, bookingId: b.id, gateway: 'sandbox', amountMinor, currency: b.currency, idempotencyKey: key, status: 'pending' }).returning();
   await record(tx, 'tour_payment', pid, 'payment.started', actor(b.customerId), { amountMinor });
   return p!;
 }
@@ -266,6 +266,7 @@ export async function createTourBooking(db: Db, userId: string, input: BookingIn
       customerId: userId,
       tourId: c.t.id,
       city: tourCity(c.t),
+      currency: currencyOf(tourCity(c.t)),
       mode: input.mode,
       day: input.day,
       startAt: c.start,

@@ -84,3 +84,26 @@ test('a ride names its city; a city not served is refused', async ({ playwright,
   expect(ok.status(), await ok.text()).toBe(201);
   expect((await ok.json()).request.city).toBe('baku');
 });
+
+// ADR 0053: prices use the city's currency. This list of files still writing AZN may only shrink.
+test('no new literal AZN in server code', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const still = new Set([
+    'server/way.ts', 'server/transfers/hotel-ride.ts', 'server/partner/money.ts', 'server/demo.ts', 'server/community/chista.ts',
+    'server/community/sharing-api.ts', 'server/db/schema.ts',
+  ]);
+  const bad: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.tsx?$/.test(e.name)) {
+        const rel = path.relative(process.cwd(), p).split(path.sep).join('/');
+        if (!still.has(rel) && /'AZN'/.test(fs.readFileSync(p, 'utf8'))) bad.push(rel);
+      }
+    }
+  };
+  walk(path.join(process.cwd(), 'server'));
+  expect(bad).toEqual([]);
+});
