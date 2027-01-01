@@ -5,6 +5,7 @@ import { booking, bookingMessage, event, offer, ride, transferRequest } from './
 import { ApiError, notFound } from './errors';
 import { record } from './events';
 import { newId } from './ids';
+import { CONTACT } from './reviews';
 import { chatBookingIds, myDriverId } from './partner/driver';
 import { partnerOf, type Partner } from './partner/service';
 
@@ -20,6 +21,9 @@ export const MessageInput = z.object({ text: z.string().trim().min(1).max(500) }
 const AFTER_DONE_MS = 2 * 3600e3;
 const BURST = 20; // messages per writer per booking in 10 minutes
 const BURST_MS = 10 * 60e3;
+const BURST_ALL = 60; // messages per writer across all their bookings in 10 minutes
+// Numbers, emails and links stay hidden (Del's rule against going around the platform): they are taken out as written.
+const noContacts = (t: string) => t.replace(new RegExp(CONTACT.source, 'gi'), '[removed]');
 
 type Side = { from: 'traveller' | 'driver'; bookingId: string; status: string; doneAt: Date | null };
 
@@ -91,8 +95,13 @@ export async function postMessage(db: Db, me: { id: string; email: string }, boo
       { n: number },
     ];
     if (n >= BURST) throw new ApiError(429, 'too_many_messages', 'Too many messages at once. Wait a few minutes.');
+    const [{ all }] = (await d
+      .select({ all: sql<number>`count(*)::int` })
+      .from(bookingMessage)
+      .where(and(eq(bookingMessage.authorId, me.id), gt(bookingMessage.at, new Date(now.getTime() - BURST_MS))))) as [{ all: number }];
+    if (all >= BURST_ALL) throw new ApiError(429, 'too_many_messages', 'Too many messages at once. Wait a few minutes.');
     const id = newId();
-    const [m] = await d.insert(bookingMessage).values({ id, bookingId: s.bookingId, from: s.from, authorId: me.id, text: input.text }).returning();
+    const [m] = await d.insert(bookingMessage).values({ id, bookingId: s.bookingId, from: s.from, authorId: me.id, text: noContacts(input.text) }).returning();
     await record(tx, 'booking_message', id, 'booking_message.sent', `user:${me.id}`, { bookingId: s.bookingId, from: s.from });
     return { message: view(m!) };
   });
