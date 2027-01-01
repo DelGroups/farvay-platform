@@ -330,6 +330,13 @@
       "when": 1798811501942,
       "tag": "0046_referral",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798812633224,
+      "tag": "0047_driver_position",
+      "breakpoints": true
     }
   ]
 }

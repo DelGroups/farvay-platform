@@ -238,6 +238,7 @@
         won.filter((b) => b.d === 0).map((b) => [b.h, 45, b.t, '', b.who, b.id]),
       );
       live();
+      watchMap(); // the panel may open on the live map
     }
     if (kind === 'room') await loadHotel();
     if (kind === 'tick') await loadTickets();
@@ -990,8 +991,30 @@
     L.chats = CHATS;
     L.earlier = EARLIER.map((x) => safe(x));
     if (REFER) L.refer = safe({ link: REFER.link.replace(/^https?:\/\//, ''), code: REFER.code, list: REFER.list });
+    // The live map (ADR 0047): drivers at work, from their own phones. Without any, every driver shows "Not at work now".
+    L.positions = POSITIONS.map((x) => safe({ ...x, id: shortId(x.id, 'demo-driver-') }));
     window.PANEL_LIVE = L;
   }
+
+  /* ---------- live map (ADR 0047) ---------- */
+  // Owners and office staff see their drivers at work; read when the map opens and every 30 seconds while it stays open.
+  let POSITIONS = [];
+  let mapTimer = 0;
+  async function loadPositions() {
+    if (!me || S.kind !== 'car' || (me.role !== 'owner' && me.role !== 'staff')) return;
+    const r = await call('GET', '/api/v1/partner/positions').catch(() => null);
+    if (!r) return;
+    const was = JSON.stringify(POSITIONS);
+    POSITIONS = r.positions;
+    if (JSON.stringify(POSITIONS) !== was) (live(), draw());
+  }
+  function watchMap() {
+    clearInterval(mapTimer);
+    if (!/^#drivers/.test(location.hash)) return;
+    loadPositions();
+    mapTimer = setInterval(() => (document.hidden ? 0 : loadPositions()), 30_000);
+  }
+  addEventListener('hashchange', watchMap);
 
   /* ---------- invite links (ADR 0046) ---------- */
   // /partner?by=CODE: kept for this visit, so the code survives the sign-in and join steps.

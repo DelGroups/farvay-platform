@@ -8,6 +8,7 @@ import { record } from '../events';
 import { newId } from '../ids';
 import { getSetting } from '../settings';
 import { dropPapers } from './photos';
+import { forgetDriverPosition } from './position';
 import { LEVEL_YEAR, type Partner } from './service';
 
 /*
@@ -124,5 +125,7 @@ export async function removeDriver(db: Db, p: Partner, id: string) {
     .returning();
   if (!row) throw notFound('driver');
   await record(db, 'partner_driver', id, 'driver.removed', `user:${p.userId}`, {});
+  await forgetDriverPosition(db, id);
   return { removed: true };
 }
+
