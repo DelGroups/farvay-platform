@@ -33,6 +33,17 @@ test('an owner: code, then device; roles; backup codes; the last owner stays', a
   expect(invited.status()).toBe(201);
   const staff = (await (await owner.api.get('/api/v1/admin/staff')).json()).staff as { id: string; email: string }[];
   expect(staff.map((s) => s.email)).toContain('helper@demo-admin.example');
+  // The change log (ADR 0052) shows the invitation and the new codes, by this owner, with no emails or details.
+  const log = (await (await owner.api.get('/api/v1/admin/changes')).json()).changes as { who: string; what: string; on: string }[];
+  expect(log.map((c) => c.what)).toEqual(expect.arrayContaining(['Invited a team member', 'Made new backup codes']));
+  expect(log.find((c) => c.what === 'Invited a team member')).toMatchObject({ who: 'laptop' });
+  expect(JSON.stringify(log)).not.toContain('helper@');
+  const errors: string[] = [];
+  owner.page.on('pageerror', (e) => errors.push(e.message));
+  await owner.page.goto('/admin#changes');
+  await expect(owner.page.locator('#main')).toContainText('Invited a team member');
+  await expect(owner.page.locator('#main')).not.toContainText('FV-'); // the design's sample rows
+  expect(errors).toEqual([]);
 
   // Next day, same computer: the code opens nothing until the device confirms; a device alone opens nothing either.
   await owner.signOut();
@@ -58,7 +69,11 @@ test('a support person cannot manage the team', async ({ browser }) => {
   await sup.signIn();
   expect(await sup.run('addDevice')).toBe('ok');
   expect((await (await sup.api.get('/api/v1/admin/me')).json()).me.role).toBe('support');
-  for (const r of [await sup.api.get('/api/v1/admin/staff'), await sup.api.post('/api/v1/admin/staff', { email: 'x@demo-admin.example', role: 'owner' })]) {
+  for (const r of [
+    await sup.api.get('/api/v1/admin/staff'),
+    await sup.api.post('/api/v1/admin/staff', { email: 'x@demo-admin.example', role: 'owner' }),
+    await sup.api.get('/api/v1/admin/changes'), // the change log is for owners
+  ]) {
     expect(r.status()).toBe(403);
     expect(await code(r)).toBe('not_allowed');
   }

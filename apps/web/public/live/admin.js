@@ -119,6 +119,7 @@
     if (me.role === 'owner' || me.role === 'money') await loadMoney();
     if (me.role === 'owner' || me.role === 'money') await loadReports();
     await loadToday();
+    if (me.role === 'owner') await loadChanges();
     const want = (window.__farvayWant || '').replace(/^#/, '');
     window.__farvayWant = '';
     go(to || (want && !GATE.includes(viewOf('#' + want)) ? want : 'dashboard'));
@@ -651,6 +652,24 @@
     true,
   );
 
+  /* ---------- change log: what the team did, from the append-only events (ADR 0052) ---------- */
+  let changes = null;
+  async function loadChanges() {
+    try {
+      changes = (await call('GET', '/api/v1/admin/changes')).changes;
+    } catch {
+      changes = null;
+      return;
+    }
+    if (typeof V === 'undefined' || typeof h1 !== 'function' || typeof tbl !== 'function') return;
+    const when = (t) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t));
+    V.changes = () =>
+      h1('Change log', 'Who changed what, and when. Nobody can edit or delete it, not even the owner.') +
+      (changes.length
+        ? `<div style="margin-top:22px">${tbl('Changes', [['What'], ['Who'], ['On'], ['When']], changes.map((c) => [esc(c.what), esc(c.who), esc(c.on), when(c.at)]))}</div>`
+        : none('Nothing yet', 'What the team does shows up here.'));
+  }
+
   /* ---------- Today: real bookings, rides under way and what needs a person (ADR 0051) ---------- */
   let todayData = null;
   async function loadToday() {
@@ -1068,6 +1087,8 @@
               ? 'Real numbers from bookings and payments of the last 30 days. Payments are test payments until the payment provider is chosen.'
               : realSupport && ['support', 'ticket'].includes(viewOf('#' + h))
               ? 'Real cases from travellers. Your answers and closing are real: the traveller sees them in their account, signed "Ride2Room support".'
+              : changes && viewOf('#' + h) === 'changes'
+              ? 'Real: every step the team took, from the record that nobody can change.'
               : todayData && viewOf('#' + h) === 'dashboard'
               ? 'Real bookings, rides and cases of today, from the server. Payments are test payments until the payment provider is chosen.'
               : realMoney && viewOf('#' + h) === 'payments'
