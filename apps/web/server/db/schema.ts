@@ -578,6 +578,25 @@ export const priceRules = pgTable('price_rules', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 });
 
+/**
+ * A company's settings that are not prices (partner panel v3 "Settings"): each person's notification choices
+ * (kind "notify", userId set) and the company's work area (kind "area", userId ''). Every save is also an event
+ * (partner_pref.saved), so the row is only the current copy.
+ */
+export const partnerPref = pgTable(
+  'partner_pref',
+  {
+    providerId: text('provider_id')
+      .notNull()
+      .references(() => provider.id),
+    userId: text('user_id').notNull().default(''),
+    kind: text('kind').notNull(), // notify | area
+    data: jsonb('data').$type<Record<string, unknown>>().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.providerId, t.userId, t.kind] })],
+);
+
 /* ---------- A transfer company's own cars and drivers ---------- */
 
 /**
