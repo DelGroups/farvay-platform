@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { CITIES, COUNTRIES, cityDay, cityIso, cityMoment, cityOf, currencyOf, findCity, offsetAt } from '../lib/destinations';
+import { CITIES, COUNTRIES, cityDay, cityIso, cityMoment, cityOf, currencyOf, findCity, offsetAt, servedCity, servesCity } from '../lib/destinations';
 
 // ADR 0053: one list of countries and cities; time and money come from the city, never from a literal.
 test('every city is complete and points at a known country', () => {
@@ -56,4 +56,31 @@ test('no hard-coded Baku clock outside the destinations list', async () => {
   };
   for (const d of ['lib', 'server', 'app']) walk(path.join(process.cwd(), d));
   expect(bad).toEqual([]);
+});
+
+test('a company sees and answers only requests of its own cities', () => {
+  expect(servesCity(['baku'], 'baku')).toBe(true);
+  expect(servesCity(['tbilisi'], 'baku')).toBe(false);
+  // Companies from before ADR 0053 carry no list: they work in the launch city only.
+  expect(servesCity([], 'baku')).toBe(true);
+  expect(servesCity(null, 'tbilisi')).toBe(false);
+  expect(servedCity(undefined, 'transfers')?.id).toBe('baku');
+  expect(servedCity('nowhere', 'transfers')).toBeNull();
+  expect(servedCity('baku', 'rent')).toBeNull();
+});
+
+test('a ride names its city; a city not served is refused', async ({ playwright, baseURL, isMobile }) => {
+  test.skip(isMobile, 'API tests run once');
+  const t = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'x-forwarded-for': '198.18.9.1', origin: baseURL! } });
+  const email = `city-${Date.now()}@example.com`;
+  expect((await t.post('/api/auth/email-otp/send-verification-otp', { data: { email, type: 'sign-in' } })).status()).toBe(200);
+  expect((await t.post('/api/auth/sign-in/email-otp', { data: { email, otp: '123456' } })).status()).toBe(200);
+  const base = { from: 'Baku airport', to: 'City centre', pickupAt: new Date(Date.now() + 4 * 864e5).toISOString(), car: 'sedan', level: 'comfort', people: 2 };
+  const key = () => `city-${Math.random().toString(36).slice(2)}`;
+  const no = await t.post('/api/v1/transfers/requests', { headers: { 'Idempotency-Key': key() }, data: { ...base, city: 'nowhere' } });
+  expect(no.status()).toBe(422);
+  expect((await no.json()).error.code).toBe('city_not_served');
+  const ok = await t.post('/api/v1/transfers/requests', { headers: { 'Idempotency-Key': key() }, data: base });
+  expect(ok.status(), await ok.text()).toBe(201);
+  expect((await ok.json()).request.city).toBe('baku');
 });

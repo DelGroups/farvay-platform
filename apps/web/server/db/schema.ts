@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, customType, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { DEFAULT_CITY } from '@/lib/destinations';
 import type { Luggage } from '@/lib/transfers';
 import type { Wants } from '../hotels/wants';
 
@@ -70,6 +71,8 @@ export const verification = pgTable('verification', {
 
 export const provider = pgTable('provider', {
   id: id(),
+  /** Cities the company works in (ADR 0053): it sees and answers requests of these cities only. */
+  cities: text('cities').array().notNull().default([DEFAULT_CITY]),
   name: text('name').notNull(),
   service: text('service').notNull(), // transfer | hotel | ticket | tour
   rating: integer('rating_x10'), // 4.8 -> 48
@@ -93,6 +96,8 @@ export const provider = pgTable('provider', {
  */
 export const trip = pgTable('trip', {
   id: id(),
+  /** The city this belongs to (ADR 0053, lib/destinations.ts). Rows made before it are the launch city. */
+  city: text('city').notNull().default(DEFAULT_CITY),
   ref: text('ref').notNull().unique(),
   customerId: text('customer_id')
     .notNull()
@@ -111,6 +116,8 @@ export const transferRequest = pgTable(
   'transfer_request',
   {
     id: id(),
+    /** The city this belongs to (ADR 0053, lib/destinations.ts). Rows made before it are the launch city. */
+    city: text('city').notNull().default(DEFAULT_CITY),
     ref: text('ref').notNull().unique(), // short code the customer sees, e.g. RB-7K2Q9 (older ones FV-)
     /** Sent from the trip planner as part of this trip (ADR 0026). */
     tripId: text('trip_id').references(() => trip.id),
@@ -258,6 +265,8 @@ export const hotelBooking = pgTable(
   'hotel_booking',
   {
     id: id(),
+    /** The city this belongs to (ADR 0053, lib/destinations.ts). Rows made before it are the launch city. */
+    city: text('city').notNull().default(DEFAULT_CITY),
     ref: text('ref').notNull().unique(),
     customerId: text('customer_id')
       .notNull()
@@ -322,6 +331,8 @@ export const hotelPayment = pgTable('hotel_payment', {
 /** "Ask for a better price": one search sent to some hotels. */
 export const priceRequest = pgTable('price_request', {
   id: id(),
+  /** The city this belongs to (ADR 0053, lib/destinations.ts). Rows made before it are the launch city. */
+  city: text('city').notNull().default(DEFAULT_CITY),
   /** Sent from the trip planner as part of this trip (ADR 0026). */
   tripId: text('trip_id').references(() => trip.id),
   customerId: text('customer_id')
@@ -519,6 +530,8 @@ export const ticketOrder = pgTable(
   'ticket_order',
   {
     id: id(),
+    /** The city this belongs to (ADR 0053, lib/destinations.ts). Rows made before it are the launch city. */
+    city: text('city').notNull().default(DEFAULT_CITY),
     ref: text('ref').notNull().unique(),
     customerId: text('customer_id')
       .notNull()
@@ -954,6 +967,8 @@ export const tourBooking = pgTable(
   'tour_booking',
   {
     id: id(),
+    /** The city this belongs to (ADR 0053, lib/destinations.ts). Rows made before it are the launch city. */
+    city: text('city').notNull().default(DEFAULT_CITY),
     ref: text('ref').notNull().unique(),
     customerId: text('customer_id')
       .notNull()
@@ -1076,6 +1091,8 @@ export const communityPost = pgTable(
   'community_post',
   {
     id: id(),
+    /** The city this belongs to (ADR 0053, lib/destinations.ts). Rows made before it are the launch city. */
+    city: text('city').notNull().default(DEFAULT_CITY),
     authorId: text('author_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -1328,6 +1345,8 @@ export const shareIntent = pgTable(
   'share_intent',
   {
     id: id(),
+    /** The city this belongs to (ADR 0053, lib/destinations.ts). Rows made before it are the launch city. */
+    city: text('city').notNull().default(DEFAULT_CITY),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -1355,6 +1374,8 @@ export const shareIntent = pgTable(
 /** Travellers who all said yes to each other: one car request goes out for the whole group (next step). */
 export const shareGroup = pgTable('share_group', {
   id: id(),
+  /** The city this belongs to (ADR 0053, lib/destinations.ts). Rows made before it are the launch city. */
+  city: text('city').notNull().default(DEFAULT_CITY),
   toPlace: text('to_place').notNull(),
   fromPlace: text('from_place').notNull(),
   day: text('day').notNull(),

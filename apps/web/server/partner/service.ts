@@ -1,3 +1,4 @@
+import { servesCity } from '@/lib/destinations';
 import { and, asc, desc, eq, gt, inArray, isNull, like, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { findRoad, price, type CapacityTable, type CarType, type Level } from '@/lib/transfers';
@@ -86,6 +87,7 @@ export function requestForPartner(r: typeof transferRequest.$inferSelect) {
   // The site's fixed price is for a plain one-way ride; for stops, a return trip or hours the company prices it all.
   const fixed = road && plainTrip(r) ? price(road, r.car as CarType, r.level as Level) : null;
   return {
+    city: r.city,
     km: road?.km ?? null,
     minutes: road?.minutes ?? null,
     /** The areas of the two ends (airport, city, Absheron, further) that price rules use (ADR 0035); null when not known. */
@@ -170,7 +172,8 @@ export async function openRequests(db: Db, p: Partner, now = new Date()) {
           ? (await db.select({ id: user.id }).from(user).where(and(eq(user.demo, true), inArray(user.id, [...new Set(rows.map((r) => r.customerId))])))).map((u) => u.id)
           : [],
       );
-  const shown = rows.filter((r) => !demoIds.has(r.customerId) && (inArea(area, r) || mine.some((x) => x.requestId === r.id)));
+  // Only requests of the cities the company works in (ADR 0053).
+  const shown = rows.filter((r) => servesCity(p.company.cities, r.city) && !demoIds.has(r.customerId) && (inArea(area, r) || mine.some((x) => x.requestId === r.id)));
   return shown.map((r) => {
     const o = mine.find((x) => x.requestId === r.id);
     const d = cap ? priceFromRules(set, cars, r, cap, now) : null;
@@ -202,7 +205,7 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
   if (!canOffer(p)) throw new ApiError(403, 'role_cannot_offer', 'Only the owner or office staff can send prices.');
   const [r] = await db.select().from(transferRequest).where(eq(transferRequest.id, requestId));
   // Made-up demo travellers' requests (ADR 0039) do not exist for real companies, as in their list.
-  if (!r || (!p.company.sample && (await isDemoCustomer(db, r.customerId)))) throw notFound('request');
+  if (!r || !servesCity(p.company.cities, r.city) || (!p.company.sample && (await isDemoCustomer(db, r.customerId)))) throw notFound('request');
   if (r.status !== 'open' || r.offersCloseAt <= now) throw new ApiError(409, 'request_closed', 'This request is not taking offers any more.');
   // A listed car: the price is for that car, so its own model and year count (and its photos show to the traveller).
   if (input.carId) {
