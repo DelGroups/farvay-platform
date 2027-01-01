@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { api, ApiError } from './api';
 
 /** Reads one API path; `every` re-reads it (ms) while the screen is open, for offers and live rides. */
@@ -22,7 +23,8 @@ export function useApi<T>(path: string | null, every?: number) {
   useEffect(() => {
     alive.current = true;
     const first = setTimeout(load, 0);
-    const t = every && path ? setInterval(load, every) : undefined;
+    // Repeated reads pause while the app is in the background (no calls every few seconds from a pocket).
+    const t = every && path ? setInterval(() => { if (AppState.currentState === 'active') load(); }, every) : undefined;
     return () => {
       alive.current = false;
       clearTimeout(first);

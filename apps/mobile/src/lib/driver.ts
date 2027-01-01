@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
+import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
 import { bakuTime, bagWords, carClass } from './format';
 
@@ -66,4 +67,25 @@ export function left(iso: string, now: number): string {
 /** When the ride was marked done, from the booking's own history (the event table). */
 export function doneAt(b: PartnerBooking): string | null {
   return b.history.findLast((h) => h.text === 'Ride done')?.at ?? null;
+}
+
+/** One ride given to a driver's own sign-in (GET /api/v1/partner/driver/rides). First name only: no phone, email or code. */
+export type DriverRide = {
+  bookingId: string; ref: string; status: 'paid' | 'completed'; step: 'assigned' | 'on_way' | 'arrived' | 'on_board' | 'done'; leg: number;
+  kind: string; from: string; to: string | null; stops: unknown; pickupAt: string; returnAt: string | null; hours: number | null;
+  flight: string | null; people: number; childSeats: { baby: number; toddler: number; booster: number } | null; luggage: Luggage | null; note: string | null; traveller: string;
+  car: { id: string; model: string; plate: string }; links: { step: string; position: string; messages: string };
+};
+
+/** True when this sign-in is a linked driver (own rides only); false for the owner and office. */
+export const DriverRole = createContext(false);
+export const useIsDriver = () => useContext(DriverRole);
+
+/** "1 baby seat, 1 booster" from the request's child seats, or '' when none. */
+export function seatWords(c: DriverRide['childSeats']): string {
+  if (!c) return '';
+  return ([['baby', 'baby seat'], ['toddler', 'toddler seat'], ['booster', 'booster']] as const)
+    .filter(([k]) => c[k] > 0)
+    .map(([k, w]) => `${c[k]} ${w}${c[k] > 1 ? 's' : ''}`)
+    .join(', ');
 }
