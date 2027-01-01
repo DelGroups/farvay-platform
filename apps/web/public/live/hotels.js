@@ -417,4 +417,61 @@
     last = location.hash;
   });
   if (location.hash === '#pay' && S.sel) prepare();
+
+  /* ---------- side by side (ADR 0045) ---------- */
+  // Del (2027-01-01): see every choice in full, compare, read reviews. Each hotel already opens in full with its
+  // reviews; "Compare" on two or three hotels in the list shows them side by side above it, with a way into each.
+  const CMPH = [];
+  const designCard = card;
+  // eslint-disable-next-line no-global-assign
+  card = function (h, ...a) {
+    const html = designCard.call(this, h, ...a);
+    const box = `<label class="ck10"><input type="checkbox" data-cmp-h="${h.id}"${CMPH.includes(h.id) ? ' checked' : ''}> Compare</label>`;
+    return html.replace(/<\/div>(\s*)<div class="rt">/, `${box}</div>$1<div class="rt">`);
+  };
+  function drawHotelCompare() {
+    const ul = document.querySelector('#results [data-l="list"]');
+    if (!ul) return;
+    let box = document.getElementById('cmp10');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'cmp10';
+      box.setAttribute('aria-live', 'polite');
+      ul.before(box);
+    }
+    const l = CMPH.map((id) => get(id)).filter((h) => h && best(h));
+    if (l.length < 2) return void (box.innerHTML = CMPH.length ? '<p class="fv-help">Tick “Compare” on one more hotel to see them side by side.</p>' : '');
+    const bs = l.map((h) => best(h)),
+      lo = Math.min(...bs.map((b) => total(b.p))),
+      hi = Math.max(...l.map((h) => h.score)),
+      row = (t, f) => `<tr><th scope="row">${t}</th>${l.map((h, i) => `<td${f(h, bs[i])[1] ? ' class="best"' : ''}>${f(h, bs[i])[0]}</td>`).join('')}</tr>`;
+    box.innerHTML = `<h2 class="h3">Side by side</h2><div class="tw10"><table><thead><tr><td></td>${l.map((h) => `<th scope="col"><a href="#hotel-${h.id}">${esc(h.name)}</a></th>`).join('')}</tr></thead><tbody>${row(`For ${plural(nights(), 'night')}`, (h, b) => [`${num(total(b.p))} AZN`, total(b.p) === lo])}${row('A night', (h, b) => [`${num(b.p)} AZN`])}${row('Stars', (h) => [`${h.st} stars`])}${row('Guests say', (h) => [`${h.score.toFixed(1)} from ${num(h.n)} reviews`, h.score === hi])}${row('Where', (h) => [`${AREA[h.area].t}, ${dist(h.d)} from Fountain Square`])}${row('Room', (h, b) => [esc(b.r[1])])}${row('Breakfast', (h, b) => [b.meal ? 'included' : 'not included'])}${row('Free to cancel', (h, b) => [b.cancel && freeDay() ? `until ${dm(freeDay())}` : 'no'])}${row('Pay at the hotel', (h) => [h.desk ? 'yes' : 'no'])}${row('Confirmed', (h) => [h.now ? 'at once' : 'within 30 minutes'])}${row('', (h) => [`<a class="fv-btn fv-btn--primary fv-btn--sm" href="#hotel-${h.id}">See rooms and reviews</a>`])}</tbody></table></div><button class="fv-btn fv-btn--outline fv-btn--sm" type="button" data-cmp-clear>Clear the comparison</button>`;
+  }
+  document.addEventListener('change', (e) => {
+    const c = e.target.closest && e.target.closest('[data-cmp-h]');
+    if (!c) return;
+    const id = c.dataset.cmpH;
+    const i = CMPH.indexOf(id);
+    if (c.checked && i < 0) {
+      if (CMPH.length >= 3) {
+        c.checked = false;
+        return toast('You can compare up to 3 hotels');
+      }
+      CMPH.push(id);
+    } else if (!c.checked && i >= 0) CMPH.splice(i, 1);
+    drawHotelCompare();
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest || !e.target.closest('[data-cmp-clear]')) return;
+    CMPH.length = 0;
+    document.querySelectorAll('[data-cmp-h]').forEach((i) => (i.checked = false));
+    drawHotelCompare();
+  });
+  const st10 = document.createElement('style');
+  st10.textContent =
+    '.ck10{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;cursor:pointer;font:500 15px/22px var(--font-sans)}.ck10 input{width:22px;height:22px;margin:0;accent-color:var(--ink)}#cmp10{margin:0 0 24px}#cmp10 .fv-btn--outline{margin-top:12px}.tw10{overflow-x:auto;margin-top:12px;border-radius:24px;background:var(--surface-raised);box-shadow:var(--soft-panel)}.tw10 table{width:100%;border-collapse:collapse;font:400 15px/22px var(--font-sans)}.tw10 th,.tw10 td{padding:12px 16px;text-align:left;vertical-align:top;border-top:1px solid var(--line)}.tw10 thead th,.tw10 thead td{border-top:0;font-weight:650}.tw10 tbody th{color:var(--ink-muted);font-weight:500}.tw10 .best{font-weight:650}';
+  document.head.append(st10);
+  addEventListener('hashchange', () => setTimeout(drawHotelCompare));
+  all();
+  setTimeout(drawHotelCompare);
 })();
