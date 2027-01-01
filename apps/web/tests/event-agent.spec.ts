@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { watch } from './helpers';
 
-// An AI agent's run through the event ticket page (ADR 0035), by names and roles only:
+// An AI agent's run through the event ticket page (ADR 0036), by names and roles only:
 // the list is in the HTML, "Let us choose" finds seats side by side, the seats are kept for real, one failed payment, real codes.
 // NOTE: the programme is the approved design's sample, with fixed dates up to 2027-01-16.
 
@@ -15,6 +15,10 @@ test('an agent finds an evening, lets the page choose two seats, and pays after 
   expect(raw).toContain('Leyli and Majnun');
   expect(raw).toContain('application/ld+json');
 
+  // found from the sights page
+  await page.goto('/baku/tickets');
+  await page.getByRole('link', { name: 'Concerts and theatre' }).click();
+  await expect(page).toHaveURL(/\/baku\/events$/);
   await page.goto('/baku/events#events-theatre');
   await expect(page.locator('#events')).toHaveText(/Leyli and Majnun/);
   const live = page.waitForResponse((r) => r.url().includes('/api/v1/events/leyli-and-majnun?session=2'));

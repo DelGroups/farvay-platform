@@ -38,8 +38,11 @@ test('a paid ride sends one text per step to the phone given, with no code and n
   const rider = `sms-rider-${tag}`;
   for (const id of [p.userId, rider]) await db.insert(user).values({ id, name: id, email: `${id}@example.com`, emailVerified: true });
 
+  // Each booking is on its own day: the same car and driver cannot be on two rides at once (ADR 0035).
+  let days = 1;
   const book = async (phone?: string) => {
-    const req = await createRequest(db, rider, RequestInput.parse({ from: 'Baku airport', to: 'City centre', pickupAt: new Date(Date.now() + 2 * 864e5).toISOString(), car: 'sedan', level: 'comfort', people: 2 }));
+    days += 1;
+    const req = await createRequest(db, rider, RequestInput.parse({ from: 'Baku airport', to: 'City centre', pickupAt: new Date(Date.now() + days * 864e5).toISOString(), car: 'sedan', level: 'comfort', people: 2 }));
     const of = await sendOffer(db, p, req.id, { total: 41, carModel: 'Toyota Camry', carYear: 2022, payOnSite: false });
     const b = await holdOffer(db, rider, of.id, { passengerName: 'Rider', ...(phone ? { passengerPhone: phone } : {}) });
     await settlePayment(db, (await startPayment(db, rider, b.id, `k-${tag}-${phone ?? 'none'}`)).id, 'succeeded');

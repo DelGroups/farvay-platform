@@ -1,5 +1,5 @@
 /*
- * Seats and places for events (ADR 0035). The sample "already sold" seats are worked out exactly as the approved page
+ * Seats and places for events (ADR 0036). The sample "already sold" seats are worked out exactly as the approved page
  * does it, so the page and the server agree; seats sold through Ride2Room are taken on top of them.
  */
 import { BAND, EVENTS, HALLS, type Band, type EventItem, type Zone } from './event-data';

@@ -135,7 +135,7 @@ export async function trips(db: Db, userId: string, now = new Date()) {
       const first = mine[0];
       if (!first) return [];
       const ev = first.kind === 'event';
-      // An event order is one date of one event, one ticket per seat (ADR 0035).
+      // An event order is one date of one event, one ticket per seat (ADR 0036).
       const names = ev ? [eventById(first.placeId)?.t ?? first.placeId] : mine.map((i) => (i.comboId ? comboById(i.comboId)?.name : placeById(i.placeId)?.name) ?? i.placeId);
       const people = ev ? mine.length : mine.reduce((n, i) => Math.max(n, i.people), 0);
       const last = mine[mine.length - 1]!.day;

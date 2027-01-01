@@ -1,5 +1,5 @@
 {
-  "id": "87f638f7-c847-4583-b663-45961db83731",
+  "id": "6d90ca41-725d-47a2-9caa-6ed60d281821",
   "prevId": "5aab31de-2095-460f-822f-3ae617b3de23",
   "version": "7",
   "dialect": "postgresql",
@@ -2218,6 +2218,57 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.price_rules": {
+      "name": "price_rules",
+      "schema": "",
+      "columns": {
+        "provider_id": {
+          "name": "provider_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "rules": {
+          "name": "rules",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "days_off": {
+          "name": "days_off",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "price_rules_provider_id_provider_id_fk": {
+          "name": "price_rules_provider_id_provider_id_fk",
+          "tableFrom": "price_rules",
+          "tableTo": "provider",
+          "columnsFrom": [
+            "provider_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.provider": {
       "name": "provider",
       "schema": "",
@@ -3318,31 +3369,6 @@
         "seller_hold": {
           "name": "seller_hold",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'place'"
-        },
-        "seat": {
-          "name": "seat",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancel_until": {
-          "name": "cancel_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refund_pct": {
-          "name": "refund_pct",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }

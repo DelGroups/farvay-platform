@@ -137,6 +137,8 @@
       of: left > 1440 ? 'offerFar' : left > 90 ? 'offerLong' : left > 30 ? 'offerMid' : 'offerShort',
       last: r.fixedPrice || 0,
       sug: r.fixedPrice || 0,
+      z: r.areas || undefined,
+      end: Date.parse(r.offersCloseAt),
     };
   }
   function asBooking(b) {
@@ -168,6 +170,7 @@
       fl: r.flight && !back ? `Flight ${r.flight}` : '',
       ad: back ? r.to : r.from,
       need: shapeOf(r).concat(needs(r), otherBig(r.luggage)),
+      dur: r.kind === 'hourly' ? (r.hours || 1) * 60 : r.minutes || 45,
     };
   }
   const fill = (list, items) => list.splice(0, list.length, ...items);
@@ -184,10 +187,13 @@
         call('GET', '/api/v1/partner/bookings'),
       ]);
       fill(REQ.car, rq.requests.filter((r) => !r.myOffer || r.myOffer.status === 'active').map((r) => safe(asRequest(r))));
+      fromRules(rq.requests);
       S.sent = {};
       for (const o of of.offers)
-        if (o.status === 'active') S.sent[o.requestId] = { az: o.total, car: (CARS.find((c) => o.carModel.startsWith(c.t.split(',')[0])) || {}).id, at: '' };
+        if (o.status === 'active') S.sent[o.requestId] = { az: o.total, car: (CARS.find((c) => o.carModel.startsWith(c.t.split(',')[0])) || {}).id, at: '', oid: o.id };
+      OFFERS = of.offers;
       await Promise.all([loadAuto(), loadFleet(), loadReviews(), loadMoney()]);
+      await loadRules(); // after the cars, so each rule's cars are known
       photosForHash(); // a car's photos, when the panel opened on a car
       const won = bk.bookings.filter((b) => b.status !== 'cancelled').map((b) => safe(asBooking(b)));
       fill(BK.car, won);
@@ -195,6 +201,7 @@
         DAY.car,
         won.filter((b) => b.d === 0).map((b) => [b.h, 45, b.t, '', b.who, b.id]),
       );
+      live();
     }
     if (kind === 'room') await loadHotel();
     if (kind === 'tick') await loadTickets();
@@ -292,7 +299,7 @@
           sug: q.shown,
           ask: q.shown,
           cls: `${esc(q.room.name)}${q.breakfast ? ' with breakfast' : ''}`,
-          need: q.children ? [plural(q.children, 'child') + ' in the room'] : [],
+          need: [...(q.children ? [plural(q.children, 'child') + ' in the room'] : []), ...(q.wishes || []).map(esc)],
           nights: q.nights,
         };
       }),
@@ -695,7 +702,11 @@
   V.money = function (...a) {
     if (S.kind !== 'car') return designMoney.apply(this, a);
     if (me.role !== 'owner') return h1('Money') + '<p class="sub">Only an owner of the company sees the money page.</p>';
-    if (!MONEY) return designMoney.apply(this, a);
+    return designMoney.apply(this, a); // the approved screen, filled through PANEL_LIVE (weeks, payments)
+  };
+  // eslint-disable-next-line no-unused-vars
+  const oldMoney = function () {
+    if (!MONEY) return '';
     const m = MONEY;
     const own = m.sharePercent != null;
     const v = (x) => (own ? x.yours : x.total);
@@ -732,9 +743,9 @@
     for (const n of [2, 3]) if (N(`levels.${n}.bookings`) != null && done >= N(`levels.${n}.bookings`)) lv = n;
     return lv;
   };
-  const designReviews = V.reviews;
-  V.reviews = function (...a) {
-    if (!REVS || S.kind !== 'car') return designReviews.apply(this, a);
+  // The approved screen draws the reviews from PANEL_LIVE.reviews; only the old screen body is kept here, unused.
+  // eslint-disable-next-line no-unused-vars
+  const oldReviews = function () {
     const st = (n) => `<span class="str" role="img" aria-label="${n} of 5 stars">${[1, 2, 3, 4, 5].map((i) => `<svg viewBox="0 0 24 24" class="${i <= n ? 'on' : ''}" aria-hidden="true">${IC.star}</svg>`).join('')}</span>`;
     const s = REVS.stats;
     const lv = levelOf(s.completed);
@@ -782,6 +793,7 @@
           call('POST', `/api/v1/partner/reviews/${encodeURIComponent(r.id)}/answer`, { text }, key()).then(
             async () => {
               await loadReviews();
+              live();
               draw();
               toast('Your answer is there');
             },
@@ -792,6 +804,103 @@
     },
     true,
   );
+
+  /* ---------- real data for the new panel's screens (design HANDOFF.md, "Real data: window.PANEL_LIVE") ---------- */
+  // Only what the server really has. Parts not built yet (chats, live map, papers, invite a company, price ranges) are
+  // left out, so the page shows their empty state and never a sample.
+  let OFFERS = [];
+  const shortDay = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Baku' });
+  function live() {
+    if (S.kind !== 'car') return;
+    const trip = (r) => r.trip || `${r.from} to ${r.to}`;
+    const L = {
+      quote: (r) => {
+        const q = RULED[r.id];
+        const c = q && CARS.find((x) => x.id === q.car);
+        return q && c ? { az: q.az, c, rule: q.rule } : null;
+      },
+      won: OFFERS.filter((o) => o.status === 'taken').slice(0, 10).map((o) => [trip(o.request), `Booked, ${shortDay(o.request.pickupAt)}`, String(o.total)]),
+      lost: OFFERS.filter((o) => o.status === 'expired').slice(0, 10).map((o) => [trip(o.request), 'Not chosen, or the time ran out', String(o.total)]),
+    };
+    if (REVS) {
+      const s = REVS.stats;
+      const lvNow = levelOf(s.completed);
+      const need = lvNow < 3 ? N(`levels.${lvNow + 1}.bookings`) : null;
+      L.reviews = {
+        rating: REVS.rating,
+        count: REVS.count,
+        list: REVS.reviews.map((r) => ({ by: r.by, date: day(r.createdAt), stars: r.stars, text: [r.text, r.tags.length ? r.tags.join(', ') : ''].filter(Boolean).join(' · '), answer: r.answer || '' })),
+        level: { n: lvNow, done: s.completed, need: need || 0 },
+        facts: [
+          ['Offers booked', s.offersSent ? `${s.offersBooked} of ${s.offersSent}` : 'No offers yet'],
+          ['Rides done', String(s.completed)],
+        ],
+      };
+      if (s.answerMinutes != null) L.answerMinutes = s.answerMinutes;
+      if (s.offersSent) L.offersBooked = [s.offersBooked, s.offersSent];
+    }
+    if (MONEY) {
+      // The design's bars are money paid each week, the last one the next payment. Payouts start only with real card
+      // payments, so until then every bar is 0; rides done but not paid show in "on hold" instead.
+      L.weeks = MONEY.weeks.map((w, i) => {
+        const to = Date.parse(w.until), from = to - 7 * 864e5;
+        if (i === MONEY.weeks.length - 1) return 0; // nothing is ready to pay before real payments
+        return Math.round(MONEY.payouts.filter((x) => Date.parse(x.at) > from && Date.parse(x.at) <= to).reduce((a, x) => a + (x.yours || 0), 0));
+      });
+      L.payments = MONEY.payouts.map((x) => ({ date: day(x.at), rides: x.rides, account: '', az: x.yours }));
+    }
+    window.PANEL_LIVE = L;
+  }
+
+  // Changes made in the new screens come as "panel:do" after the page has changed; the server decides.
+  const reloadBookings = async () => {
+    const bk = await call('GET', '/api/v1/partner/bookings').catch(() => null);
+    if (!bk) return;
+    for (const k of Object.keys(S.bk || {})) if (BK.car.some((b) => b.id === k)) delete S.bk[k];
+    fill(BK.car, bk.bookings.filter((b) => b.status !== 'cancelled').map((b) => safe(asBooking(b))));
+    draw();
+  };
+  const giveRide = (id, driver, car, anyway) =>
+    rideCall(id, 'ride', { driverId: REAL[driver] || driver, carId: REAL[car] || car, ...(anyway ? { anyway: true } : {}) });
+  document.addEventListener('panel:do', (e) => {
+    const d = e.detail || {};
+    if (!me || S.kind !== 'car') return;
+    const x = d.data || d;
+    if (d.do === 'give' || d.do === 'giveback') {
+      if (!isReal(x.id)) return;
+      if (!x.driver || !x.car) return reloadBookings(); // nothing to give back to: the server keeps the ride as it is
+      giveRide(x.id, x.driver, x.car, d.do === 'giveback').then(
+        () => {},
+        (err) => {
+          if (err.code === 'driver_busy' || err.code === 'car_busy')
+            return ask('Another ride at that time', `<p>${esc(err.message)}</p>`, 'Give it anyway', () => {
+              giveRide(x.id, x.driver, x.car, true).then(() => {}, (e2) => (toast(e2.message), reloadBookings()));
+            }, 0, 'Choose again');
+          toast(err.message);
+          reloadBookings();
+        },
+      );
+    }
+    if (d.do === 'notify' || d.do === 'area' || d.do === 'chat') toast('This is kept on this device for now. It reaches the server in the next update');
+  });
+  // Taking an offer back.
+  if (typeof A === 'object' && A && A.unsend) {
+    const unsend = A.unsend;
+    A.unsend = function () {
+      const o = S.kind === 'car' && me && S.sent[arg];
+      if (!o || !o.oid) return unsend.apply(this, arguments);
+      const id = arg;
+      call('POST', `/api/v1/partner/offers/${encodeURIComponent(o.oid)}/withdraw`, {}, key()).then(
+        () => {
+          delete S.sent[id];
+          F = {};
+          draw(1);
+          toast('Your offer is taken back');
+        },
+        (err) => toast(err.message),
+      );
+    };
+  }
 
   /* ---------- automatic prices ---------- */
   const LEVEL_OF = ['', 'economy', 'comfort', 'premium'];
@@ -829,6 +938,125 @@
     const t = e.target;
     if (t.matches && t.matches('[data-k="auto"], [data-low], [name="hrs"]')) saveAuto();
   });
+
+  /* ---------- price rules and days off, kept on the server (ADR 0035) ---------- */
+  // The design keeps rules in S.pr and days off in S.off; here they are filled from the server and saved back whole
+  // after every change. The price on each request comes from the server too (request.fromRules).
+  let rulesReady = false;
+  let rulesSaved = '';
+  let rulesTimer = null;
+  const CLASS_OK = { sedan: [1, 2, 3], suv: [2, 3], van: [1, 2, 3] };
+  const dayFromToday = (n) => new Date(Date.parse(bakuNow().toISOString().slice(0, 10)) + n * 864e5).toISOString().slice(0, 10);
+  const fromServerRule = (R) => ({
+    id: R.id,
+    n: R.name, // the design escapes it where it draws it
+    on: R.on ? 1 : 0,
+    from: R.from,
+    to: R.to,
+    both: R.both ? 1 : 0,
+    min: R.minKm,
+    max: R.maxKm,
+    mode: R.mode === 'fixed' ? 'fix' : 'km',
+    cls: Object.fromEntries(
+      Object.entries(R.classes).map(([k, p]) => {
+        const [car, level] = k.split('.');
+        return [`${car}-${LV[level]}`, { s: p.start, k: p.perKm, m: p.low, f: p.fixed }];
+      }),
+    ),
+    ret: R.returnPct,
+    night: R.nightPct,
+    seat: R.seat,
+    sign: R.sign,
+    days: R.days,
+    h1: R.hoursFrom,
+    h2: R.hoursUntil,
+    lead: R.noticeHours,
+    cars: R.cars.map((id) => shortId(id, 'demo-car-')),
+  });
+  const n0 = (x, max) => Math.max(0, Math.min(max, Math.round(+x || 0)));
+  const toServerRule = (R) => ({
+    id: String(R.id).toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 40) || 'rule',
+    name: String(R.n || '').trim().slice(0, 40),
+    on: !!R.on,
+    from: R.from,
+    to: R.to,
+    both: !!R.both,
+    minKm: n0(R.min, 2000),
+    maxKm: Math.max(n0(R.min, 2000), n0(R.max, 2000)),
+    mode: R.mode === 'fix' ? 'fixed' : 'km',
+    classes: Object.fromEntries(
+      Object.entries(R.cls || {})
+        .map(([k, p]) => {
+          const [car, lv] = k.split('-');
+          return (CLASS_OK[car] || []).includes(+lv) ? [`${car}.${LEVEL_OF[+lv]}`, { start: n0(p.s, 10000), perKm: Math.max(0, Math.min(100, Math.round((+p.k || 0) * 100) / 100)), low: n0(p.m, 10000), fixed: n0(p.f, 10000) }] : null;
+        })
+        .filter(Boolean),
+    ),
+    returnPct: n0(R.ret, 50),
+    nightPct: n0(R.night, 100),
+    seat: n0(R.seat, 10000),
+    sign: n0(R.sign, 10000),
+    days: [...new Set((R.days || []).map((d) => n0(d, 6)))].length ? [...new Set((R.days || []).map((d) => n0(d, 6)))] : [0, 1, 2, 3, 4, 5, 6],
+    hoursFrom: R.h1 || '',
+    hoursUntil: R.h2 && R.h1 && R.h2 < R.h1 ? '' : R.h2 || '',
+    noticeHours: n0(R.lead, 168),
+    cars: (R.cars || []).map((id) => REAL[id] || id).filter((id) => CARS.some((c) => (c.realId || c.id) === id)),
+  });
+  const rulesPayload = () => ({
+    rules: (S.pr || []).map(toServerRule),
+    daysOff: (S.off || []).filter((o) => o[0] >= 0).map(([d, label]) => ({ day: dayFromToday(d), label: String(label || 'Day off').slice(0, 40) })),
+  });
+  async function loadRules() {
+    S.pr = [];
+    S.off = [];
+    if (me.role === 'driver') return;
+    const r = await call('GET', '/api/v1/partner/price-rules');
+    S.pr = r.rules.map(fromServerRule);
+    S.off = r.daysOff.map((d) => [dayOff(`${d.day}T12:00:00+04:00`), d.label]).filter((o) => o[0] >= 0);
+    rulesSaved = JSON.stringify(rulesPayload());
+    rulesReady = true;
+  }
+  function saveRulesSoon() {
+    if (!me || !rulesReady || S.kind !== 'car' || me.role === 'driver') return;
+    const now = JSON.stringify(rulesPayload());
+    if (now === rulesSaved) return;
+    clearTimeout(rulesTimer);
+    rulesTimer = setTimeout(() => {
+      const body = rulesPayload();
+      const sent = JSON.stringify(body);
+      call('PUT', '/api/v1/partner/price-rules', body).then(
+        async () => {
+          rulesSaved = sent;
+          // New prices on the requests, from the server.
+          const rq = await call('GET', '/api/v1/partner/requests').catch(() => null);
+          if (rq) {
+            fromRules(rq.requests);
+            live();
+            draw();
+          }
+        },
+        (err) => {
+          toast(err.message);
+          loadRules().then(draw, () => {});
+        },
+      );
+    }, 500);
+  }
+  // After every change the design draws again; a changed list is then saved.
+  const drawBeforeRules = draw;
+  // eslint-disable-next-line no-global-assign
+  draw = function (...a) {
+    const out = drawBeforeRules.apply(this, a);
+    saveRulesSoon();
+    return out;
+  };
+  // The server's price for each request, kept for the design's ready-to-send price.
+  const RULED = {};
+  function fromRules(list) {
+    for (const k of Object.keys(RULED)) delete RULED[k];
+    for (const r of list) if (r.fromRules) RULED[r.id] = { az: r.fromRules.total, car: shortId(r.fromRules.carId, 'demo-car-'), rule: r.fromRules.ruleId };
+  }
+  window.PANEL_RULED = RULED;
 
   /* ---------- an automatic price booked: the bags ---------- */
   addEventListener(
@@ -946,8 +1174,8 @@
         const car = CARS.find((c) => c.id === F.car) || CARS[0];
         const id = arg;
         call('POST', `/api/v1/partner/requests/${id}/offers`, { total: Number(F.az), carModel: car.t.split(',')[0], carYear: car.y, luggageChecked: !!(document.getElementById('lg-ok') || {}).checked }, key()).then(
-          () => {
-            S.sent[id] = { az: F.az, car: car.id, at: new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 16) };
+          (res) => {
+            S.sent[id] = { az: F.az, car: car.id, at: new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 16), oid: res && res.offer && res.offer.id };
             F = {};
             draw(1);
             toast('Your offer is with the traveller');

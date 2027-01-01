@@ -1,5 +1,5 @@
 /*
- * Connects the approved event ticket page to Ride2Room's event API (ADR 0035).
+ * Connects the approved event ticket page to Ride2Room's event API (ADR 0036).
  *
  * The page keeps its look and screens. This script adds the real step where the design has it:
  *   - an event date opens            -> the seats sold through Ride2Room are shown as taken

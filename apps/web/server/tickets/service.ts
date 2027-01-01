@@ -113,7 +113,7 @@ export const OrderInput = z
   })
   .strict();
 
-/** One seat (or one place in an area) at an event (ADR 0035). */
+/** One seat (or one place in an area) at an event (ADR 0036). */
 function eventTicketView(o: typeof ticketOrder.$inferSelect, i: typeof ticketItem.$inferSelect) {
   const e = eventById(i.placeId);
   const si = e ? sessionIndex(e, i.day, i.slot ?? '') : -1;
@@ -375,13 +375,13 @@ export async function settleTicketPayment(db: Db, paymentId: string, outcome: 's
       return np!;
     }
     if (!o.guestName || !o.guestEmail) {
-      // The details step was skipped: nothing is taken until we know who the tickets are for.
+      // The details step was skipped (the pay page refuses before it): the money taken goes straight back, no tickets.
       const [np] = await tx
         .update(ticketPayment)
-        .set({ status: 'failed' })
+        .set({ status: 'refunded', refundedMinor: p.amountMinor })
         .where(and(eq(ticketPayment.id, p.id), eq(ticketPayment.status, 'pending')))
         .returning();
-      await record(tx, 'ticket_payment', p.id, 'payment.failed', 'system', { reason: 'details_missing' });
+      await record(tx, 'ticket_payment', p.id, 'payment.refunded', 'system', { reason: 'details_missing', amountMinor: p.amountMinor });
       return np!;
     }
     const [np] = await tx
@@ -453,8 +453,14 @@ export async function cancelOrder(db: Db, userId: string, id: string, now = new 
       if (p.status === 'captured') {
         const amount = Math.min(p.amountMinor, back - refund);
         refund += amount;
-        await tx.update(ticketPayment).set({ status: 'refunded', refundedMinor: amount }).where(eq(ticketPayment.id, p.id));
-        await record(tx, 'ticket_payment', p.id, 'payment.refunded', 'system', { amountMinor: amount, ofMinor: p.amountMinor });
+        if (amount <= 0) {
+          // Nothing goes back under the tickets' own rule: the payment stays captured.
+          await record(tx, 'ticket_payment', p.id, 'payment.kept', 'system', { reason: 'cancelled_no_refund', ofMinor: p.amountMinor });
+          continue;
+        }
+        const status = amount < p.amountMinor ? 'partly_refunded' : 'refunded';
+        await tx.update(ticketPayment).set({ status, refundedMinor: amount }).where(eq(ticketPayment.id, p.id));
+        await record(tx, 'ticket_payment', p.id, status === 'refunded' ? 'payment.refunded' : 'payment.partly_refunded', 'system', { amountMinor: amount, ofMinor: p.amountMinor });
       } else {
         await tx.update(ticketPayment).set({ status: 'voided' }).where(eq(ticketPayment.id, p.id));
         await record(tx, 'ticket_payment', p.id, 'payment.voided', 'system', { amountMinor: p.amountMinor });

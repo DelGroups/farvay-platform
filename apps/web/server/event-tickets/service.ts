@@ -24,7 +24,7 @@ import { sellerById } from '../tickets/sellers';
 import { getOrder, orderView } from '../tickets/service';
 
 /*
- * Event tickets (ADR 0035): concerts, theatre and children's shows with dates, price bands and a seat plan.
+ * Event tickets (ADR 0036): concerts, theatre and children's shows with dates, price bands and a seat plan.
  * Fixed prices set by the seller, no offers. One ticket per seat, at most EVENT_MAX in one order.
  * The seats are kept while the buyer types their details and pays (event.hold_minutes, 10 in the design).
  * Orders, payments, cancelling and My trips are the ticket orders' own (ticket_order / ticket_item, kind 'event').

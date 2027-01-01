@@ -3,7 +3,7 @@ import { SITE_URL } from '@/lib/site';
 
 export const dynamic = 'force-static';
 
-// The approved event ticket page as it is (ADR 0004), plus one script that connects its steps to the API (ADR 0035).
+// The approved event ticket page as it is (ADR 0004), plus one script that connects its steps to the API (ADR 0036).
 export function GET() {
   const html = readDesign('events').replaceAll('href="https://ride2room.com/trip-planner"', 'href="/plan"');
   return htmlResponse(

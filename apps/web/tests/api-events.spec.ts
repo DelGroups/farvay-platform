@@ -2,12 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { eq } from 'drizzle-orm';
 import { EVENTS, hallSeats, zoneSampleLeft } from '@/lib/events';
+import { getDb } from '@/server/db';
+import { ticketPayment, user } from '@/server/db/schema';
+import { createEventOrder } from '@/server/event-tickets/service';
+import { settleTicketPayment } from '@/server/tickets/service';
 
-// An AI agent books event tickets (concerts, theatre, children's shows) through the public API only (ADR 0035):
+// An AI agent books event tickets (concerts, theatre, children's shows) through the public API only (ADR 0036):
 // seats on a plan, kept for 10 minutes, one ticket per seat, each event's own cancellation rule;
 // another customer cannot take the same seat or see the order.
-// NOTE: the programme is the approved design's sample, with fixed dates up to 2027-01-16 (see ADR 0035).
+// NOTE: the programme is the approved design's sample, with fixed dates up to 2027-01-16 (see ADR 0036).
 test.describe.configure({ mode: 'serial' });
 test.skip(({ isMobile }) => isMobile, 'API tests run once');
 test.use({ extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.60' } });
@@ -208,8 +213,9 @@ test('keep seats, nobody else can take them, pay with details, cancel with the e
   expect((await press(other, a.payment.id, 'succeeded')).status()).toBe(404);
   await other.dispose();
 
-  // paying before the details step takes nothing
-  await press(request, a.payment.id, 'succeeded');
+  // the card page does not open before the details step
+  expect((await request.get(`/pay/sandbox/${a.payment.id}`)).status()).toBe(409);
+  expect((await press(request, a.payment.id, 'succeeded')).status()).toBe(409);
   expect((await (await request.get(`/api/v1/tickets/orders/${a.order.id}`)).json()).order.status).toBe('awaiting_payment');
   const again = await (
     await keepSeats(request, {
@@ -308,4 +314,18 @@ test('areas without numbered seats count down, and a ticket that cannot be cance
   });
   expect(c.status()).toBe(409);
   expect((await c.json()).error.code).toBe('too_late_to_cancel');
+});
+
+test('money taken before the details step goes straight back', async ({}, info) => {
+  // The pay page refuses before the details; if a gateway still says "paid", nothing is kept and no ticket is made.
+  delete process.env.DATABASE_URL;
+  const db = await getDb();
+  const buyer = `ev-nodetails-${info.project.name}-${Date.now()}`;
+  await db.insert(user).values({ id: buyer, name: buyer, email: `${buyer}@example.com`, emailVerified: true });
+  const e = EVENTS.find((x) => x.id === 'leyli-and-majnun')!;
+  const seat = hallSeats(e, 1).find((s) => !s.sampleTaken && s.band === 'P')!;
+  const r = await createEventOrder(db, buyer, { event: e.id, session: 2, seats: [seat.id] }, 'k1', new Date('2027-01-05T10:00:00Z'));
+  const p = await settleTicketPayment(db, r.payment.id, 'succeeded', new Date('2027-01-05T10:01:00Z'));
+  expect(p).toMatchObject({ status: 'refunded', refundedMinor: r.payment.amountMinor });
+  expect((await db.select().from(ticketPayment).where(eq(ticketPayment.id, r.payment.id)))[0]!.status).toBe('refunded');
 });

@@ -516,7 +516,7 @@ export const ticketItem = pgTable(
     seller: text('seller').notNull().default('own'),
     /** The seller's reference for the tickets it keeps while the traveller pays. */
     sellerHold: text('seller_hold'),
-    /** place (sights, boat) | event (concert, theatre, children's show: ADR 0035). */
+    /** place (sights, boat) | event (concert, theatre, children's show: ADR 0036). */
     kind: text('kind').notNull().default('place'),
     /** Events: the seat ("S7-12") or the area without numbered seats ("stand"). One ticket per seat. */
     seat: text('seat'),
@@ -561,6 +561,20 @@ export const autoPrice = pgTable('auto_price', {
   hours: text('hours').notNull(),
   /** The cars the company sends, by type and level. */
   cars: jsonb('cars').$type<AutoCar[]>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+});
+
+/**
+ * A transfer company's price rules and days off (partner panel "Prices", ADR 0035). One row per company: the rules are
+ * an ordered list, and the first rule that fits a request gives its price. Every save writes the whole list to the
+ * history (event price_rules.saved), so the row itself is only the current copy.
+ */
+export const priceRules = pgTable('price_rules', {
+  providerId: text('provider_id')
+    .primaryKey()
+    .references(() => provider.id),
+  rules: jsonb('rules').$type<unknown[]>().notNull(),
+  daysOff: jsonb('days_off').$type<{ day: string; label: string }[]>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 });
 

@@ -20,7 +20,7 @@ import { newRef } from '../ids';
 
 export type SellerLine = {
   placeId: string;
-  /** A sight or the boat; absent for an event (ADR 0035), whose seats are checked by the event service under a lock. */
+  /** A sight or the boat; absent for an event (ADR 0036), whose seats are checked by the event service under a lock. */
   place?: Place;
   /** Events: the seats or areas held, one per ticket. */
   seats?: string[];

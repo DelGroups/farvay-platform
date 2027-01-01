@@ -1,6 +1,6 @@
 /*
  * Concerts, theatre and shows for children (approved event ticket design, Del 2027-01-01). Fixed prices set by the seller,
- * no offers (ADR 0035). Everything here is the design's SAMPLE programme: events, halls, prices and rules are invented.
+ * no offers (ADR 0036). Everything here is the design's SAMPLE programme: events, halls, prices and rules are invented.
  * `cancel` is the text shown to people; `cancelRule` is the same rule for the server (null = cannot be cancelled).
  */
 import type { SellerId } from './ticket-data';
