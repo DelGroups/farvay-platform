@@ -48,12 +48,16 @@ test('a person or an agent picks a place and sees the way from where they are', 
   await expect(art.getByText('from Fountains Square', { exact: true })).toBeHidden();
   await expect(page.locator('.line')).toHaveAttribute('d', '');
   await art.getByText('Directions', { exact: true }).click();
-  // The way starts where the visitor stands, with no start to choose.
-  await expect(art.locator('.here')).toContainText(/About \d+ min walk/);
+  // The way starts where the visitor stands, with no start to choose, and follows the streets (Del, 2027-01-01).
+  await expect(art.locator('.here')).toContainText(/\d+ min walk · [\d.]+ k?m/);
+  await expect(art.locator('.here .steps li').first()).toContainText(/^Start/);
+  await expect(art.locator('.here .steps li').last()).toHaveText('You have arrived');
+  await expect(art.locator('.here')).not.toContainText('straight line');
   await expect(art.locator('.here')).toContainText('from where you are');
   await expect(art.getByRole('radio')).toHaveCount(0);
   await expect(art.getByText('from Fountains Square', { exact: true })).toBeHidden();
-  await expect(page.locator('.line')).toHaveAttribute('d', /^M[\d.-]+ [\d.-]+L[\d.-]+ [\d.-]+$/);
+  await expect(page.locator('.line')).toHaveAttribute('d', /^M[\d.-]+ [\d.-]+(L[\d.-]+ [\d.-]+){5,}$/);
+  await expect(page.locator('.line')).not.toHaveAttribute('stroke-dasharray', /\d/);
   await expect(page.locator('.start')).toContainText('You');
   // Another start, searched like on a map: a place with its own walk, then any place, then back to where I am.
   const box = art.getByRole('combobox', { name: 'Start from' });
@@ -67,6 +71,7 @@ test('a person or an agent picks a place and sees the way from where they are', 
   await box.press('ArrowDown');
   await box.press('Enter');
   await expect(art.locator('.here')).toContainText("from Shirvanshahs' Palace");
+  await expect(art.locator('.here .steps li').last()).toHaveText('You have arrived');
   await expect(art.getByText('from Icherisheher metro', { exact: true })).toBeHidden();
   await box.fill('nowhere at all');
   await expect(art.getByRole('option', { name: /No place by that name/ })).toBeVisible();
@@ -110,4 +115,12 @@ test('refused or outside Baku, Directions shows the way from Fountains Square an
   await expect(p2.locator('#place-maiden .here')).toHaveText(/not in Baku right now/);
   await expect(p2.locator('#place-maiden').getByText('from Fountains Square', { exact: true })).toBeVisible();
   await away.close();
+
+  // In Baku, but beyond the streets this map knows (by the airport road): the way from Fountains Square, and why.
+  const edge = await browser.newContext({ permissions: ['geolocation'], geolocation: { latitude: 40.44, longitude: 49.99 } });
+  const p3 = await edge.newPage();
+  await p3.goto('/baku/map#place-maiden');
+  await p3.locator('#place-maiden').getByText('Directions', { exact: true }).click();
+  await expect(p3.locator('#place-maiden .here')).toHaveText(/outside the part of Baku this map shows/);
+  await edge.close();
 });

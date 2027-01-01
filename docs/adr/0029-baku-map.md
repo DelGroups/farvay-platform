@@ -54,3 +54,15 @@ Del: pressing Directions should find where the visitor is and show the way from 
 - Privacy notice, before the Google key goes on: add that Google Maps (Google LLC) receives the start (the visitor's position, or the place they search for or type as their start, keystroke by keystroke) only when Directions is used, to draw the route, and that loading Google's map sends Google the visitor's IP address. The account page's privacy text is a design draft for the lawyer, so this goes with the other pending lines (driver position, Chista, public reviews).
 - No error logging (Sentry) is in the site yet. When it comes, it must not record the start position: no coordinates in error messages, and no Google request URLs in breadcrumbs.
 - Switch-on check for the Google key: Google closed the old `places.Autocomplete` widget to new customers in March 2025. If the key can't use it, switch the box to `PlaceAutocompleteElement` (Places API (New)) with the same Baku bounds. Until then, if Google's search fails to load, the page keeps its own place list, so the field never goes dead.
+
+## Change, 2027-01-01: a real walking route from any start on the stand-in map
+
+Del found the straight dashed line from their own position "not working". The stand-in map now works out a street-by-street
+walk in the browser: `public/live/walk.js` loads `public/assets/map/walk.json` (the walking network of a 10 km square of
+central Baku: streets, pavements, footpaths, steps and underpasses from OpenStreetMap, ODbL; built by
+`scripts/map/walk-graph.py` from an Overpass query) only when Directions is pressed, and finds the shortest walk (A*).
+The visitor's position still never leaves the device. Turns and street names come from the same data. Trunk roads count
+as 40% longer so the walk prefers quieter streets. A start in Baku but off this network (more than 350 m from any way it
+knows) gets the way from Fountains Square, with the reason. The map itself now also covers that 10 km square
+(`outer.webp`, drawn from OpenFreeMap tiles in the same style, under the sharper centre). Google remains the final map
+once its key is set.

@@ -3,8 +3,8 @@
 // presses Directions does it ask the browser, once, where they are (Del, 2027-01-01), and shows the way from there; the
 // position stays in the browser and is never sent to Ride2Room. It never follows the visitor or navigates live. Refused,
 // unknown or outside Baku: the way from Fountains Square, as before. With a Google Maps browser key the map is Google's,
-// with Google's walking line; without it the map is the OpenStreetMap stand-in with the OSRM walk (from a visitor's own
-// spot the stand-in has no street route, so it draws a straight dashed line and says so). The visitor can also search
+// with Google's walking line; without it the map is the OpenStreetMap stand-in with the OSRM walk, and from a visitor's
+// own spot a street-by-street walk worked out in the browser on OpenStreetMap's walking ways (walk.js; Del, 2027-01-01). The visitor can also search
 // a start in the "Start from" box (Del, 2027-01-01): a place on the map, or, with Google, any address Google finds.
 (() => {
   const D = window.BAKU_MAP;
@@ -33,16 +33,22 @@
   const homeView = () => (phone() ? { cx: O - 330, cy: O + 170, S: 0.26 } : { cx: O - 250, cy: O + 190, S: 0.5 });
   const routeOf = (id, from) => D.routes[from === 'me' ? id : `${from}>${id}`];
   const size = () => ({ w: mapEl.clientWidth, h: mapEl.clientHeight });
-  // Map pixels from real coordinates: a straight fit over the places (the stand-in covers a few km, so this is close).
+  // Map metres from real coordinates: the same projection the stand-in map and the places were drawn with.
   const geo = (() => {
-    const q = D.places.filter((p) => p.lat);
-    const fitAxis = (a, b) => {
-      const n = q.length, ma = q.reduce((t, p) => t + a(p), 0) / n, mb = q.reduce((t, p) => t + b(p), 0) / n;
-      const k = q.reduce((t, p) => t + (a(p) - ma) * (b(p) - mb), 0) / (q.reduce((t, p) => t + (a(p) - ma) ** 2, 0) || 1);
-      return (v) => mb + k * (v - ma);
-    };
-    return { x: fitAxis((p) => p.lon, (p) => p.x), y: fitAxis((p) => p.lat, (p) => p.y) };
+    const LON = 49.8385, LAT = 40.3675, r = Math.PI / 180, R = Math.cos(LAT * r) * 40075016.686;
+    const my = (l) => Math.asinh(Math.tan(l * r));
+    return { x: (lon) => ((lon - LON) * R) / 360, y: (lat) => (-(my(lat) - my(LAT)) * R) / (2 * Math.PI) };
   })();
+  // The walking network (walk.js) is loaded only when someone asks for directions.
+  const WALK = window.R2R_WALK;
+  const walkReady = () => !!(WALK && WALK.ready());
+  const loadWalk = () => (WALK ? WALK.load().then(() => true, () => false) : Promise.resolve(false));
+  const own = new Map();
+  const streetWay = (o, p) => {
+    const key = `${o.at[0].toFixed(5)},${o.at[1].toFixed(5)}>${p.id}`;
+    if (!own.has(key)) own.set(key, WALK.route(geo.x(o.at[1]), geo.y(o.at[0]), p.x, p.y));
+    return own.get(key);
+  };
   const metresBetween = (a, b) => {
     const r = Math.PI / 180, dLat = (b[0] - a[0]) * r, dLon = (b[1] - a[1]) * r;
     const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLon / 2) ** 2;
@@ -51,7 +57,7 @@
   const BAKU_KM = 25; // farther than this from the old city: not in Baku now
   // Where the way starts: the visitor ('You'), a place they searched, or Fountains Square when neither is known.
   // A start with a walk worked out in advance (Fountains Square, Icherisheher metro) uses that walk and its steps;
-  // any other start gets a straight dashed line on the stand-in.
+  // any other start gets a street-by-street walk from walk.js (a straight dashed line only if that cannot load).
   const FOUNTAINS = { label: FROM.me, at: D.meAt, walk: 'me' };
   const originOf = () => st.origin || (st.me ? { label: 'You', at: st.me, walk: null } : FOUNTAINS);
   const walkFor = (o, id) => (o.walk ? routeOf(id, o.walk) : null);
@@ -59,6 +65,8 @@
     const p = byId[id];
     const o = originOf();
     if (walkFor(o, id) || !o.at || !p || !p.lat) return null;
+    // A street-by-street walk on OpenStreetMap's walking network; a straight line only if that could not load.
+    if (walkReady()) return streetWay(o, p);
     return { mine: true, p: [[geo.x(o.at[1]), geo.y(o.at[0])], [p.x, p.y]] };
   };
   const wayNow = (id) => (st.dir && !st.wait ? myWay(id) || walkFor(originOf(), id) || routeOf(id, 'me') : null);
@@ -184,11 +192,20 @@
     const here = $('.here', art);
     if (!here) return;
     const p = byId[st.sel];
-    if (mine) {
+    const from = o.label === 'You' ? 'where you are' : o.label.replace(/[&<>"]/g, '');
+    if (mine && mine.street) {
+      const min = Math.max(1, Math.round(mine.s / 60));
+      const dist = mine.m >= 1000 ? `${(mine.m / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(mine.m / 10) * 10)} m`;
+      const far = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(d / 10) * 10)} m`);
+      here.innerHTML =
+        `<span class="pill">${min} min walk · ${dist}</span> <span class="muted">from ${from}</span>` +
+        `<ol class="steps mine">${mine.st.map((x) => `<li><span>${x.t.replace(/[&<>"]/g, '')}</span>${x.d ? `<span class="muted">${far(x.d)}</span>` : ''}</li>`).join('')}</ol>` +
+        (google ? '' : '<span class="muted small">Walking way from OpenStreetMap. Take care crossing roads; use the underpasses where the line goes under a road.</span>');
+    } else if (mine) {
       const m = metresBetween(o.at, [p.lat, p.lon]);
       const walk = Math.max(1, Math.round((m * 1.3) / 80)); // streets are longer than the straight line; 80 m a minute
       const dist = m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`;
-      here.innerHTML = `<span class="pill">About ${walk} min walk</span> <span class="muted">from ${o.label === 'You' ? 'where you are' : o.label.replace(/[&<>"]/g, '')}, ${dist} in a straight line</span>`
+      here.innerHTML = `<span class="pill">About ${walk} min walk</span> <span class="muted">from ${from}, ${dist} in a straight line</span>`
         + (google ? '' : '<span class="muted small">The dashed line points the way; follow the streets towards the pin.</span>');
     } else here.textContent = note || '';
     here.hidden = !here.textContent;
@@ -197,6 +214,7 @@
     wait: 'Finding where you are…',
     no: 'We could not see where you are, so this is the way from Fountains Square, in the city centre.',
     far: 'You are not in Baku right now, so this is the way from Fountains Square, in the city centre.',
+    out: 'You are outside the part of Baku this map shows, so this is the way from Fountains Square, in the city centre.',
   };
   // Asked once per press of Directions, never followed: the browser gives one position and forgets it here.
   function findMe(d) {
@@ -213,11 +231,16 @@
     };
     st.wait = true;
     if (!navigator.geolocation) return (st.wait = false), done(NOTE.no);
+    const net = loadWalk();
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const at = [pos.coords.latitude, pos.coords.longitude];
-        st.me = metresBetween(at, D.meAt) > BAKU_KM * 1000 ? null : at;
-        done(st.me ? '' : NOTE.far);
+        net.then(() => {
+          st.me = metresBetween(at, D.meAt) > BAKU_KM * 1000 ? null : at;
+          // In Baku but off this map, or on no walking way it knows: the way from Fountains Square.
+          if (st.me && walkReady() && st.sel && !streetWay({ at }, byId[st.sel])) return (st.me = null), done(NOTE.out);
+          done(st.me ? '' : NOTE.far);
+        });
       },
       () => {
         st.me = null;
@@ -250,7 +273,12 @@
   );
   // "Start from": pick a place from the list (or, with Google, an address), or go back to where you are.
   function useStart(o) {
-    st.asked++; // a position still on its way no longer counts
+    const n = ++st.asked; // a position still on its way no longer counts
+    if (o && !o.walk && !walkReady() && WALK) {
+      st.wait = true;
+      showWay(NOTE.wait.replace('where you are', 'the way'));
+      return loadWalk().then(() => n === st.asked && ((st.asked = n - 1), useStart(o)));
+    }
     st.wait = false;
     st.origin = o;
     showWay(o ? '' : NOTE.no);
