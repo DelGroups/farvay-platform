@@ -8,7 +8,7 @@
 //   - relative picture and font paths become absolute paths under /assets
 //   - preview-only tags are removed
 //
-// Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours|events> <path to the design's dist folder>
+// Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours|events|community> <path to the design's dist folder>
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +28,8 @@ const PREVIEW_TO_ROUTE = {
   '2H5JJBAqb7s1BKRtmabKnC': '/baku/tours', // Tours from Baku (W13), approved by Del 2027-01-01 Baku time // Trip planner (W35/W36), agreed by Del 2026-12-31 with three fixes, done
   Fx39XNQH15mL8Fur311yVW: '/baku/events', // Event tickets (concerts, theatre, children), approved by Del 2027-01-01
   '3VapWWLU7tkQzjFya91Qud': '/admin', // Admin panel, approved (numbers and rules come from the server) // Sign in, account, help, partners, legal (W30), approved
+  NCcmDCGFLEUrdSVDpZMuqt: '/community', // Community and trip sharing v2, approved by Del 2027-01-01
+  DQPqSfXKAk2qnUwxsnWKxE: '/plan', // An older trip planner preview, linked from the community design
 };
 
 const PAGES = {
@@ -46,6 +48,7 @@ const PAGES = {
   planner: { route: '/plan', markdown: 'planner.md' },
   tours: { route: '/baku/tours', markdown: 'tours.md' },
   events: { route: '/baku/events', markdown: 'events.md' },
+  community: { route: '/community', markdown: null, title: 'Community | Ride2Room' },
 };
 
 const FONTS = ['onest.woff2', 'onest-ext.woff2'];
@@ -57,7 +60,7 @@ function fail(msg) {
 
 const [name, distArg] = process.argv.slice(2);
 const page = PAGES[name];
-if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours|events> <dist folder>');
+if (!page || !distArg) fail('Usage: node scripts/import-design.mjs <home|baku|transfers|hotels|tickets|account|partner|admin|planner|tours|events|community> <dist folder>');
 const dist = path.resolve(distArg);
 if (!fs.existsSync(path.join(dist, 'index.html'))) fail(`No index.html in ${dist}`);
 

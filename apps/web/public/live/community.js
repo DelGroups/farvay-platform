@@ -1,0 +1,358 @@
+/*
+ * Connects the approved Community design to Ride2Room's API (ADR 0041).
+ *
+ * The server already made the feed, posts, stories and profiles from real data in the design's own markup, and told the
+ * design's script what this traveller has liked, saved and followed (window.R2R_LIVE). The design's script keeps its
+ * look and its small touches; this script sends each action to the server at the moment the design shows it:
+ * like, save, follow, comment, a new post or story, deleting, "I have left", changing the profile, report and block.
+ * Signing in happens in place, with an email code, when an action needs it.
+ */
+(() => {
+  'use strict';
+  const L = window.R2R_LIVE;
+  if (!L) return;
+  document.documentElement.dataset.live = 'on';
+  const $ = (s, r) => (r || document).querySelector(s);
+  const key = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const API = '/api/v1/community';
+
+  function toast(text) {
+    const box = $('#toasts');
+    if (!box) return;
+    const t = document.createElement('div');
+    t.className = 'fv-toast';
+    t.setAttribute('role', 'status');
+    t.innerHTML = '<span>' + esc(text) + '</span>';
+    box.appendChild(t);
+    setTimeout(() => t.remove(), 4200);
+  }
+
+  async function call(method, path, body, idem) {
+    const headers = { Accept: 'application/json' };
+    let data;
+    if (body instanceof FormData) data = body;
+    else if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      data = JSON.stringify(body);
+    }
+    if (idem) headers['Idempotency-Key'] = idem;
+    const r = await fetch(path, { method, headers, body: data, credentials: 'same-origin' });
+    let j = null;
+    try {
+      j = await r.json();
+    } catch {
+      j = null;
+    }
+    if (!r.ok) {
+      const e = new Error((j && (j.error?.message || j.message)) || 'Something went wrong. Try again in a minute.');
+      e.code = (j && (j.error?.code || j.code)) || String(r.status);
+      throw e;
+    }
+    return j;
+  }
+
+  /** Reload on the same screen, so the server draws the new state. */
+  function again(hash) {
+    if (hash) history.replaceState(null, '', hash);
+    location.reload();
+  }
+
+  /* ---------- signing in, in place ---------- */
+  function dialog() {
+    let d = $('#c-sign');
+    if (d) return d;
+    d = document.createElement('dialog');
+    d.id = 'c-sign';
+    d.setAttribute('aria-labelledby', 'h-c-sign');
+    d.style.cssText = 'max-width:420px;width:calc(100% - 32px);border:0;border-radius:20px;padding:28px;box-shadow:0 20px 60px rgba(14,29,54,.25)';
+    d.innerHTML =
+      '<form method="dialog" novalidate><h2 class="h2" id="h-c-sign">Sign in to join in</h2><p class="fv-help" data-c="say">Reading is open to everyone. To like, follow, comment or share, sign in with your email. We send a 6-digit code, no password.</p>' +
+      '<div class="fv-control" style="margin-top:16px" data-c="e"><label class="fv-label" for="c-sign-email">Your email</label><input class="fv-input" id="c-sign-email" type="email" autocomplete="email" inputmode="email"></div>' +
+      '<div class="fv-control" style="margin-top:16px" data-c="c" hidden><label class="fv-label" for="c-sign-code">The 6-digit code</label><input class="fv-input" id="c-sign-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></div>' +
+      '<p class="fv-error" data-c="err" role="alert" hidden></p>' +
+      '<div style="display:flex;gap:12px;margin-top:20px;flex-wrap:wrap"><button class="fv-btn fv-btn--primary" value="ok" data-c="go">Send me a code</button>' +
+      '<button class="fv-btn fv-btn--outline" value="cancel" formnovalidate>Not now</button></div></form>';
+    document.body.append(d);
+    let email = '';
+    d.querySelector('form').addEventListener('submit', async (ev) => {
+      if (ev.submitter && ev.submitter.value === 'cancel') return;
+      ev.preventDefault();
+      const err = d.querySelector('[data-c=err]');
+      err.hidden = true;
+      try {
+        if (!email) {
+          const v = d.querySelector('#c-sign-email').value.trim();
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new Error('Write your email, like name@example.com.');
+          await call('POST', '/api/auth/email-otp/send-verification-otp', { email: v, type: 'sign-in' });
+          email = v;
+          d.querySelector('[data-c=e]').hidden = true;
+          d.querySelector('[data-c=c]').hidden = false;
+          d.querySelector('[data-c=say]').textContent = 'We sent a code to ' + v + '. Type it here.';
+          d.querySelector('[data-c=go]').textContent = 'Sign in';
+          d.querySelector('#c-sign-code').focus();
+          return;
+        }
+        const code = d.querySelector('#c-sign-code').value.trim();
+        if (!/^\d{6}$/.test(code)) throw new Error('The code has 6 numbers.');
+        await call('POST', '/api/auth/sign-in/email-otp', { email, otp: code });
+        d.close();
+        again();
+      } catch (e) {
+        err.textContent = e.code === 'INVALID_OTP' ? 'That code is not right. Look at the email again.' : e.message;
+        err.hidden = false;
+      }
+    });
+    return d;
+  }
+  function needSignIn() {
+    if (L.signedIn) return false;
+    const d = dialog();
+    d.showModal();
+    d.querySelector('#c-sign-email').focus();
+    return true;
+  }
+  const failed = (e) => {
+    if (e.code === 'sign_in_required' || e.code === 'email_sign_in_required') return needSignIn();
+    if (e.code === 'name_required') {
+      location.hash = '#me';
+      toast('First tell us the name others should see.');
+      return;
+    }
+    toast(e.message);
+  };
+
+  /* ---------- like, save, follow: the design shows it at once, the server keeps it ---------- */
+  document.addEventListener(
+    'click',
+    (ev) => {
+      const t = ev.target.closest('[data-like],[data-psave],[data-follow]');
+      if (!t) return;
+      if (needSignIn()) {
+        ev.stopImmediatePropagation();
+        ev.preventDefault();
+        return;
+      }
+      // After the design's own handler has flipped aria-pressed, send what it shows now.
+      setTimeout(() => {
+        const on = t.getAttribute('aria-pressed') === 'true';
+        let p;
+        if (t.dataset.like) p = call(on ? 'PUT' : 'DELETE', `${API}/posts/${encodeURIComponent(t.dataset.like)}/like`);
+        else if (t.dataset.psave) p = call(on ? 'PUT' : 'DELETE', `${API}/posts/${encodeURIComponent(t.dataset.psave)}/save`);
+        else p = call(on ? 'PUT' : 'DELETE', `${API}/people/${encodeURIComponent(t.dataset.follow)}/follow`);
+        p.catch(failed);
+      }, 0);
+    },
+    true,
+  );
+
+  /* ---------- report and block ---------- */
+  let ctx = null;
+  document.addEventListener(
+    'click',
+    (ev) => {
+      const m = ev.target.closest('[data-more]');
+      if (m) {
+        ctx = { kind: m.dataset.kind, id: m.dataset.id || '', person: m.dataset.person || '' };
+        return;
+      }
+      const b = ev.target.closest('#d-more [data-do=block]');
+      if (b && ctx && ctx.person) {
+        if (needSignIn()) {
+          ev.stopImmediatePropagation();
+          return;
+        }
+        // Their posts and stories leave this page once the block is kept.
+        call('PUT', `${API}/people/${encodeURIComponent(ctx.person)}/block`)
+          .then(() => setTimeout(() => again('#community'), 1200))
+          .catch(failed);
+      }
+      const r = ev.target.closest('#d-more [data-do=report]');
+      if (r && needSignIn()) ev.stopImmediatePropagation();
+    },
+    true,
+  );
+  const KINDS = { post: 'post', story: 'story', comment: 'comment', profile: 'profile' };
+  const REASONS = [
+    'Spam or an advert',
+    'False or misleading',
+    'Rude or hateful',
+    'Asks for contact details or payment outside Ride2Room',
+    'Unsafe behaviour on a shared ride',
+    'A photo of me or someone else without consent',
+    'Something else',
+  ];
+
+  /* ---------- forms ---------- */
+  document.addEventListener(
+    'submit',
+    async (ev) => {
+      const f = ev.target;
+      if (f.id === 'report-form') {
+        // The design checks the choice, closes the sheet and thanks; the report itself goes to our team here.
+        const why = f.why && f.why.value;
+        if (!why || !ctx) return;
+        const kind = KINDS[ctx.kind];
+        const id = kind === 'profile' ? ctx.person || ctx.id : ctx.id;
+        if (!kind || !id) return;
+        const block = $('#rp-block');
+        const alsoBlock = Boolean(block && block.checked && !block.closest('label').hidden && ctx.person);
+        call('POST', `${API}/reports`, { kind, id, reason: REASONS[+why] || 'Something else', note: (f.more && f.more.value) || '', alsoBlock }, key())
+          .then(() => alsoBlock && setTimeout(() => again('#community'), 1500))
+          .catch(failed);
+        return;
+      }
+      if (f.matches('[data-cmf]')) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        if (needSignIn()) return;
+        const input = f.querySelector('input');
+        const text = input.value.trim();
+        if (!text) return;
+        const id = f.dataset.cmf;
+        try {
+          const j = await call('POST', `${API}/posts/${encodeURIComponent(id)}/comments`, { text }, key());
+          input.value = '';
+          const ul = document.querySelector(`[data-cms="${CSS.escape(id)}"]`);
+          if (ul) {
+            const c = j.comment;
+            ul.insertAdjacentHTML(
+              'beforeend',
+              `<li data-cm="${esc(c.id)}"><span><span class="fv-avatar fv-avatar--sm" data-c="${c.author.colour}" aria-hidden="true">${esc(c.author.initials)}</span></span><div><p><a href="#me"><b>${esc(c.author.name)}</b></a> ${esc(c.text)}</p><small>Just now</small></div><button class="dots" type="button" data-cmdel="${esc(c.id)}" aria-label="Delete this comment"><svg class="fv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg></button></li>`,
+            );
+            const none = ul.parentNode.querySelector('[data-nocm]');
+            if (none) none.hidden = true;
+          }
+          document.querySelectorAll(`[data-cmn="${CSS.escape(id)}"]`).forEach((n) => (n.textContent = String(+n.textContent + 1)));
+          if (j.removed) toast('Phone numbers, emails and links were removed from your comment.');
+        } catch (e) {
+          failed(e);
+        }
+        return;
+      }
+      if (f.id === 'np-form') {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        if (needSignIn()) return;
+        const err = $('#np-err');
+        const say = (t) => {
+          if (err) {
+            err.textContent = t;
+            err.hidden = !t;
+          } else if (t) toast(t);
+        };
+        say('');
+        const story = f.kind.value === 'story';
+        const files = [...($('#np-photos').files || [])].slice(0, 6);
+        if (story && !files.length) return say('A story needs at least one photo.');
+        if (!story && !files.length && !f.caption.value.trim()) return say('Add a photo or write a line about the place.');
+        const btn = f.querySelector('[type=submit]');
+        btn.disabled = true;
+        btn.textContent = 'Sharing…';
+        try {
+          const fd = new FormData();
+          fd.set('kind', story ? 'story' : 'post');
+          fd.set('caption', story ? '' : f.caption.value);
+          fd.set('place', f.place.value);
+          fd.set('audience', f.audience.value);
+          fd.set('showAfterLeaving', f.late && f.late.checked ? 'true' : 'false');
+          if (f.plan && f.plan.value) fd.set('tripId', f.plan.value);
+          for (const file of files) fd.append('photos', await smaller(file), 'photo.jpg');
+          const j = await call('POST', `${API}/posts`, fd, key());
+          if (j.removed) sessionStorage.setItem('r2r-c-toast', 'Phone numbers, emails and links were removed from your words.');
+          again(story ? '#community' : '#post-' + j.post.id);
+        } catch (e) {
+          btn.disabled = false;
+          btn.textContent = 'Share';
+          if (e.code === 'sign_in_required') return needSignIn();
+          say(e.message);
+        }
+        return;
+      }
+      if (f.id === 'pf-form' || f.id === 'join-form') {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        if (needSignIn()) return;
+        const body = { name: f.name.value };
+        if (f.id === 'pf-form') Object.assign(body, { home: f.home.value, languages: f.languages.value, about: f.about.value });
+        try {
+          await call('PATCH', `${API}/me`, body);
+          again('#me');
+        } catch (e) {
+          failed(e);
+        }
+      }
+    },
+    true,
+  );
+
+  /** A phone photo made smaller before it is sent (at most 1600 px, JPEG): faster, and under the size the server takes. */
+  async function smaller(file) {
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k);
+      c.height = Math.round(bmp.height * k);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.86));
+      return blob || file;
+    } catch {
+      return file;
+    }
+  }
+
+  /* ---------- deleting, and "I have left" ---------- */
+  document.addEventListener(
+    'click',
+    async (ev) => {
+      const t = ev.target.closest('[data-cmdel],[data-postdel],[data-delstory],[data-shownow]');
+      if (!t) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (needSignIn()) return;
+      try {
+        if (t.dataset.cmdel) {
+          await call('DELETE', `${API}/comments/${encodeURIComponent(t.dataset.cmdel)}`);
+          const li = t.closest('li');
+          const ul = li && li.parentNode;
+          if (li) li.remove();
+          const id = ul && ul.dataset.cms;
+          if (id) document.querySelectorAll(`[data-cmn="${CSS.escape(id)}"]`).forEach((n) => (n.textContent = String(Math.max(0, +n.textContent - 1))));
+          toast('Comment deleted.');
+          return;
+        }
+        if (t.dataset.shownow) {
+          await call('POST', `${API}/posts/${encodeURIComponent(t.dataset.shownow)}/show`);
+          again();
+          return;
+        }
+        // Deleting a post or story: a second tap makes sure.
+        if (!t.dataset.sure) {
+          t.dataset.sure = '1';
+          t.dataset.was = t.textContent;
+          t.textContent = 'Tap again to delete for good';
+          setTimeout(() => {
+            if (t.isConnected) {
+              delete t.dataset.sure;
+              t.textContent = t.dataset.was;
+            }
+          }, 5000);
+          return;
+        }
+        await call('DELETE', `${API}/posts/${encodeURIComponent(t.dataset.postdel || t.dataset.delstory)}`);
+        again(t.dataset.postdel ? '#me' : '#community');
+      } catch (e) {
+        failed(e);
+      }
+    },
+    true,
+  );
+
+  /* ---------- a message left for after the reload ---------- */
+  const note = sessionStorage.getItem('r2r-c-toast');
+  if (note) {
+    sessionStorage.removeItem('r2r-c-toast');
+    setTimeout(() => toast(note), 300);
+  }
+})();

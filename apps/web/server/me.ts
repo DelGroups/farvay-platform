@@ -12,6 +12,7 @@ import { caseView } from './support/service';
 import { ApiError } from './errors';
 import { record } from './events';
 import { refreshRating } from './reviews';
+import { exportCommunity, purgeCommunity } from './community/account';
 
 /**
  * The traveller's own account: profile, trips, a copy of their data, and deleting it (CLAUDE.md: view, export, delete).
@@ -235,6 +236,7 @@ export async function exportData(db: Db, userId: string) {
     reviews,
     supportCases: cases.map((c) => caseView(c, caseMsgs.filter((m) => m.caseId === c.id))),
     serviceTexts: await textsFor(db, rides.map((r) => r.id)),
+    community: await exportCommunity(db, userId),
     history,
     assistantMemory: [],
   };
@@ -295,6 +297,7 @@ export async function purgeDeleted(db: Db, now = new Date()) {
   const theirRides = db.select({ id: booking.id }).from(booking).where(inArray(booking.customerId, ids));
   await db.update(serviceText).set({ text: '', toEnding: '' }).where(inArray(serviceText.bookingId, theirRides));
   await db.update(review).set({ text: '' }).where(inArray(review.customerId, ids)); // the stars stay, the words go
+  await purgeCommunity(db, ids); // Community: posts, photos, comments, follows and the profile go (ADR 0041)
   // Support cases: the reason and wish codes stay for the record; every message's words go (the team's answers may quote them).
   const theirCases = db.select({ id: supportCase.id }).from(supportCase).where(inArray(supportCase.customerId, ids));
   await db.update(supportMessage).set({ text: '' }).where(inArray(supportMessage.caseId, theirCases));
