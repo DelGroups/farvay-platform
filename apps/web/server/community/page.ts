@@ -23,6 +23,17 @@ const MADE = [/^community$/, /^post-/, /^story-/, /^discover$/, /^profile-/, /^m
 /** Design screens that are only for the design review. */
 const DROP = [/^admin-/, /^pages$/];
 
+/** The towns the Lobby's stage rotates through, one per visit. */
+const STAGE_TOWNS = [
+  { file: 'hero', name: 'Baku' },
+  { file: 'sheki', name: 'Sheki' },
+  { file: 'gabala', name: 'Gabala' },
+  { file: 'quba', name: 'Quba' },
+  { file: 'shamakhi', name: 'Shamakhi' },
+  { file: 'lankaran', name: 'Lankaran' },
+  { file: 'ganja', name: 'Ganja' },
+];
+
 export function cutSections(html: string, drop: (id: string) => boolean): { html: string; at: number } {
   let out = '';
   let i = 0;
@@ -246,7 +257,7 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
   html = html.replace(/<li><a href="#admin-reported">Admin preview<\/a><\/li>/g, '').replace(/<p class="preview">.*?<\/p>\n?/, '');
   // The header's avatar is the signed-in traveller's own, or "Sign in".
   html = html.replace(
-    /<a class="meb pub" href="#me" aria-label="Your public profile">.*?<\/a>/,
+    /<a class="meb pub" href="#me" aria-label="Your (?:public )?profile">.*?<\/a>/,
     profile
       ? `<a class="meb pub" href="#me" aria-label="Your public profile">${R.av(profile, 'fv-avatar--sm')}</a>`
       : who && !who.anonymous
@@ -254,29 +265,21 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
         : '<a class="fv-btn fv-btn--outline fv-btn--sm pub" href="/account#sign-in">Sign in</a>',
   );
 
-  // The same header as every other page (Home, Baku, the planner): logo, "What do you need?", the five menu items, then
-  // the bell, the traveller's avatar or "Sign in", and the phone menu, so nothing moves between pages.
-  html = html.replace(/<header class="bar fv-topbar" id="bar">([^]*?)<\/header>/, (_m, inner: string) => {
-    const logo = /<a class="home"[^]*?<\/a>/.exec(inner)?.[0] ?? '';
-    const bell = /<a [^>]*id="bell"[^]*?<\/a>/.exec(inner)?.[0].replace(' pub"', '"') ?? '';
-    const me = (/<a class="meb pub"[^]*?<\/a>|<a class="fv-btn fv-btn--outline fv-btn--sm pub" href="\/account#sign-in">Sign in<\/a>/.exec(inner)?.[0] ?? '')
-      .replace('class="meb pub"', 'class="meb"')
-      .replace('class="fv-btn fv-btn--outline fv-btn--sm pub"', 'class="fv-btn fv-btn--ghost fv-btn--sm wide"');
-    const menu = /<button class="fv-btn fv-btn--icon narrow pub"[^]*?<\/button>/.exec(inner)?.[0].replace(' pub"', '"') ?? '';
-    return (
-      `<header class="bar fv-topbar" id="bar">\n ${logo}\n` +
-      ` <a class="find" href="/"><svg class="fv-icon fv-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4 A6.5 6.5 0 1 1 10.5 17 A6.5 6.5 0 1 1 10.5 4 Z"/><path class="b" d="M15.3 15.3 L20 20"/></svg><span>What do you need?</span></a>\n` +
-      ` <nav aria-label="Main"><a href="/#places">Destinations</a><a href="/plan">Trip planner</a><a href="#community" data-nav aria-current="page">${SOCIAL}</a><a href="/account#trips">My trips</a><a href="/account#partners">Partner with us</a></nav>\n` +
-      ` <div class="fv-topbar__end">${bell}${me}${menu}</div>\n</header>`
-    );
-  });
-  // The header's layout as on the other pages (their bundle's rules; this page's own stylesheet drew it differently).
+  // The approved Lobby look (Del, 2027-01-01) carries the site's own header; the design opens Home in a new tab as a
+  // preview, the site in the same one.
+  // Lobby is shared by every place (Del 2027-01-01: "not only Baku"): the stage shows a different town on each visit,
+  // named in its corner. The photos are the design's own, credited in the footer.
+  const town = STAGE_TOWNS[Math.floor(Math.random() * STAGE_TOWNS.length)]!;
   html = html.replace(
-    '</head>',
-    '<style>.bar{padding:0 20px}.bar .find,.bar .wide{display:none}.bar a.home{margin-right:0}.bar nav+.fv-topbar__end{display:flex;align-items:center;justify-content:flex-end;gap:0;margin:0 -10px 0 auto}' +
-      '@media(min-width:1024px){.bar{gap:16px;height:60px;padding:0 44px}.bar a.home{margin-right:0}.bar nav{display:flex;align-items:center;gap:0;margin:0 0 0 auto}' +
-      '.bar nav a{padding:0 16px!important}.bar .wide{display:inline-flex}.bar nav+.fv-topbar__end{margin:0 -14px 0 12px;min-width:164px}}</style></head>',
+    /(<div class="hero" id="hero">\s*)<img src="\/assets\/community\/p\/[a-z-]+\.webp" alt="" width="16" height="9">/,
+    `$1<img src="/assets/community/p/${town.file}.webp" alt="" width="16" height="9" data-town="${town.file}"><span class="town">${town.name}</span>`,
   );
+  html = html.replace('</head>', '<style>.hero .town{position:absolute;z-index:2;right:max(20px,calc(50% - 600px));top:72px;color:#fff;font-size:12px;font-weight:600;opacity:.85;text-shadow:0 1px 2px #0008}@media(max-width:759px){.hero .town{display:none}}</style></head>');
+  // Signed out, the other pages show no bell either.
+  html = html.replace(/<header class="bar fv-topbar" id="bar">([^]*?)<\/header>/, (m) => {
+    const h = m.replace(/ target="_blank" rel="noopener"/g, '');
+    return who ? h : h.replace(/<a ([^>]*id="bell")/, '<a hidden style="display:none" $1');
+  });
 
   // The design's scripts read names and follower counts from window.R2R.people, keyed by the screen slot.
   const peopleData: Record<string, { n: string; fol: number }> = {};
@@ -301,7 +304,7 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
 
   // What the traveller has done, as the design's scripts keep it in the browser, taken from the server on every load.
   const state = {
-    v1: { follow: Object.fromEntries([...people.values()].filter((p) => follows.has(p.userId)).map((p) => [p.handle, 1])), blocked: [] as string[] },
+    v1: { follow: Object.fromEntries([...people.values()].filter((p) => follows.has(p.userId)).map((p) => [p.handle, 1])), blocked: [] as string[], ok: Boolean(profile?.idCheckedAt) },
     v2: {
       like: Object.fromEntries([...extra.values(), ...stories.items].filter((c) => c.likedByMe).map((c) => [c.post.id, 1])),
       save: Object.fromEntries([...extra.values()].filter((c) => c.savedByMe).map((c) => [c.post.id, 1])),
@@ -312,7 +315,7 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
     handle: profile?.handle ?? null,
     blockedHandles: who ? (await handles(db, await iBlocked(db, who.id))) : [],
   };
-  const head = `<script>window.R2R_LIVE=${safeJson(state)};(function(s){try{var a=JSON.parse(localStorage.getItem('r2r-social-v1')||'{}'),b=JSON.parse(localStorage.getItem('r2r-social-v2')||'{}');a.follow=s.v1.follow;a.blocked=[];b.like=s.v2.like;b.save=s.v2.save;b.story=s.v2.story;b.cm={};b.posted=null;b.dm={sofia:'no'};b.sent={};localStorage.setItem('r2r-social-v1',JSON.stringify(a));localStorage.setItem('r2r-social-v2',JSON.stringify(b))}catch(e){}})(window.R2R_LIVE)</script>`;
+  const head = `<script>window.R2R_LIVE=${safeJson(state)};(function(s){try{var a=JSON.parse(localStorage.getItem('r2r-social-v1')||'{}'),b=JSON.parse(localStorage.getItem('r2r-social-v2')||'{}');a.follow=s.v1.follow;a.blocked=[];a.ok=s.v1.ok;b.like=s.v2.like;b.save=s.v2.save;b.story=s.v2.story;b.cm={};b.posted=null;b.dm={sofia:'no'};b.sent={};localStorage.setItem('r2r-social-v1',JSON.stringify(a));localStorage.setItem('r2r-social-v2',JSON.stringify(b))}catch(e){}})(window.R2R_LIVE)</script>`;
   const at = html.indexOf('</head>');
   html = html.slice(0, at) + head + html.slice(at);
 

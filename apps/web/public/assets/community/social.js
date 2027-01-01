@@ -53,7 +53,7 @@
     $$('#fol-list>li').forEach(function (li) { var on = !!S.follow[li.dataset.by]; li.hidden = !on; any = any || on; });
     $('#fol-list').hidden = !any; $('#fol-none').hidden = any;
     /* identity */
-    $$('.fv-avatar[data-c="1"]').forEach(function (a) { if (a.textContent.trim().indexOf('AW') === 0 && S.ok && !$('.fv-avatar__ok', a)) a.insertAdjacentHTML('beforeend', '<span class="fv-avatar__ok" title="Identity checked">' + CHECK + '</span>'); });
+    $$('.fv-avatar[data-p=anna]').forEach(function (a) { if (S.ok && !$('.fv-avatar__ok', a)) a.insertAdjacentHTML('beforeend', '<span class="fv-avatar__ok" title="Identity checked">' + CHECK + '</span>'); });
     var bd = $('#me .badges a[href="#verify"]'); if (bd && S.ok) bd.outerHTML = '<span class="fv-badge fv-badge--success">' + CHECK + 'Identity checked</span>';
     /* own rides */
     $$('[data-mine]').forEach(function (li) {
@@ -83,7 +83,7 @@
     $$('#chat .mine-msg').forEach(function (x) { x.remove(); });
     S.chat.forEach(function (m) { addMsg(m, true); });
   }
-  function addMsg(text, mine) { var d = D.createElement('div'); d.className = 'fv-msg' + (mine ? ' fv-msg--user mine-msg' : ' mine-msg'); d.innerHTML = (mine ? '' : '<span class="fv-avatar fv-avatar--sm" data-c="4" aria-hidden="true">SL</span>') + '<div class="fv-msg__body">' + esc(text) + '</div>'; $('#chat').appendChild(d); }
+  function addMsg(text, mine) { var d = D.createElement('div'); d.className = 'fv-msg' + (mine ? ' fv-msg--user mine-msg' : ' mine-msg'); d.innerHTML = (mine ? '' : '<span class="fv-avatar fv-avatar--sm" data-c="4" aria-hidden="true"><img src="/assets/community/p/av-sofia.webp" alt=""></span>') + '<div class="fv-msg__body">' + esc(text) + '</div>'; $('#chat').appendChild(d); }
 
   /* an empty state for requests, with a way to see a sample in the preview */
   $('#rq-in').insertAdjacentHTML('beforeend', '<div class="fv-empty" id="rq-in-none" style="padding-inline:0"><svg class="way" viewBox="0 0 150 44" aria-hidden="true"><path d="M6 36 C40 36 50 8 84 8 S130 30 144 12"/></svg><b class="h3">Nobody has asked yet</b><p>When you share a ride, requests to join it show up here.</p><a class="fv-btn fv-btn--outline fv-btn--sm" href="#open-my-gabala">Share a ride</a><button class="fv-link" type="button" data-sample-req>In this preview: show a sample request</button></div>');
