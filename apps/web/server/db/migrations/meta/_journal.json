@@ -225,6 +225,13 @@
       "when": 1798762667577,
       "tag": "0031_ride_now",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798792395018,
+      "tag": "0032_hotel_wishes",
+      "breakpoints": true
     }
   ]
 }

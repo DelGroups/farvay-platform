@@ -2,7 +2,8 @@
  * Connects the approved hotel page to Ride2Room's booking API (ADR 0006, ADR 0007).
  *
  * The page keeps its look and screens. This script adds the real step where the design has it:
- *   - "Ask for a better price" (#fask)       -> the same stay is sent to those hotels
+ *   - "Ask for a better price" (#fask)       -> the same stay is sent to those hotels, with the filters as wishes
+ *   - a "Room size" filter after "Beds"      -> part of the wishes (ADR 0033; serve-time addition to the approved page)
  *   - opening the payment step (#pay)        -> the room is booked at the shown price (or the lower one)
  *   - "The payment goes through / fails",
  *     "The card is fine / does not work"     -> the test payment gateway settles it
@@ -178,7 +179,7 @@
           const r = await call(
             'POST',
             '/api/v1/hotels/price-requests',
-            { stay: stay(), items: S.ask.l.map((q) => ({ hotelId: q.id, room: q.room, rate: q.k })) },
+            { stay: stay(), items: S.ask.l.map((q) => ({ hotelId: q.id, room: q.room, rate: q.k })), ...(wants() ? { wants: wants() } : {}) },
             key(),
           );
           L.ask = r.id;
@@ -190,6 +191,110 @@
     },
     true,
   );
+
+  /* ---------- wishes sent with the request, and the room size filter (ADR 0033) ---------- */
+  // The hotels see what the traveller chose in the filters: stars, room size, beds, breakfast, free cancellation,
+  // sea view, facilities and areas. Only what was chosen is sent.
+  function wants() {
+    const f = S.f || {};
+    const w = {};
+    if (f.st?.length) w.stars = f.st.map(Number);
+    if (L.size) w.minRoomM2 = L.size;
+    if (f.bed === 'big' || f.bed === 'twin') w.beds = f.bed;
+    if (f.meal) w.breakfast = true;
+    if (f.cancel || f.desk) w.freeCancellation = true;
+    if (f.sea) w.seaView = true;
+    if (f.fac?.length) w.facilities = [...f.fac];
+    if (f.ar?.length) w.areas = [...f.ar];
+    return Object.keys(w).length ? w : null;
+  }
+
+  // Room size: a filter like the page's own, placed after "Beds". Each room's size is the page's ROOMS[stars][i][4].
+  const SIZES = [20, 25, 30, 40];
+  if (typeof L.size !== 'number' || !SIZES.includes(L.size)) L.size = 0;
+  const sizeOk = (r) => !L.size || r[4] >= L.size;
+  if (typeof best === 'function' && typeof ROOMS !== 'undefined' && typeof rates === 'function' && typeof fits === 'function') {
+    // The page's best(), with the room size wish added: the cheapest room that fits everyone and every filter.
+    best = function (h, f = S.f) {
+      let b = null;
+      for (const r of ROOMS[h.st])
+        if (sizeOk(r) && fits(r) && (!f.bed || (f.bed === 'twin') === (r[0] === 'twin')))
+          for (const o of rates(h, r)) if ((!f.meal || o.meal) && (!(f.cancel || f.desk) || o.cancel) && (!b || o.p < b.p)) b = { ...o, r };
+      return b;
+    };
+  }
+  const countAt = (v) => {
+    const was = L.size;
+    L.size = v;
+    try {
+      return typeof found === 'function' ? found().length : 0;
+    } finally {
+      L.size = was;
+    }
+  };
+  function sizeBox() {
+    const box = document.getElementById('filters');
+    if (!box || typeof found !== 'function') return;
+    let fs = document.getElementById('live-size');
+    if (!fs) {
+      fs = document.createElement('fieldset');
+      fs.className = 'fg';
+      fs.id = 'live-size';
+      const beds = [...box.querySelectorAll('fieldset')].find((x) => x.querySelector('[data-f="bed"]'));
+      if (beds) beds.after(fs);
+      else box.append(fs);
+    }
+    const opt = (v, text, n) =>
+      `<label class="fo"><input type="radio" name="f-size" value="${v}" data-live-size${L.size === v ? ' checked' : ''}><span>${text}</span>${n === null ? '' : `<em>${n}</em>`}</label>`;
+    fs.innerHTML =
+      '<legend>Room size</legend>' + SIZES.map((v) => opt(v, `${v} m² or more`, countAt(v))).join('') + opt(0, 'Any size', null);
+  }
+  function sizeTexts() {
+    if (!L.size) return;
+    const fb = document.querySelector('[data-t="fbtn"]');
+    if (fb) {
+      const m = /\((\d+)\)/.exec(fb.textContent || '');
+      fb.textContent = `Filters (${m ? Number(m[1]) + 1 : 1})`;
+    }
+    const sum = document.querySelector('[data-t="asksum"]');
+    if (sum && !/filters you chose/.test(sum.textContent || '')) sum.textContent = (sum.textContent || '').replace(/\. They don/, ', and the filters you chose. They don');
+  }
+  if (typeof all === 'function') {
+    const pageAll = all;
+    all = function (...a) {
+      const r = pageAll.apply(this, a);
+      sizeBox();
+      sizeTexts();
+      return r;
+    };
+    if (typeof ACT.clear === 'function') {
+      const clear = ACT.clear;
+      ACT.clear = function (...a) {
+        L.size = 0;
+        keep();
+        return clear.apply(this, a);
+      };
+    }
+    addEventListener('change', (e) => {
+      const i = e.target;
+      if (!(i instanceof HTMLInputElement) || !i.hasAttribute('data-live-size')) return;
+      L.size = Number(i.value) || 0;
+      keep();
+      try {
+        boxed = null;
+      } catch {
+        /* the page has no map box */
+      }
+      all();
+      try {
+        if (mapOn) M.fit(found());
+      } catch {
+        /* no map */
+      }
+      document.querySelector(`#live-size input[value="${L.size}"]`)?.focus();
+    });
+    all();
+  }
 
   async function lowerPrice(hotelId) {
     for (let i = 0; i < 30; i++) {

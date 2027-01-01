@@ -24,6 +24,7 @@ import { newId, newRef } from '../ids';
 import { getSetting } from '../settings';
 import { airportCar, bookHotelRide, cancelHotelRide, carFreeUntil, FLIGHT, rideUnderWay } from '../transfers/hotel-ride';
 import { LuggageInput } from '../transfers/service';
+import { cleanWants, describeWants, hotelFits, rateFits, roomFits, Wants } from './wants';
 
 /*
  * Hotels, by the approved hotel rules (Booking.com's rules, Del 2026-12-25):
@@ -539,16 +540,33 @@ export const PriceRequestInput = z
       .min(1)
       .max(20)
       .optional(),
+    /**
+     * Optional wishes (ADR 0033): star levels, room size, beds, breakfast, free cancellation, sea view, facilities,
+     * areas. Without hotelIds or items, the request goes to every hotel that can meet them, each quoting its
+     * cheapest room that fits. Hotels see the wishes in their panel.
+     */
+    wants: Wants.optional(),
   })
   .strict();
 
 export async function createPriceRequest(db: Db, userId: string, input: z.infer<typeof PriceRequestInput>, now = new Date()) {
   const s = input.stay;
   const pick = new Map(input.items?.map((i) => [i.hotelId, i]));
-  const list = HOTELS.filter((h) =>
-    input.items ? pick.has(h.id) : input.hotelIds ? input.hotelIds.includes(h.id) : !input.area || h.area === input.area,
+  const wants = cleanWants(input.wants);
+  // A hotel asked by name is asked even if it misses a wish; a hotel found by the wishes must meet them all.
+  const chosen = HOTELS.filter((h) =>
+    input.items ? pick.has(h.id) : input.hotelIds ? input.hotelIds.includes(h.id) : (!input.area || h.area === input.area) && hotelFits(h, wants),
   );
-  if (!list.length) throw new ApiError(422, 'no_hotels', 'None of these hotels is on Ride2Room.');
+  if (!chosen.length)
+    throw new ApiError(422, 'no_hotels', wants ? 'No hotel on Ride2Room meets all of these wishes. Try with fewer.' : 'None of these hotels is on Ride2Room.');
+  const bestFor = (h: Hotel) => {
+    const all = quotes(h, s, now);
+    const want = pick.get(h.id);
+    if (want) return all.find((x) => x.room.id === want.room && x.rate.kind === want.rate);
+    return cheapest(all.filter((x) => roomFits(x.room, wants) && rateFits(x.rate, wants))) ?? (input.hotelIds ? cheapest(all) : null);
+  };
+  const list = chosen.filter((h) => bestFor(h));
+  if (!list.length) throw new ApiError(422, 'no_hotels', 'No room on Ride2Room meets all of these wishes for this stay. Try with fewer.');
   const holdHours = await getSetting<number>(db, 'hotel.better_price_hold_hours');
   const sample = await getSetting<boolean>(db, 'hotel.sample_answers');
   // A hotel whose company has joined answers in its own panel (ADR 0014); no sample answer stands in for it.
@@ -557,13 +575,11 @@ export async function createPriceRequest(db: Db, userId: string, input: z.infer<
     const id = newId();
     const [r] = await tx
       .insert(priceRequest)
-      .values({ id, customerId: userId, checkIn: s.checkIn, checkOut: s.checkOut, adults: s.adults, childAges: s.childAges, rooms: s.rooms })
+      .values({ id, customerId: userId, checkIn: s.checkIn, checkOut: s.checkOut, adults: s.adults, childAges: s.childAges, rooms: s.rooms, wants })
       .returning();
-    await record(tx, 'price_request', id, 'price_request.sent', actor(userId), { hotels: list.map((h) => h.id) });
+    await record(tx, 'price_request', id, 'price_request.sent', actor(userId), { hotels: list.map((h) => h.id), wants });
     for (const h of list) {
-      const all = quotes(h, s, now);
-      const want = pick.get(h.id);
-      const best = want ? all.find((x) => x.room.id === want.room && x.rate.kind === want.rate) : cheapest(all);
+      const best = bestFor(h);
       if (!best) continue;
       const [k, sec] = sample && !joined.has(h.id) ? (SAMPLE_PRICE_ANSWERS[h.id] ?? [0, 60]) : [0, 2 * 3600];
       const answerAt = new Date(now.getTime() + sec * 1000);
@@ -607,6 +623,8 @@ export async function getPriceRequest(db: Db, userId: string, id: string, now = 
   return {
     id: r.id,
     stay: { checkIn: r.checkIn, checkOut: r.checkOut, adults: r.adults, childAges: r.childAges, rooms: r.rooms },
+    wants: r.wants,
+    wishes: describeWants(r.wants),
     stillWaiting: answers.filter((a) => a.status === 'waiting').length,
     answers: answers.sort((a, b) => (a.total ?? Infinity) - (b.total ?? Infinity)),
   };

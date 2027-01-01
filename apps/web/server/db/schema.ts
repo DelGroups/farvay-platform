@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { boolean, customType, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { Luggage } from '@/lib/transfers';
+import type { Wants } from '../hotels/wants';
 
 const id = () => text('id').primaryKey();
 const created = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -287,6 +288,8 @@ export const priceRequest = pgTable('price_request', {
   adults: integer('adults').notNull(),
   childAges: jsonb('child_ages').$type<number[]>().notNull(),
   rooms: integer('rooms').notNull(),
+  /** The traveller's optional wishes (ADR 0033): stars, room size, beds, breakfast, facilities...; null: none. */
+  wants: jsonb('wants').$type<Wants>(),
   createdAt: created(),
 });
 

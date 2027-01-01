@@ -30,6 +30,8 @@ A hotel in Baku costs from 70 AZN a night for two people. Book at the price you 
 
 `Ask for a better price` sends the same dates and filters to the hotels in the list, or to one hotel. They answer with a lower price for the same room, or not. Free, no duty to take it. The prices shown stay open to book.
 
+You can say what you want, all optional: star levels, the smallest room size (20, 25, 30 or 40 m²), one large bed or two single beds, breakfast, free cancellation, sea view, facilities and part of the city. On the page these are the filters; the hotels see them, never your name or email. Agents: `POST /api/v1/hotels/price-requests` with `{ stay, wants: { stars: [4, 5], minRoomM2: 30, beds: "big", breakfast: true } }` asks every hotel that meets all the wishes (see `/openapi.json`).
+
 ## Good to know
 
 ### Can I book straight away?
