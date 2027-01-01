@@ -21,7 +21,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Explore' }} />
       <Tabs.Screen name="map" options={{ title: 'Map' }} />
       <Tabs.Screen name="chista" options={{ title: 'Chista' }} />
-      <Tabs.Screen name="community" options={{ title: 'Community' }} />
+      <Tabs.Screen name="community" options={{ title: 'Lobby' }} />
       <Tabs.Screen name="trips" options={{ title: 'Trips' }} />
     </Tabs>
   );
