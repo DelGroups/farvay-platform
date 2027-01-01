@@ -1,5 +1,6 @@
 import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { isPasswordCompromised } from 'better-auth/plugins';
 import { and, count, eq, gt, isNull, lt } from 'drizzle-orm';
 import type { Db } from '../db';
 import { partnerMember, provider, session, signInTry, staffMember } from '../db/schema';
@@ -33,8 +34,12 @@ const PATHS = new Set([
   '/reset-password',
   '/forget-password/email-otp',
   '/sign-up/email',
+  // Would let anyone holding a member's session guess the password without the per-email count.
+  '/verify-password',
+  '/reset-password/:token',
+  '/send-verification-email',
 ]);
-const CLOSED = new Set(['/change-password', '/request-password-reset', '/reset-password', '/forget-password/email-otp', '/sign-up/email']);
+const CLOSED = new Set(['/change-password', '/request-password-reset', '/reset-password', '/forget-password/email-otp', '/sign-up/email', '/verify-password', '/reset-password/:token', '/send-verification-email']);
 
 const wrong = () => new APIError('UNAUTHORIZED', { message: 'That email and password don’t match.', code: 'INVALID_EMAIL_OR_PASSWORD' });
 const waitNow = () => new APIError('TOO_MANY_REQUESTS', { message: 'Too many tries with this email. Wait 15 minutes, or sign in with a code by email.', code: 'too_many_tries' });
@@ -72,6 +77,24 @@ async function note(db: Db, email: string, kind: string) {
   await db.delete(signInTry).where(lt(signInTry.at, new Date(Date.now() - 864e5)));
 }
 
+/**
+ * A new password found in known leaks is refused (only 5 characters of its SHA-1 leave the server). If the leak service
+ * does not answer, the password is accepted and the miss is logged: an outage elsewhere must not block resets, and the
+ * 12-character minimum still holds. PASSWORD_LEAK_CHECK=0 skips it (tests only).
+ */
+async function refuseLeaked(body: unknown) {
+  if (process.env.PASSWORD_LEAK_CHECK === '0') return;
+  const pw = body && typeof body === 'object' && 'password' in body ? (body as { password: unknown }).password : '';
+  if (typeof pw !== 'string' || !pw) return;
+  let leaked = false;
+  try {
+    leaked = await isPasswordCompromised(pw);
+  } catch {
+    console.warn('[auth] leaked-password check did not answer; the new password was accepted without it');
+  }
+  if (leaked) throw new APIError('BAD_REQUEST', { message: 'This password is in a list of leaked passwords. Choose another one.', code: 'PASSWORD_COMPROMISED' });
+}
+
 type Ctx = {
   path: string;
   body: unknown;
@@ -79,6 +102,7 @@ type Ctx = {
   context: {
     newSession?: unknown;
     returned?: unknown;
+    password: { hash: (p: string) => Promise<string> };
     internalAdapter: {
       findUserByEmail: (e: string) => Promise<unknown>;
       createUser: (u: { email: string; name: string; emailVerified: boolean }) => Promise<unknown>;
@@ -93,15 +117,17 @@ export function partnerPasswords(db: Db, sampleOnly: () => boolean): BetterAuthP
     hooks: {
       before: [
         {
-          matcher: (ctx) => PATHS.has(ctx.path ?? ''),
+          matcher: (ctx) => PATHS.has(ctx.path ?? '') || (ctx.path ?? '').startsWith('/reset-password/'),
           handler: createAuthMiddleware(async (raw) => {
             const ctx = raw as unknown as Ctx;
-            if (CLOSED.has(ctx.path)) throw new APIError('NOT_FOUND', { message: 'Not found', code: 'not_found' });
+            if (CLOSED.has(ctx.path) || ctx.path.startsWith('/reset-password/')) throw new APIError('NOT_FOUND', { message: 'Not found', code: 'not_found' });
             const email = emailOf(ctx.body);
             if (ctx.path === '/sign-in/email') {
               if ((await tries(db, email, 'wrong_password', WRONG_WINDOW_MIN)) >= WRONG_MAX) throw waitNow();
               if (!(await may(email))) {
                 if (email) await note(db, email, 'wrong_password');
+                // As slow as a real password check, so the answer time does not tell which emails have a company.
+                await ctx.context.password.hash('not-a-real-password-check');
                 throw wrong();
               }
               return;
@@ -116,8 +142,10 @@ export function partnerPasswords(db: Db, sampleOnly: () => boolean): BetterAuthP
                 await ctx.context.internalAdapter.createUser({ email, name: email.split('@')[0] ?? '', emailVerified: false });
               return;
             }
-            if (ctx.path === '/email-otp/reset-password' && !(await may(email)))
-              throw new APIError('BAD_REQUEST', { message: 'Those numbers are not right.', code: 'INVALID_OTP' });
+            if (ctx.path === '/email-otp/reset-password') {
+              if (!(await may(email))) throw new APIError('BAD_REQUEST', { message: 'Those numbers are not right.', code: 'INVALID_OTP' });
+              await refuseLeaked(ctx.body);
+            }
           }),
         },
       ],

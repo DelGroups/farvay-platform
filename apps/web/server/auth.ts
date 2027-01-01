@@ -1,6 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { anonymous, bearer, emailOTP, haveIBeenPwned } from 'better-auth/plugins';
+import { anonymous, bearer, emailOTP } from 'better-auth/plugins';
 import { afterDeviceCheck, deviceGate, devicePlugin } from './admin/devices';
 import { authBaseURL } from './base-url';
 import { getDb, schema } from './db';
@@ -57,8 +57,6 @@ async function build() {
     plugins: [
       bearer(),
       partnerPasswords(db, sandboxCodes),
-      // A new password that appears in known leaks is refused (only 5 characters of its SHA-1 leave the server).
-      ...(process.env.PASSWORD_LEAK_CHECK === '0' ? [] : [haveIBeenPwned({ paths: ['/email-otp/reset-password'] })]),
       devicePlugin(db),
       // Guest path to payment (agent-friendly SOP): book without an email code; sign in later and it all joins the account.
       anonymous({

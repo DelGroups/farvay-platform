@@ -41,7 +41,7 @@ test('people who are not company members get the same answers and never a passwo
     expect((await r.json()).code).toBe('INVALID_EMAIL_OR_PASSWORD');
   }
   // no open sign-up, no password change or link reset beside the emailed numbers
-  for (const path of ['/api/auth/sign-up/email', '/api/auth/change-password', '/api/auth/request-password-reset', '/api/auth/reset-password'])
+  for (const path of ['/api/auth/sign-up/email', '/api/auth/change-password', '/api/auth/verify-password', '/api/auth/send-verification-email', '/api/auth/request-password-reset', '/api/auth/reset-password'])
     expect((await c.post(path, { data: { email: 'stranger@example.com', password: PW, name: 'x', newPassword: PW, currentPassword: PW } })).status()).toBe(404);
 });
 
