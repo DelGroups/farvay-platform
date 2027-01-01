@@ -1,8 +1,8 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { z } from 'zod';
 import type { Db } from '../db';
-import { carPhoto, partnerCar, provider } from '../db/schema';
+import { carPhoto, offer, partnerCar, provider, transferRequest } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { newId } from '../ids';
@@ -229,4 +229,43 @@ export async function dropPapers(db: Db, carId: string) {
   const rows = await db.select().from(carPhoto).where(and(eq(carPhoto.carId, carId), eq(carPhoto.shot, PAPERS)));
   const store = fileStore(db);
   for (const r of rows) await store.remove(r.fileKey);
+}
+
+/* ---------- The traveller's view of an offer's car (ADR 0048) ---------- */
+
+/** What a traveller may see: outside and inside, never the charger close-up or the car papers. */
+const FOR_TRAVELLERS = new Set([0, 1, 2, 3, 4, 5, 6]);
+
+/**
+ * The checked photos of the cars behind these offers: only a car the team marked ready, only photos the team passed,
+ * only outside and inside shots. Each link works only for the traveller whose request the offer answers.
+ */
+export async function offerCarPhotos(db: Db, offers: { id: string; carId: string | null }[]) {
+  const carIds = [...new Set(offers.map((o) => o.carId).filter((x): x is string => !!x))];
+  const out = new Map<string, { name: string; url: string; width: number; height: number }[]>();
+  if (!carIds.length) return out;
+  const ready = new Set((await db.select({ id: partnerCar.id }).from(partnerCar).where(and(inArray(partnerCar.id, carIds), eq(partnerCar.status, 'ready')))).map((c) => c.id));
+  const rows = (await newest(db, [...ready])).filter((r) => r.verdict === 'ok' && FOR_TRAVELLERS.has(r.shot)).sort((a, b) => a.shot - b.shot);
+  for (const o of offers)
+    if (o.carId && ready.has(o.carId))
+      out.set(
+        o.id,
+        rows.filter((r) => r.carId === o.carId).map((r) => ({ name: SHOTS[r.shot]!, url: `/api/v1/transfers/offers/${o.id}/photos/${r.id}`, width: r.width, height: r.height })),
+      );
+  return out;
+}
+
+/** One photo of an offer's car, for the traveller whose request it answers; anything else is "not found". */
+export async function offerPhotoFile(db: Db, userId: string, offerId: string, photoId: string, now = new Date()) {
+  const [o] = await db
+    .select({ id: offer.id, carId: offer.carId })
+    .from(offer)
+    .innerJoin(transferRequest, eq(transferRequest.id, offer.requestId))
+    .where(and(eq(offer.id, offerId), eq(transferRequest.customerId, userId), lte(offer.visibleAt, now)));
+  if (!o || !o.carId) throw notFound('photo');
+  const shown = (await offerCarPhotos(db, [o])).get(o.id) ?? [];
+  if (!shown.some((x) => x.url.endsWith(`/${photoId}`))) throw notFound('photo');
+  const [r] = await db.select().from(carPhoto).where(and(eq(carPhoto.id, photoId), eq(carPhoto.carId, o.carId)));
+  if (!r) throw notFound('photo');
+  return file(db, r.fileKey);
 }

@@ -204,6 +204,8 @@
       n: o.company.reviews || 0,
       model: (o.car && o.car.model && plainText(o.car.model)) || 'A car of this class',
       price: o.total,
+      // The company's own listed car, checked by the team (ADR 0048): only its real photos, never the sample gallery.
+      photos: (o.car && Array.isArray(o.car.photos) ? o.car.photos : []).filter((x) => /^\/api\/v1\/transfers\/offers\/[\w-]+\/photos\/[\w-]+$/.test(x.url)),
     };
   }
   if (designOffers && designSorted) {
@@ -244,11 +246,27 @@
       let h = designOfs.apply(this, a);
       if (!svOn()) return h;
       h = h.replace(/<li class="of more">[\s\S]*?<\/li>/, '');
-      // A real company's car has no photos on the site yet: no sample gallery under its offer.
-      for (const o of offers().filter((x) => x.plain)) h = h.replace(new RegExp(`<button class="ph16" type="button" data-gal="${o.id}"[\\s\\S]*?</button>`), '');
+      // A real company's car shows only its own checked photos (ADR 0048); without them, no gallery under its offer.
+      for (const o of offers().filter((x) => x.plain)) {
+        const own = (o.photos || []).slice(0, 2);
+        const real = own.length
+          ? `<button class="ph16" type="button" data-gal="${o.id}" aria-label="Photos of the car from ${o.co}">${own.map((x) => `<img src="${x.url}" width="240" height="180" loading="lazy" alt="">`).join('')}</button>`
+          : '';
+        h = h.replace(new RegExp(`<button class="ph16" type="button" data-gal="${o.id}"[\\s\\S]*?</button>`), real);
+      }
       if (SV.stillComing && !(typeof ended === 'function' && ended()))
         h += '<li class="of more"><span class="fv-typing" aria-hidden="true"><i></i><i></i><i></i></span>Drivers are still answering</li>';
       return h;
+    };
+    const designOut = LIST.out18;
+    // The offer page's big pictures: the company's own checked photos when it named a listed car (ADR 0048).
+    LIST.out18 = function (...a) {
+      const o = svOn() ? cur() : null;
+      if (!o || !o.plain || !(o.photos || []).length) return designOut.apply(this, a);
+      return o.photos
+        .slice(0, 2)
+        .map((x) => `<button type="button" data-gal="cur"><img loading="lazy" src="${x.url}" width="${Number(x.width) || 900}" height="${Number(x.height) || 675}" alt="${esc(x.name)}, ${esc(o.model)}"><span>${esc(x.name)}</span></button>`)
+        .join('');
     };
     const designRev = LIST.rev18;
     LIST.rev18 = function (...a) {
@@ -264,6 +282,22 @@
       if (svOn() && !SV.list.length) return ''; // nothing to compare until an offer comes
       const h = designCmp.apply(this, a);
       return svOn() ? h.replace(/<td>0, null% on time<\/td>/g, '<td>New on Ride2Room</td>') : h;
+    };
+  }
+  if (typeof gallery === 'function') {
+    const designGallery = gallery;
+    // eslint-disable-next-line no-global-assign
+    gallery = function (id) {
+      const o = svOn() ? (id === 'cur' ? cur() : [cur(), ...offers()].find((x) => x && x.id === id)) : null;
+      if (!o || !o.plain) return designGallery.apply(this, [id]);
+      const g = $('#gal');
+      if (!g || !(o.photos || []).length) return;
+      $('#galT').textContent = `The car, ${o.co}`;
+      $('#galB').innerHTML =
+        o.photos.map((x) => `<figure><img src="${x.url}" width="${Number(x.width) || 900}" height="${Number(x.height) || 675}" loading="lazy" alt="${esc(x.name)}, ${esc(o.model)}"><figcaption>${esc(x.name)}</figcaption></figure>`).join('') +
+        '<p class="mu">Photos from the company, checked by Ride2Room.</p>';
+      g.showModal();
+      $('#galB').scrollTop = 0;
     };
   }
   if (typeof T === 'function') {

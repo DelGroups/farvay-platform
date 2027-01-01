@@ -15,6 +15,7 @@ import { record } from '../events';
 import { newId, newRef } from '../ids';
 import { getSetting } from '../settings';
 import { forgetPosition } from '../partner/position';
+import { offerCarPhotos } from '../partner/photos';
 import { travellerRide } from '../partner/ride';
 
 /* ---------- Input ---------- */
@@ -199,7 +200,7 @@ export function requestView(r: typeof transferRequest.$inferSelect) {
   };
 }
 
-export function offerView(o: typeof offer.$inferSelect, p: typeof provider.$inferSelect) {
+export function offerView(o: typeof offer.$inferSelect, p: typeof provider.$inferSelect, photos: { name: string; url: string; width: number; height: number }[] = []) {
   return {
     id: o.id,
     status: o.status,
@@ -207,7 +208,8 @@ export function offerView(o: typeof offer.$inferSelect, p: typeof provider.$infe
     total: o.totalMinor / 100,
     currency: o.currency,
     priceIsFor: 'whole car, all fees included',
-    car: { model: o.carModel, year: o.carYear },
+    /** photos: the car's checked photos (ADR 0048), empty when the company did not name a listed car. */
+    car: { model: o.carModel, year: o.carYear, photos },
     freeWaitMinutes: o.freeWaitMinutes,
     payOnSite: o.payOnSite,
     freeCancelUntil: o.freeCancelUntil.toISOString(),
@@ -395,9 +397,10 @@ export async function listOffers(db: Db, userId: string, requestId: string, now 
     .where(and(eq(offer.requestId, r.id), lte(offer.visibleAt, now), isNull(offer.wayOfferId)))
     .orderBy(asc(offer.totalMinor));
   const all = await db.select({ id: offer.id }).from(offer).where(eq(offer.requestId, r.id));
+  const photos = await offerCarPhotos(db, rows.map(({ o }) => o));
   return {
     request: r,
-    offers: rows.map(({ o, p }) => ({ ...offerView(o, p), status: o.expiresAt <= now && o.status === 'active' ? 'expired' : o.status })),
+    offers: rows.map(({ o, p }) => ({ ...offerView(o, p, photos.get(o.id)), status: o.expiresAt <= now && o.status === 'active' ? 'expired' : o.status })),
     stillComing: now < r.offersCloseAt && rows.length < all.length,
   };
 }

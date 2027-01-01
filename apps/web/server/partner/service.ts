@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, gt, inArray, isNull, like, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, like, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { findRoad, price, type CapacityTable, type CarType, type Level } from '@/lib/transfers';
 import { areaOf, loadRules, priceFromRules, readyCars } from './rules';
 import { plainTrip, tripName } from '@/lib/trip';
 import { sandboxCodes } from '../auth';
 import type { Db } from '../db';
-import { booking, event, offer, partnerApplication, partnerMember, provider, setting, transferRequest, user } from '../db/schema';
+import { booking, event, offer, partnerApplication, partnerCar, partnerMember, provider, setting, transferRequest, user } from '../db/schema';
 import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { ridesOf } from './ride';
@@ -187,6 +187,8 @@ export const OfferInput = z
     total: z.number().positive().max(100000),
     carModel: z.string().trim().min(2).max(60),
     carYear: z.number().int().min(2000).max(2100),
+    /** One of the company's own listed cars (ADR 0048): its model and year are used, and its checked photos show. */
+    carId: z.string().min(1).max(60).optional(),
     payOnSite: z.boolean().default(false),
     /** The driver ticks that they saw every piece of luggage by size and that it fits their car (Del, 2026-12-28). */
     luggageChecked: z.boolean().optional(),
@@ -202,6 +204,13 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
   // Made-up demo travellers' requests (ADR 0039) do not exist for real companies, as in their list.
   if (!r || (!p.company.sample && (await isDemoCustomer(db, r.customerId)))) throw notFound('request');
   if (r.status !== 'open' || r.offersCloseAt <= now) throw new ApiError(409, 'request_closed', 'This request is not taking offers any more.');
+  // A listed car: the price is for that car, so its own model and year count (and its photos show to the traveller).
+  if (input.carId) {
+    const [c] = await db.select().from(partnerCar).where(and(eq(partnerCar.id, input.carId), eq(partnerCar.providerId, p.company.id), ne(partnerCar.status, 'removed')));
+    if (!c) throw notFound('car');
+    if (c.car !== r.car) throw new ApiError(422, 'car_type_differs', `This request is for a ${r.car}.`);
+    input = { ...input, carModel: c.model.split(',')[0]!.trim().slice(0, 60), carYear: c.year };
+  }
   // The car must meet the level the traveller asked for (approved classes: Economy 2018+, Comfort 2021+, Premium 2024+).
   if (input.carYear < (LEVEL_YEAR[r.level] ?? 2018))
     throw new ApiError(422, 'car_too_old', `A ${r.level} ride needs a car from ${LEVEL_YEAR[r.level]} or newer.`);
@@ -283,7 +292,7 @@ export async function insertOffer(
   db: Db,
   r: typeof transferRequest.$inferSelect,
   providerId: string,
-  input: { total: number; carModel: string; carYear: number; payOnSite: boolean },
+  input: { total: number; carModel: string; carYear: number; payOnSite: boolean; carId?: string | null },
   by: string,
   now: Date,
   extra: Record<string, unknown> = {},
@@ -307,6 +316,7 @@ export async function insertOffer(
       currency: 'AZN',
       carModel: input.carModel,
       carYear: input.carYear,
+      carId: input.carId ?? null,
       freeWaitMinutes: freeWait,
       payOnSite: input.payOnSite,
       // Ride now: free to cancel for a few minutes only, then the driver is on the way (ADR 0032).
