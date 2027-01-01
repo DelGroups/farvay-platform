@@ -1,3 +1,4 @@
+import { cityClock } from '@/lib/destinations';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { capacityOf, CARS, findRoad, LEVELS, overCapacity, type CapacityTable, type CarType, type Level } from '@/lib/transfers';
@@ -106,7 +107,7 @@ export function ruledPrice(rules: Pick<AutoInput, 'low' | 'perKm'>, car: CarType
 
 /** Whether the rules are working at this moment (Baku time). */
 export function inHours(hours: AutoInput['hours'], now = new Date()) {
-  const h = new Date(now.getTime() + 4 * 3600e3).getUTCHours();
+  const h = cityClock(null, now).hour;
   const day = h >= 7 && h < 23;
   return hours === 'all' || (hours === 'day' ? day : !day);
 }

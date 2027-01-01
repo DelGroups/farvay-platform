@@ -1,3 +1,4 @@
+import { cityDay } from './destinations';
 /**
  * Hotels in Baku: SAMPLE DATA, the same hotels, rooms and prices the approved hotel pages show
  * (generated from the design's data.py). The page, the API and the markdown twin must always agree.
@@ -72,7 +73,7 @@ const dayMs = (d: string) => Date.parse(`${d}T00:00:00Z`);
 export const nightsOf = (checkIn: string, checkOut: string) => Math.round((dayMs(checkOut) - dayMs(checkIn)) / DAY);
 export const addDays = (d: string, n: number) => new Date(dayMs(d) + n * DAY).toISOString().slice(0, 10);
 /** Today in Baku (UTC+4), as YYYY-MM-DD. */
-export const bakuToday = (now = new Date()) => new Date(now.getTime() + 4 * 3600e3).toISOString().slice(0, 10);
+export const bakuToday = (now = new Date()) => cityDay(null, now);
 
 /** The last day to cancel for free: 2 days before arrival, if that is still ahead (the design's default; a hotel can change it). */
 export function lastFreeDay(checkIn: string, now = new Date()): string | null {
