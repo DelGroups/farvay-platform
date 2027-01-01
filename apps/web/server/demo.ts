@@ -296,6 +296,7 @@ export async function removeDemo(db: Db, before?: Date) {
       )
     : new Set<string>();
   const reqs = all.map((r) => r.id).filter((r) => !mixed.has(r));
+  if (mixed.size) console.warn(`demo: ${mixed.size} demo request(s) carry another company's offer and were kept; a person should look`);
   const ofs = reqs.length ? (await db.select({ id: offer.id }).from(offer).where(and(inArray(offer.requestId, reqs), eq(offer.providerId, DEMO_COMPANY)))).map((o) => o.id) : [];
   const bks = ofs.length ? (await db.select({ id: booking.id }).from(booking).where(inArray(booking.offerId, ofs))).map((b) => b.id) : [];
   const demoEvent = (entity: string, list: string[]) => and(eq(event.entity, entity), inArray(event.entityId, list), sql`${event.data}->>'demo' = 'true'`);
