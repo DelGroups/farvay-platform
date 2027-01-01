@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNull, like, or } from 'drizzle-orm';
 import { z } from 'zod';
-import { findRoad, price, type CarType, type Level } from '@/lib/transfers';
+import { findRoad, price, type CapacityTable, type CarType, type Level } from '@/lib/transfers';
+import { loadRules, priceFromRules, readyCars } from './rules';
 import { plainTrip, tripName } from '@/lib/trip';
 import { sandboxCodes } from '../auth';
 import type { Db } from '../db';
@@ -144,9 +145,18 @@ export async function openRequests(db: Db, p: Partner, now = new Date()) {
         .from(offer)
         .where(and(eq(offer.providerId, p.company.id), inArray(offer.requestId, rows.map((r) => r.id))))
     : [];
+  // The price the company's own rules put on each request, ready to send (ADR 0034). Worked out here, never in the page.
+  const set = await loadRules(db, p.company.id);
+  const cars = set.rules.length ? await readyCars(db, p.company.id) : [];
+  const cap = set.rules.length ? await getSetting<CapacityTable>(db, 'transfer.capacity').catch(() => null) : null;
   return rows.map((r) => {
     const o = mine.find((x) => x.requestId === r.id);
-    return { ...requestForPartner(r), myOffer: o ? offerForPartner(o, now) : null };
+    const d = cap ? priceFromRules(set, cars, r, cap, now) : null;
+    return {
+      ...requestForPartner(r),
+      myOffer: o ? offerForPartner(o, now) : null,
+      fromRules: d && !('skip' in d) ? { total: d.total, ruleId: d.ruleId, carId: d.car.id } : null,
+    };
   });
 }
 

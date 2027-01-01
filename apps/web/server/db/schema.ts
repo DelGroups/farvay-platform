@@ -557,6 +557,20 @@ export const autoPrice = pgTable('auto_price', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 });
 
+/**
+ * A transfer company's price rules and days off (partner panel "Prices", ADR 0034). One row per company: the rules are
+ * an ordered list, and the first rule that fits a request gives its price. Every save writes the whole list to the
+ * history (event price_rules.saved), so the row itself is only the current copy.
+ */
+export const priceRules = pgTable('price_rules', {
+  providerId: text('provider_id')
+    .primaryKey()
+    .references(() => provider.id),
+  rules: jsonb('rules').$type<unknown[]>().notNull(),
+  daysOff: jsonb('days_off').$type<{ day: string; label: string }[]>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+});
+
 /* ---------- A transfer company's own cars and drivers ---------- */
 
 /**
