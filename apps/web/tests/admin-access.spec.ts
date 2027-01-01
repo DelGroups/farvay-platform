@@ -53,8 +53,17 @@ test('an owner: code, then device; roles; backup codes; the last owner stays', a
   const after = (await (await owner.api.get('/api/v1/admin/changes')).json()).changes as { what: string; on: string }[];
   expect(after.length).toBe(log.length);
   expect(JSON.stringify(after)).not.toContain('first'); // the real team's owner is behind the test team's fence
+  // The AI agents page (ADR 0054): the real reader and limits, nothing from the design's samples.
+  const ag = await (await owner.api.get('/api/v1/admin/agents')).json();
+  expect(ag.chista.reader).toBe('standin');
+  expect(ag.chista.limits.readsPerDay).toBeGreaterThan(0);
+  expect(ag.support.built).toBe(false);
   const errors: string[] = [];
   owner.page.on('pageerror', (e) => errors.push(e.message));
+  await owner.page.goto('/admin#agents');
+  await expect(owner.page.locator('#main')).toContainText('Support agent');
+  await expect(owner.page.locator('#main')).toContainText('Not built yet');
+  await expect(owner.page.locator('#main')).not.toContainText('38 travellers');
   await owner.page.goto('/admin#changes');
   await expect(owner.page.locator('#main')).toContainText('Invited a team member');
   await expect(owner.page.locator('#main')).not.toContainText('FV-'); // the design's sample rows
@@ -88,6 +97,7 @@ test('a support person cannot manage the team', async ({ browser }) => {
     await sup.api.get('/api/v1/admin/staff'),
     await sup.api.post('/api/v1/admin/staff', { email: 'x@demo-admin.example', role: 'owner' }),
     await sup.api.get('/api/v1/admin/changes'), // the change log is for owners
+    await sup.api.get('/api/v1/admin/agents'), // so is the agents page
   ]) {
     expect(r.status()).toBe(403);
     expect(await code(r)).toBe('not_allowed');

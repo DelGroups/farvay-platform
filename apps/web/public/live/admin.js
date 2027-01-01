@@ -120,6 +120,7 @@
     if (me.role === 'owner' || me.role === 'money') await loadReports();
     await loadToday();
     if (me.role === 'owner') await loadChanges();
+    if (me.role === 'owner') await loadAgents();
     const want = (window.__farvayWant || '').replace(/^#/, '');
     window.__farvayWant = '';
     go(to || (want && !GATE.includes(viewOf('#' + want)) ? want : 'dashboard'));
@@ -670,6 +671,42 @@
         : none('Nothing yet', 'What the team does shows up here.'));
   }
 
+  /* ---------- AI agents: what really runs today (ADR 0054) ---------- */
+  let agentsData = null;
+  async function loadAgents() {
+    try {
+      agentsData = await call('GET', '/api/v1/admin/agents');
+    } catch {
+      agentsData = null;
+      return;
+    }
+    if (typeof V === 'undefined' || typeof h1 !== 'function') return;
+    const li = (a, b) => `<li><div><h3 class="t3">${esc(a)}</h3><p>${esc(b)}</p></div></li>`;
+    const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+    V.agents = () => {
+      const c = agentsData.chista;
+      const reader =
+        c.reader === 'claude'
+          ? `Reads travellers’ requests with Claude, inside the daily limits. Today: ${n(c.today.reads, 'request', 'requests')} from ${n(c.today.people, 'person', 'people')}, ${c.today.paid} of them by Claude.`
+          : `Reads travellers’ requests with written rules until the Claude key is added. Today: ${n(c.today.reads, 'request', 'requests')} from ${n(c.today.people, 'person', 'people')}.`;
+      return (
+        h1('AI agents', 'What runs today, from the server. Agents not built yet are shown as such: their work comes to a person.') +
+        `<div class="duo" style="margin-top:14px"><section><ul class="ls">` +
+        li('Chista, the travel assistant', reader) +
+        li('Support agent', `Not built yet. Every case comes to a person: ${n(agentsData.support.casesOpen, 'case is', 'cases are')} open now.`) +
+        li('The watcher', 'Not built yet. Nobody is warned automatically when a driver is late.') +
+        `</ul><h2 class="t2">What Chista may say</h2><ul class="ls">` +
+        li(`${n(c.notes, 'note', 'notes')}`, 'Written by the team under Cities and content.') +
+        `</ul></section><section class="st"><h2 class="t2">Limits each day</h2><ul class="ls">` +
+        li('Requests one person may have read', String(c.limits.readsPerDay)) +
+        li('Reads by Claude for one person', String(c.limits.paidPerDay)) +
+        li('Reads by Claude for everyone', String(c.limits.paidPerDayAll)) +
+        li('Yesterday', `${n(c.yesterday.reads, 'request', 'requests')} read, ${c.yesterday.paid} by Claude.`) +
+        `</ul></section></div>`
+      );
+    };
+  }
+
   /* ---------- Today: real bookings, rides under way and what needs a person (ADR 0051) ---------- */
   let todayData = null;
   async function loadToday() {
@@ -1087,6 +1124,8 @@
               ? 'Real numbers from bookings and payments of the last 30 days. Payments are test payments until the payment provider is chosen.'
               : realSupport && ['support', 'ticket'].includes(viewOf('#' + h))
               ? 'Real cases from travellers. Your answers and closing are real: the traveller sees them in their account, signed "Ride2Room support".'
+              : agentsData && viewOf('#' + h) === 'agents'
+              ? 'Real: what Chista read today and the limits set on the server.'
               : changes && viewOf('#' + h) === 'changes'
               ? 'Real: every step the team took, from the record that nobody can change.'
               : todayData && viewOf('#' + h) === 'dashboard'
