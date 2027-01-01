@@ -273,7 +273,7 @@ export async function createEventOrder(db: Db, userId: string, input: z.infer<ty
       .insert(ticketOrder)
       .values({
         id,
-        ref: newRef('FT'),
+        ref: newRef('RT'),
         customerId: userId,
         totalMinor,
         currency: 'AZN',

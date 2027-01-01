@@ -59,7 +59,7 @@ export async function bookHotelRide(tx: Tx, b: typeof hotelBooking.$inferSelect,
   const requestId = newId();
   await tx.insert(transferRequest).values({
     id: requestId,
-    ref: newRef('FR'),
+    ref: newRef('RQ'),
     customerId: b.customerId,
     fromPlace: 'Baku airport',
     toPlace: h?.name ?? b.hotelId,
@@ -97,7 +97,7 @@ export async function bookHotelRide(tx: Tx, b: typeof hotelBooking.$inferSelect,
   const rideId = newId();
   await tx.insert(booking).values({
     id: rideId,
-    ref: newRef('FV'),
+    ref: newRef('RB'),
     customerId: b.customerId,
     requestId,
     offerId,

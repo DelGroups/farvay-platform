@@ -218,7 +218,7 @@ export async function createOrder(db: Db, userId: string, input: z.infer<typeof 
       .insert(ticketOrder)
       .values({
         id,
-        ref: newRef('FT'),
+        ref: newRef('RT'),
         customerId: userId,
         totalMinor,
         currency: 'AZN',

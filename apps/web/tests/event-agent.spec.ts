@@ -53,7 +53,7 @@ test('an agent finds an evening, lets the page choose two seats, and pays after 
   await expect(page.locator('#payerr')).toBeVisible();
   await page.getByRole('button', { name: 'The payment goes through' }).click();
   await expect(page.locator('#booked .tk')).toHaveCount(2);
-  await expect(page.locator('#booked .tk').first()).toHaveText(/Test booking FT-/);
+  await expect(page.locator('#booked .tk').first()).toHaveText(/Test booking RT-/);
   for (const c of await page.locator('#booked .tk .r b').allTextContents()) expect(c).toMatch(/^[A-Z0-9-]{4,}$/);
   const orders = (await (await page.request.get('/api/v1/tickets/orders')).json()).orders;
   expect(orders.map((o: { status: string }) => o.status).sort()).toEqual(['cancelled', 'paid']); // the failed try let its seats go

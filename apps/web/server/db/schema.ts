@@ -105,7 +105,7 @@ export const transferRequest = pgTable(
   'transfer_request',
   {
     id: id(),
-    ref: text('ref').notNull().unique(), // short code the customer sees, e.g. FV-7K2Q9
+    ref: text('ref').notNull().unique(), // short code the customer sees, e.g. RB-7K2Q9 (older ones FV-)
     /** Sent from the trip planner as part of this trip (ADR 0026). */
     tripId: text('trip_id').references(() => trip.id),
     customerId: text('customer_id')

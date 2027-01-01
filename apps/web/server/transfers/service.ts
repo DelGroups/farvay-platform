@@ -272,7 +272,7 @@ export async function createRequest(db: Db, userId: string, input: RequestInput,
       .insert(transferRequest)
       .values({
         id,
-        ref: newRef('FR'),
+        ref: newRef('RQ'),
         customerId: userId,
         fromPlace: input.from,
         toPlace: to,
@@ -441,7 +441,7 @@ export async function holdOffer(db: Db, userId: string, offerId: string, input: 
       .insert(booking)
       .values({
         id,
-        ref: newRef('FV'),
+        ref: newRef('RB'),
         customerId: userId,
         requestId: r.id,
         offerId: o.id,

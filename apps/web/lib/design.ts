@@ -30,11 +30,21 @@ export function withLiveMenu(html: string): string {
   const both = '<a href="/plan">Trip planner</a>';
   const bothLi = '<li><a href="/plan">Trip planner</a></li>';
   let out = html
+    // Some pages link to the site by its full address; the menu fixes below look for the short ones.
+    .replace(/(<a\b[^>]*?\shref=")https:\/\/ride2room\.com\//g, '$1/')
+    // Design notes that are not true on the live site: codes are real, the bank page is a test stand-in.
+    .replaceAll('<p class="fv-help">This is a sample: any 6 digits work.</p>', '')
+    // One size list everywhere (lib/transfers BAG_SIZES): extra large is up to 85 × 58 × 34 cm, bigger is a special item.
+    .replaceAll('Over 78 × 52 × 31 cm', 'Up to 85 × 58 × 34 cm')
+    .replaceAll('over 78 × 52 × 31 cm', 'up to 85 × 58 × 34 cm')
+    .replaceAll('In this design you choose how it ends.', 'Test payment: no real money moves. Choose how it ends.')
     .replaceAll('<a class="dim" href="/trip-planner" data-later="Trip planner">Trip planner <span class="soon">Soon</span></a>', both)
     .replaceAll('<li><a href="/trip-planner" data-later="Trip planner">Trip planner <span class="fv-badge">Soon</span></a></li>', bothLi)
     // Home
     .replaceAll('<button class="dim" type="button" data-do="plan">Trip planner <span class="soon">Soon</span></button>', both)
     .replaceAll('<li><button type="button" data-do="plan">Trip planner <span class="fv-badge">Soon</span></button></li>', bothLi);
+  // The design's own list of pages for review is not part of the site.
+  if (out.includes('<details class="rev')) out = withHead(out, '<style>details.rev,details.rev2{display:none!important}</style>');
   // The tours page: no Tours in its own menu either, and the planner in its phone menu
   if (out.includes('<a href="#start" aria-current="page">Tours</a>')) {
     out = out.replace('<a href="#start" aria-current="page">Tours</a>', '');

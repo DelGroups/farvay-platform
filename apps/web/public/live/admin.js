@@ -126,7 +126,7 @@
   /* ---------- the team's work: real requests, bookings and companies (read only for now) ---------- */
   const unconfirmed = new Set(); // applications whose email the applicant has not confirmed yet
   let realWork = false;
-  const SERVICE = { transfer: 'Rides', hotel: 'Hotels', ticket: 'Tickets' };
+  const SERVICE = { transfer: 'Rides', hotel: 'Hotels', ticket: 'Tickets', tour: 'Tours' };
   const bakuDay = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baku' }).format(d);
   const dayDiff = (d) => Math.round((Date.parse(bakuDay(d)) - Date.parse(bakuDay(new Date()))) / 86400000);
   const when = (iso) => {
@@ -160,7 +160,7 @@
       ...w.partners.map((p) => ({
         id: p.id,
         real: 1,
-        n: esc(p.name) + (p.sample ? ' (sample)' : ''),
+        n: esc(p.name) + (p.sample && !/\(sample\)/i.test(p.name) ? ' (sample)' : ''),
         s: SERVICE[p.service] || p.service,
         on: 1,
         lv: 1,
@@ -601,7 +601,7 @@
     }
     if (typeof V === 'undefined' || typeof h1 !== 'function' || typeof tbl !== 'function') return;
     const money = (n) => (typeof az === 'function' ? az(n) : `${n} AZN`);
-    const SV = { transfer: 'Rides', hotel: 'Hotels', ticket: 'Tickets' };
+    const SV = { transfer: 'Rides', hotel: 'Hotels', ticket: 'Tickets', tour: 'Tours' };
     V.reports = () => {
       const until = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', day: 'numeric', month: 'long' }).format(new Date(rep.until));
       const top = rep.way[0].count || 1;

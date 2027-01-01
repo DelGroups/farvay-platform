@@ -72,7 +72,7 @@ test('an agent books two places and a boat, with one failed payment', async ({ p
   await expect(page.locator('#booked')).toHaveText(/18:00/);
   await expect(page.locator('#booked .tk')).toHaveCount(2);
   // booked for real: the codes come from the server, not the design's samples
-  await expect(page.locator('#booked .tk').first()).toHaveText(/Test booking FT-/);
+  await expect(page.locator('#booked .tk').first()).toHaveText(/Test booking RT-/);
   const codes = await page.locator('#booked .tk .r b').allTextContents();
   for (const c of codes) expect(c).toMatch(/^[2-9A-HJ-NP-Z]{6}$/);
   const mine = await page.request.get('/api/v1/tickets/orders');
