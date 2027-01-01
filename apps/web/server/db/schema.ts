@@ -672,8 +672,13 @@ export const partnerDriver = pgTable(
     status: text('status').notNull().default('active'), // active | removed
     addedBy: text('added_by').notNull(),
     createdAt: created(),
+    /** The driver's own sign-in (ADR 0042): a team member with the driver role, linked by the owner or office. */
+    memberId: text('member_id').references(() => partnerMember.id),
   },
-  (t) => [index('partner_driver_provider').on(t.providerId)],
+  (t) => [
+    index('partner_driver_provider').on(t.providerId),
+    uniqueIndex('partner_driver_member').on(t.memberId).where(sql`${t.memberId} is not null and ${t.status} = 'active'`),
+  ],
 );
 
 /**
@@ -1002,4 +1007,25 @@ export const signInTry = pgTable(
     at: created(),
   },
   (t) => [index('sign_in_try_email_at').on(t.email, t.kind, t.at)],
+);
+
+/* ---------- Ride chat (ADR 0042) ---------- */
+
+/** What the traveller and the company's driver or office write about one booking. Append-only: never updated or deleted, except text blanked when the traveller's account is purged. */
+export const bookingMessage = pgTable(
+  'booking_message',
+  {
+    id: id(),
+    bookingId: text('booking_id')
+      .notNull()
+      .references(() => booking.id),
+    /** traveller | driver (the company's side: driver or office) */
+    from: text('from').notNull(),
+    authorId: text('author_id').notNull(),
+    text: text('text').notNull(),
+    /** The writer's language, when known; translation comes with the translation account. */
+    lang: text('lang'),
+    at: created(),
+  },
+  (t) => [index('booking_message_booking').on(t.bookingId, t.at)],
 );
