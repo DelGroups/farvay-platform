@@ -7,7 +7,7 @@ import { record } from '../events';
 import { newId } from '../ids';
 import { fileStore } from '../storage';
 import { TOWNS } from '@/lib/towns';
-import { DEFAULT_CITY, findCity } from '@/lib/destinations';
+import { DEFAULT_CITY, findCity, liveCities } from '@/lib/destinations';
 import { blockedBetween, following, type Profile } from './people';
 import { line, lines, scrub } from './text';
 
@@ -254,8 +254,8 @@ export async function createPost(db: Db, me: Profile, input: z.infer<typeof Post
       .limit(1);
     booked = Boolean(b);
   }
-  const cityId = input.city ? findCity(input.city)?.id : DEFAULT_CITY;
-  if (!cityId) throw new ApiError(422, 'bad_city', 'Unknown city. See GET /api/v1/destinations.');
+  const cityId = input.city ? liveCities().find((c) => c.id === findCity(input.city)?.id)?.id : DEFAULT_CITY;
+  if (!cityId) throw new ApiError(422, 'bad_city', 'Unknown city, or not open yet. See GET /api/v1/destinations.');
   const id = newId();
   await db.transaction(async (tx) => {
     // Files go in through the same transaction: the local database has one connection, so a second one would wait forever.

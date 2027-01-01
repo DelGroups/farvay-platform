@@ -543,6 +543,7 @@ test.describe('API', () => {
     // Sharing stays inside one city; a city we don't serve is refused.
     const elsewhere = await ctx.post('/api/v1/community/sharing', { headers: { 'Idempotency-Key': key() }, data: { ...body, city: 'atlantis' } });
     expect((await elsewhere.json()).error.code).toBe('city_not_served');
+    expect((await (await request.get(`/api/v1/community/sharing/find?from=baku&to=shahdag&day=${day}&city=atlantis`)).json()).error.code).toBe('city_not_served');
     const m = await (await ctx.get(`/api/v1/community/sharing/${id}/matches`)).json();
     const sample = m.items.find((x: { travellers: { person: { sample: boolean } }[] }) => x.travellers.every((t) => t.person.sample));
     expect(sample, JSON.stringify(m)).toBeTruthy();

@@ -1,4 +1,4 @@
-import { cityDay, DEFAULT_CITY, servedCity } from '@/lib/destinations';
+import { cityDay, servedCity } from '@/lib/destinations';
 import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { carPrice } from '@/lib/chista-trip';
@@ -462,7 +462,8 @@ export const clockOf = clock;
  * estimate per seat. No names: those show only to a signed-in traveller who turned sharing on too.
  */
 export async function lookAround(db: Db, q: { from: string; to: string; day: string; people: number; city?: string }) {
-  const city = servedCity(q.city, 'transfers')?.id ?? DEFAULT_CITY;
+  const city = servedCity(q.city, 'transfers')?.id;
+  if (!city) throw new ApiError(422, 'city_not_served', 'Shared cars are not offered in this city yet. See GET /api/v1/destinations.');
   if (!FROM[q.from] || !TO[q.to]) throw new ApiError(422, 'bad_place', 'Choose from and to from the list.');
   const r = shareRoad(q.from, q.to);
   if (!r) throw new ApiError(422, 'no_road', 'We do not go that way yet. Choose another place.');
