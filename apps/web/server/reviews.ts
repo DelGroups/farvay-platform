@@ -199,7 +199,7 @@ export async function publicReviews(db: Db, providerId: string, limit = 20) {
   const rows = await db
     .select({ r: review, held: sql<boolean>`(${awaitingCheck()})` })
     .from(review)
-    .where(and(eq(review.providerId, p.id), shown()))
+    .where(and(eq(review.providerId, p.id), shown(), sql`${review.customerId} not in (select id from "user" where demo)`))
     .orderBy(desc(review.createdAt))
     .limit(Math.max(1, Math.min(50, limit)));
   return {

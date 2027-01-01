@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, or } from 'drizzle-orm';
+import { and, eq, inArray, lt, ne, sql } from 'drizzle-orm';
 import { findRoad, price, type CarType, type Level, type Luggage } from '@/lib/transfers';
 import type { Db } from './db';
 import { booking, event, offer, partnerCar, partnerDriver, payment, provider, review, ride, transferRequest, user } from './db/schema';
@@ -212,6 +212,8 @@ export async function ensureDemo(db: Db, now = new Date(), force = false) {
     await ev(4, 'booking', bid, 'booking.ride_assigned', 'user:demo-owner', given, { carId: car, driverId: driver });
   }
   await finishPast(db, now);
+  // The window moves on: demo rides older than 21 days go, so the panel's lists and totals stay the same size.
+  await removeDemo(db, new Date(now.getTime() - 21 * 864e5));
   return true;
 }
 
@@ -271,30 +273,55 @@ async function finishPast(db: Db, now: Date) {
     .where(and(eq(transferRequest.status, 'open'), lt(transferRequest.offersCloseAt, now), inArray(transferRequest.customerId, PEOPLE.map((_, i) => `demo-traveller-${i}`))));
 }
 
-/** With DEMO_ACTIVITY unset: every demo row goes (they are not history: none of it happened). */
-export async function removeDemo(db: Db) {
+/**
+ * With DEMO_ACTIVITY unset: every demo row goes (they are not history: none of it happened). With `before`, only demo
+ * rides older than that go, so the demo window moves on instead of growing. Only the sample company's own offers and
+ * events marked demo are deleted; a request that somehow carries another company's offer is left for a person to look at.
+ */
+export async function removeDemo(db: Db, before?: Date) {
   const ids = (await db.select({ id: user.id }).from(user).where(eq(user.demo, true))).map((u) => u.id);
   if (!ids.length) return 0;
-  const reqs = (await db.select({ id: transferRequest.id }).from(transferRequest).where(inArray(transferRequest.customerId, ids))).map((r) => r.id);
-  const bks = reqs.length ? (await db.select({ id: booking.id }).from(booking).where(inArray(booking.requestId, reqs))).map((b) => b.id) : [];
-  const ofs = reqs.length ? (await db.select({ id: offer.id }).from(offer).where(inArray(offer.requestId, reqs))).map((o) => o.id) : [];
+  const all = await db
+    .select({ id: transferRequest.id })
+    .from(transferRequest)
+    .where(and(inArray(transferRequest.customerId, ids), before ? lt(transferRequest.pickupAt, before) : undefined));
+  const mixed = all.length
+    ? new Set(
+        (
+          await db
+            .select({ r: offer.requestId })
+            .from(offer)
+            .where(and(inArray(offer.requestId, all.map((r) => r.id)), ne(offer.providerId, DEMO_COMPANY)))
+        ).map((o) => o.r),
+      )
+    : new Set<string>();
+  const reqs = all.map((r) => r.id).filter((r) => !mixed.has(r));
+  const ofs = reqs.length ? (await db.select({ id: offer.id }).from(offer).where(and(inArray(offer.requestId, reqs), eq(offer.providerId, DEMO_COMPANY)))).map((o) => o.id) : [];
+  const bks = ofs.length ? (await db.select({ id: booking.id }).from(booking).where(inArray(booking.offerId, ofs))).map((b) => b.id) : [];
+  const demoEvent = (entity: string, list: string[]) => and(eq(event.entity, entity), inArray(event.entityId, list), sql`${event.data}->>'demo' = 'true'`);
   await db.transaction(async (tx) => {
     if (bks.length) {
       await tx.delete(review).where(inArray(review.bookingId, bks));
       await tx.delete(ride).where(inArray(ride.bookingId, bks));
       await tx.delete(payment).where(inArray(payment.bookingId, bks));
-      await tx.delete(event).where(and(eq(event.entity, 'booking'), inArray(event.entityId, bks)));
+      await tx.delete(event).where(demoEvent('booking', bks));
       await tx.delete(booking).where(inArray(booking.id, bks));
     }
     if (ofs.length) {
-      await tx.delete(event).where(and(eq(event.entity, 'offer'), inArray(event.entityId, ofs)));
+      await tx.delete(event).where(demoEvent('offer', ofs));
       await tx.delete(offer).where(inArray(offer.id, ofs));
     }
     if (reqs.length) {
-      await tx.delete(event).where(and(eq(event.entity, 'request'), inArray(event.entityId, reqs)));
+      await tx.delete(event).where(demoEvent('request', reqs));
       await tx.delete(transferRequest).where(inArray(transferRequest.id, reqs));
     }
-    await tx.delete(user).where(and(eq(user.demo, true), or(...ids.map((i) => eq(user.id, i)))));
+    if (!before && !mixed.size) await tx.delete(user).where(and(eq(user.demo, true), inArray(user.id, ids)));
   });
-  return ids.length;
+  return reqs.length;
+}
+
+/** Made-up travellers (ADR 0039): their requests reach only sample companies. */
+export async function isDemoCustomer(db: Db, customerId: string) {
+  const [u] = await db.select({ demo: user.demo }).from(user).where(eq(user.id, customerId));
+  return !!u?.demo;
 }

@@ -195,7 +195,8 @@
     const t0 = typeof T0 === 'number' ? T0 : Date.now();
     fill(
       REQS,
-      w.requests.map((r) => ({
+      // Made-up demo requests (ADR 0039) stay out of the team's waiting list: nobody needs to act on them.
+      w.requests.filter((r) => !r.demo).map((r) => ({
         id: r.id,
         t: esc(r.trip || `${r.from} to ${r.to}`),
         s: SERVICE[r.service] || 'Rides',

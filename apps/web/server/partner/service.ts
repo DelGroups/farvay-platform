@@ -10,7 +10,7 @@ import { ApiError, notFound } from '../errors';
 import { record } from '../events';
 import { ridesOf } from './ride';
 import { inArea, loadArea } from './prefs';
-import { DEMO_COMPANY, demoOn, ensureDemo } from '../demo';
+import { DEMO_COMPANY, demoOn, ensureDemo, isDemoCustomer } from '../demo';
 import { newId } from '../ids';
 import { getSetting } from '../settings';
 import { sendNotice } from '../email';
@@ -196,7 +196,9 @@ export async function sendOffer(db: Db, p: Partner, requestId: string, input: z.
   onlyTransfers(p);
   if (!canOffer(p)) throw new ApiError(403, 'role_cannot_offer', 'Only the owner or office staff can send prices.');
   const [r] = await db.select().from(transferRequest).where(eq(transferRequest.id, requestId));
-  if (!r || r.status !== 'open' || r.offersCloseAt <= now) throw new ApiError(409, 'request_closed', 'This request is not taking offers any more.');
+  // Made-up demo travellers' requests (ADR 0039) do not exist for real companies, as in their list.
+  if (!r || (!p.company.sample && (await isDemoCustomer(db, r.customerId)))) throw notFound('request');
+  if (r.status !== 'open' || r.offersCloseAt <= now) throw new ApiError(409, 'request_closed', 'This request is not taking offers any more.');
   // The car must meet the level the traveller asked for (approved classes: Economy 2018+, Comfort 2021+, Premium 2024+).
   if (input.carYear < (LEVEL_YEAR[r.level] ?? 2018))
     throw new ApiError(422, 'car_too_old', `A ${r.level} ride needs a car from ${LEVEL_YEAR[r.level]} or newer.`);

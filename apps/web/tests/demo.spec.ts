@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { eq } from 'drizzle-orm';
+import { and, eq, lt } from 'drizzle-orm';
 import { reports } from '@/server/admin/reports';
 import { getDb } from '@/server/db';
 import { booking, partnerCar, partnerDriver, provider, review, transferRequest, user } from '@/server/db/schema';
 import { DEMO_COMPANY, ensureDemo, removeDemo } from '@/server/demo';
 import { moneyOf } from '@/server/partner/money';
-import { myBookings, openRequests, type Partner } from '@/server/partner/service';
+import { myBookings, openRequests, sendOffer, type Partner } from '@/server/partner/service';
+import { publicReviews } from '@/server/reviews';
 
 // Demo activity (ADR 0039): made-up rides for the sample car company, kept away from real companies and real reports,
 // and gone when switched off. On an in-memory database of its own.
@@ -55,6 +56,11 @@ test('demo activity fills the sample company, stays out of real companies and re
     const openDemo = (list: { ref: string }[]) => list.filter((r) => r.ref.startsWith('RQ-D'));
     expect(openDemo(await openRequests(db, p)).length).toBe(3);
     expect(openDemo(await openRequests(db, real))).toEqual([]);
+    // Nor by id: a real company offering on a demo request gets 404.
+    const demoOpen = openDemo(await openRequests(db, p))[0] as unknown as { id: string };
+    await expect(sendOffer(db, real, demoOpen.id, { total: 40, carModel: 'Toyota Camry', carYear: 2023, payOnSite: false, luggageChecked: true })).rejects.toMatchObject({ status: 404 });
+    // Made-up reviews never show on the public reviews page.
+    expect((await publicReviews(db, DEMO_COMPANY)).list.length).toBe(0);
 
     // Real reports leave the demo out.
     const after = await reports(db);
@@ -69,6 +75,15 @@ test('demo activity fills the sample company, stays out of real companies and re
     await ensureDemo(db, new Date(now.getTime() + 4 * 864e5), true);
     const later = (await myBookings(db, p)).filter((b) => b.ref.startsWith('RB-D'));
     expect(later.filter((b) => b.status === 'paid' && Date.parse(b.ride.pickupAt) < now.getTime() + 3 * 864e5).length).toBe(0);
+
+    // The window moves on: nothing older than 21 days stays.
+    await ensureDemo(db, new Date(now.getTime() + 30 * 864e5), true);
+    const old = await db
+      .select()
+      .from(transferRequest)
+      .innerJoin(user, eq(user.id, transferRequest.customerId))
+      .where(and(eq(user.demo, true), lt(transferRequest.pickupAt, new Date(now.getTime() + 9 * 864e5 - 3600e3))));
+    expect(old.length).toBe(0);
 
     // Switched off: every demo row goes.
     expect(await removeDemo(db)).toBeGreaterThan(0);

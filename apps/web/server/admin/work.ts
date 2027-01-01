@@ -80,6 +80,7 @@ export async function teamWork(db: Db) {
     trip: tripName(r),
     at: r.pickupAt,
     traveller: who(u),
+    demo: !!u?.demo, // made-up (ADR 0039): listed, never counted as needing the team
     people: r.people,
     bags: r.luggage ? luggagePieces(r.luggage) : r.bags,
     car: `${LEVELS[r.level as Level]?.name ?? r.level} ${(CARS[r.car as CarType]?.name ?? r.car).toLowerCase()}`,
@@ -111,6 +112,7 @@ export async function teamWork(db: Db) {
       service: 'transfer',
       title: tripName(r),
       traveller: u?.demo ? who(u) : b.passengerName || who(u),
+      demo: !!u?.demo,
       partner: o.providerId,
       at: r.pickupAt,
       amount: az(b.totalMinor),
