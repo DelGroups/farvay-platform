@@ -140,6 +140,13 @@
           : line(`Hotels in ${s.town}`, 'No hotels there are on Ride2Room yet. Your nights are kept with the trip.'),
       ),
       days.length && line(`Drivers for ${plural(days.length, 'day trip')}`, offers(days) ? `${plural(offers(days), 'offer')} so far` : 'Waiting for the first offer'),
+      // Each ride with offers opens on the transfer page, where the traveller compares, chooses and pays (ADR 0031).
+      ...t.rides
+        .filter((r) => r.offers > 0 && r.status === 'open')
+        .map(
+          (r) =>
+            `<li><i></i><div><b>${esc(r.kind === 'hourly' ? `Day with a driver, ${r.pickupAt.slice(0, 10)}` : `${r.from} to ${r.to}`)}</b><span><a class="fv-link" href="/baku/transfers?request=${encodeURIComponent(r.requestId)}">See ${plural(r.offers, 'offer')} and choose</a></span></div></li>`,
+        ),
     ]
       .filter(Boolean)
       .join('');

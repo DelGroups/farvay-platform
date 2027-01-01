@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 
 /** Collects script errors and failed requests (404, broken pictures) while a test runs. */
 export function watch(page: Page) {
@@ -24,4 +24,16 @@ export function watch(page: Page) {
 export async function at(page: Page, hash: string) {
   await page.waitForFunction((x) => location.hash === x, hash);
   await page.waitForTimeout(80);
+}
+
+/**
+ * Gives every test in a file its own sign-in address (per screen size and per retry), so the
+ * sign-in limit is not shared with the other tests running beside it, and a retry does not
+ * inherit the first try's codes. `slot` is the file's own number (1-40).
+ */
+export function ownAddress(test: { beforeEach: (fn: (args: { context: BrowserContext }, info: TestInfo) => Promise<void>) => void }, slot: number) {
+  test.beforeEach(async ({ context }, info) => {
+    const n = slot * 6 + info.retry * 2 + (info.project.name === 'phone' ? 1 : 0);
+    await context.setExtraHTTPHeaders({ 'x-forwarded-for': `198.18.7.${n}` });
+  });
 }

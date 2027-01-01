@@ -21,6 +21,7 @@ import {
   SAMPLE_TOUR_COMPANIES,
 } from '@/lib/tours';
 import { bakuToday } from '@/lib/hotels';
+import { SITE_URL } from '@/lib/site';
 import type { Db } from './db';
 import { partnerMember, provider, tourBooking, tourOffer, tourPayment, user } from './db/schema';
 import { sendNotice } from './email';
@@ -344,7 +345,7 @@ async function teamEmails(db: Db, providerId?: string) {
 /** A new private request: real tour companies hear of it (no name, no contact: the panel shows the rest). */
 async function tellTourCompanies(db: Db, tour: string, day: string, people: number) {
   for (const email of await teamEmails(db))
-    await sendNotice(email, `A new tour request: ${tour}`, `A traveller asks for a private ${tour} tour on ${day} for ${people} ${people === 1 ? 'person' : 'people'}. Send your price in the partner panel at /partner.`);
+    await sendNotice(email, `A new tour request: ${tour}`, `A traveller asks for a private ${tour} tour on ${day} for ${people} ${people === 1 ? 'person' : 'people'}. Send your price in the partner panel at ${SITE_URL}/partner.`);
 }
 
 /** The traveller's own signed-in address, checked by a code. A typed guest email is never written to (ADR 0027). */
@@ -369,7 +370,7 @@ async function tellPaid(db: Db, b: typeof tourBooking.$inferSelect) {
     );
   if (b.providerId)
     for (const email of await teamEmails(db, b.providerId))
-      await sendNotice(email, `Tour booked: ${b.ref}`, `${name} on ${b.day} at ${b.startAt}, ${people} ${people === 1 ? 'person' : 'people'}, is paid. The name and pick-up place are in the partner panel at /partner.`);
+      await sendNotice(email, `Tour booked: ${b.ref}`, `${name} on ${b.day} at ${b.startAt}, ${people} ${people === 1 ? 'person' : 'people'}, is paid. The name and pick-up place are in the partner panel at ${SITE_URL}/partner.`);
 }
 
 async function names(db: Db, ids: string[]) {

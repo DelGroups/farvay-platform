@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { at, watch } from './helpers';
+import { at, watch, ownAddress } from './helpers';
+
+ownAddress(test, 4);
 
 // On the transfer page, a return trip with a stop is a real booking now (ADR 0024): the company prices the whole trip,
 // and what the page shows is what is paid.

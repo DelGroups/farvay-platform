@@ -648,4 +648,61 @@
   if (location.hash.startsWith('#live')) followTrip();
   if (location.hash === '#rate') onRate();
   if (location.hash.startsWith('#offer') || location.hash === '#compare') followOffers();
+
+  /* ---------- 7. a request sent before: from the trip planner or My trips (ADR 0031) ---------- */
+  // /baku/transfers?request=<id> opens that request's offers, so the traveller chooses and pays here as usual. The server
+  // answers only the traveller who sent it; anyone else is told to sign in with the email they used.
+  const asked = new URLSearchParams(location.search).get('request');
+  if (asked && /^[\w-]{6,64}$/.test(asked))
+    (async () => {
+      let r;
+      try {
+        r = (await call('GET', `/api/v1/transfers/requests/${encodeURIComponent(asked)}`)).request;
+      } catch {
+        return toast('This request is not in your account. Sign in with the email you sent it with, then open it from your trips.');
+      }
+      const baku = (iso) => new Date(Date.parse(iso) + 4 * 3600e3).toISOString().slice(0, 16);
+      const l = r.luggage || { cabin: 0, medium: 0, large: 0, xl: 0, special: [] };
+      const n = (kind) => (l.special || []).filter((x) => x.kind === kind).length;
+      const other = (l.special || []).find((x) => x.kind === 'other');
+      const seats = r.childSeats || {};
+      Object.assign(S, {
+        mode: r.kind === 'hourly' ? 'hour' : 'later',
+        from: r.from,
+        to: r.to || '',
+        when: baku(r.pickupAt),
+        car: r.car,
+        lvl: r.level,
+        people: r.people,
+        bags: r.bags,
+        lc: l.cabin || 0,
+        lm: l.medium || 0,
+        ll: l.large || 0,
+        lx: l.xl || 0,
+        ip: n('stroller'),
+        iw: n('wheelchair'),
+        is: n('skis_golf'),
+        ib: n('bike'),
+        oth: other ? other.note || '' : '',
+        seat0: seats.baby || 0,
+        seat1: seats.toddler || 0,
+        seat2: seats.booster || 0,
+        hours: r.hours || S.hours,
+        out: !!r.outsideCity,
+        stops: (r.stops || []).map((x) => ({ at: x.at, min: x.minutes })),
+        both: !!r.returnAt,
+        back: r.returnAt ? baku(r.returnAt) : '',
+        same: r.sameDriverBack !== false,
+        flight: r.flight || '',
+        sent: 1,
+        signed: true,
+      });
+      L = { live: true, request: r.id };
+      keep();
+      history.replaceState(null, '', `${location.pathname}#offers`);
+      if (typeof all === 'function') all();
+      if (typeof route === 'function') route();
+      step();
+      followOffers();
+    })();
 })();
