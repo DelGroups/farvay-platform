@@ -898,6 +898,23 @@ export const ridePosition = pgTable('ride_position', {
   at: timestamp('at', { withTimezone: true }).notNull(),
 });
 
+/**
+ * Where a driver is while at work (ADR 0047), for the company's live map: only the newest reading, sent by the
+ * driver's own sign-in while they choose to be at work; stale after 10 minutes, deleted after an hour or when they stop.
+ */
+export const driverAtWork = pgTable('driver_position', {
+  driverId: text('driver_id')
+    .primaryKey()
+    .references(() => partnerDriver.id),
+  providerId: text('provider_id')
+    .notNull()
+    .references(() => provider.id),
+  lat: doublePrecision('lat').notNull(),
+  lng: doublePrecision('lng').notNull(),
+  accuracy: integer('accuracy').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull(),
+});
+
 /** Chista's daily use, for spending caps (ADR 0022): one row per day per caller (a user id or a hashed address), plus '*' for all. */
 export const assistantUse = pgTable(
   'assistant_use',
