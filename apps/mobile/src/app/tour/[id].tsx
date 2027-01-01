@@ -8,7 +8,6 @@ import { useAuth } from '@/lib/auth';
 import { azn, bakuIso, bakuWhen, dayLabel } from '@/lib/format';
 import { photoFor } from '@/lib/images';
 import { openPayment } from '@/lib/pay';
-import { openSite } from '@/lib/site';
 import { C, R } from '@/lib/theme';
 import { useApi } from '@/lib/useApi';
 import { useNow } from '@/lib/useNow';
@@ -25,7 +24,7 @@ type BagKey = (typeof BAGS)[number][0];
 
 /**
  * One tour (design "Tour"): the small group at its fixed price per seat, booked and paid at once. A private car for
- * your own group goes to tour companies for offers, which for now opens the site's request form.
+ * your own group goes to tour companies for offers, asked and compared in the app.
  * Bags are asked by number and size (Del's rule); the group goes with at least the API's number of people.
  */
 export default function TourScreen() {
@@ -151,7 +150,7 @@ export default function TourScreen() {
                 <T size={15} w={600} style={{ flex: 1 }}>Private car for your own group</T>
               </View>
               <T size={13} color={C.muted}>Tour companies send their price within 6 hours, and you choose.</T>
-              <SoftButton label="Ask for a private tour" onPress={() => openSite(t.links.page)} />
+              <SoftButton label="Ask for a private tour" onPress={() => router.push({ pathname: '/tour-ask/[id]', params: { id: t.id } })} />
             </View>
             {err ? <Note tone="bad">{err}</Note> : null}
           </View>

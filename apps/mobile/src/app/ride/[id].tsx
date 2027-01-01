@@ -36,7 +36,7 @@ export default function Offers() {
   return (
     <Screen
       header={<TopBar title="Offers" />}
-      footer={live.length > 1 ? <MainButton label={`Compare all ${live.length} offers`} onPress={() => router.push(`/compare/${id}`)} /> : null}
+      footer={live.length > 1 ? <MainButton label={`Compare all ${live.length} offers`} onPress={() => router.push({ pathname: '/compare/[id]', params: { id: String(id) } })} /> : null}
     >
       {loading && !data ? <Loading label="Loading offers" /> : null}
       {error && !data ? <Note tone="bad">{error.message}</Note> : null}

@@ -21,12 +21,14 @@ const WORD: Record<string, { label: string; tone: 'ok' | 'gold' | 'quiet' | 'bad
   held: { label: 'Waiting for payment', tone: 'gold' },
   awaiting_payment: { label: 'Waiting for payment', tone: 'gold' },
   requested: { label: 'Waiting for the hotel', tone: 'gold' },
+  asking: { label: 'Offers coming in', tone: 'gold' },
   completed: { label: 'Done', tone: 'quiet' },
 };
 
 function open(t: TripItem) {
   if (t.kind === 'transfer') router.push(`/booking/${t.id}`);
   else if (t.kind === 'ticket') router.push(`/ticket/${t.id}`);
+  else if (t.kind === 'tour') router.push({ pathname: '/tour-offers/[id]', params: { id: t.id } });
   else openSite(t.links.page ?? '/account#trips');
 }
 

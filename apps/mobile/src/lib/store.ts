@@ -90,3 +90,13 @@ export async function setFlag(f: Flag): Promise<void> {
 export async function forgetAll(): Promise<void> {
   await AsyncStorage.multiRemove([TICKETS_KEY, ME_KEY, TRIPS_KEY, 'r2r.tickets.v1', 'r2r.driver.online', 'r2r.driver.passed']);
 }
+
+/** The last "let hotels offer" request, so the hotel tab can open its prices again. Only its id: the server checks who may read it. */
+const HOTEL_ASK_KEY = 'r2r.hotelAsk';
+export async function lastHotelAsk(): Promise<string | null> {
+  return AsyncStorage.getItem(HOTEL_ASK_KEY);
+}
+export async function saveHotelAsk(id: string | null): Promise<void> {
+  if (id) await AsyncStorage.setItem(HOTEL_ASK_KEY, id);
+  else await AsyncStorage.removeItem(HOTEL_ASK_KEY);
+}
