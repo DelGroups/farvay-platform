@@ -1,3 +1,4 @@
+import { SOCIAL } from '@/lib/brand';
 import { AREAS, clockOf, FROM, TO, type Intent, type Match } from './sharing';
 import type { Profile } from './people';
 import { av, back, CAV, dots, h1, I, sec, who, type Viewer } from './render';
@@ -86,8 +87,8 @@ ${counter('l-lsh-bl', 'Large', 'Up to 80 cm, skis, a pushchair', 'large', 0, 0, 
   return sec(
     'sharing',
     'Trip sharing',
-    `${h1('sharing', 'Community')}
-<div class="cbar"><nav class="cnav" aria-label="Community"><a href="#community">Feed</a><a href="#discover">Discover</a><a href="#sharing" aria-current=page>Trip sharing</a></nav><a class="fv-btn fv-btn--icon" href="#new-post" aria-label="New post or story">${I('plus')}</a></div>
+    `${h1('sharing', SOCIAL)}
+<div class="cbar"><nav class="cnav" aria-label="${SOCIAL}"><a href="#community">Feed</a><a href="#discover">Discover</a><a href="#sharing" aria-current=page>Trip sharing</a></nav><a class="fv-btn fv-btn--icon" href="#new-post" aria-label="New post or story">${I('plus')}</a></div>
 <div class="two"><div>
 <h2 class="h2" style="margin-top:24px">Going somewhere? Do not go alone</h2>
 <p class="lead">Say where and when. When someone goes the same way on the same day, we bring you together, and everyone pays less. You do not need a booking first.</p>

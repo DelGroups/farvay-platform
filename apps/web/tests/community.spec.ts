@@ -439,6 +439,15 @@ test.describe('page', () => {
     expect(plan.join(' ')).toContain('Lobby');
     expect(await bar('/community')).toEqual(plan);
     await expect(page.locator('#community h1')).toHaveText('Lobby');
+    // Travellers' own words are never renamed.
+    await signIn(page.request, `lobby-${Date.now()}@example.com`);
+    await page.request.patch('/api/v1/community/me', { data: { name: 'Nora Vale', home: '', languages: '', about: '' } });
+    const made = await page.request.post('/api/v1/community/posts', { headers: { 'Idempotency-Key': key() }, data: { kind: 'post', caption: 'Community garden in Sheki', place: 'Sheki' } });
+    expect(made.status(), await made.text()).toBe(201);
+    const id = (await made.json()).post.id;
+    await page.goto(`/community#post-${id}`);
+    await page.reload();
+    await expect(page.locator(`#post-${id}`)).toContainText('Community garden in Sheki');
   });
 
   test('Trip sharing on the page: the form shows who goes that way, and its screens are real', async ({ page }) => {

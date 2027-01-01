@@ -219,7 +219,9 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
   }
 
   const cut = cutSections(design, (id) => MADE.some((r) => r.test(id)) || DROP.some((r) => r.test(id)));
-  let html = cut.html.slice(0, cut.at) + out.join('') + cut.html.slice(cut.at);
+  // The social part's name, set in one place (lib/brand.ts), in the design's own words only: never in what travellers wrote.
+  const named = (x: string) => x.replace(/\bCommunity\b/g, SOCIAL);
+  let html = named(cut.html.slice(0, cut.at)) + out.join('') + named(cut.html.slice(cut.at));
   out = [];
 
   // The design's sample screens (trip sharing) link to "new message" screens: one conversation screen per person now.
@@ -264,8 +266,6 @@ export async function communityPage(db: Db, design: string, who: PageViewer, sit
       '@media(min-width:1024px){.bar{gap:16px;height:60px;padding:0 44px}.bar a.home{margin-right:0}.bar nav{display:flex;align-items:center;gap:0;margin:0 0 0 auto}' +
       '.bar nav a{padding:0 16px!important}.bar .wide{display:inline-flex}.bar nav+.fv-topbar__end{margin:0 -14px 0 12px;min-width:164px}}</style></head>',
   );
-  // The social part's name, set in one place (lib/brand.ts): every "Community" a visitor reads says it.
-  html = html.replace(/\bCommunity\b/g, SOCIAL);
 
   // The design's scripts read names and follower counts from window.R2R.people, keyed by the screen slot.
   const peopleData: Record<string, { n: string; fol: number }> = {};
