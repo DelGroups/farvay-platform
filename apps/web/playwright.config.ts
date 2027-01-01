@@ -29,8 +29,9 @@ export default defineConfig({
         port: PORT,
         reuseExistingServer: !process.env.CI,
         // Test server: in-memory database with sample companies, sample sign-in code, sandbox payments.
+        // TEST_DATABASE_URL runs the same tests against a real Postgres (the CI job "real Postgres"), as production does.
         env: {
-          FARVAY_MEMORY_DB: '1',
+          ...(process.env.TEST_DATABASE_URL ? { DATABASE_URL: process.env.TEST_DATABASE_URL } : { FARVAY_MEMORY_DB: '1' }),
           SANDBOX_CODES: '1',
           // No call to the leaked-password service from tests.
           PASSWORD_LEAK_CHECK: '0',
