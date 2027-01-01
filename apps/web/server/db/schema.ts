@@ -288,13 +288,16 @@ export const hotelBooking = pgTable(
     flight: text('flight'),
     luggage: jsonb('luggage').$type<Luggage>(),
     rideBookingId: text('ride_booking_id'),
+    /** The hotel's own company when it had joined at booking time (ADR 0050): it sold the stay, sees it and answers
+     * its review. Null: a hotel from the list that had not joined; a company that takes the hotel later never gets it. */
+    providerId: text('provider_id'),
     /** awaiting_payment | waiting_hotel | confirmed | declined | cancelled | expired */
     status: text('status').notNull(),
     /** While waiting_hotel: the hotel must answer by this time. While awaiting_payment: pay by this time. */
     dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
     createdAt: created(),
   },
-  (t) => [index('hotel_booking_customer').on(t.customerId)],
+  (t) => [index('hotel_booking_customer').on(t.customerId), index('hotel_booking_provider').on(t.providerId)],
 );
 
 export const hotelPayment = pgTable('hotel_payment', {
