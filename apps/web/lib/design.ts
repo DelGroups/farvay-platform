@@ -105,7 +105,7 @@ const TOUR_FORM =
  */
 export const TOUR_QUERY = `<script>(()=>{const q=new URLSearchParams(location.search);if(location.hash||!q.has('tour'))return;const M=${JSON.stringify(
   Object.fromEntries(TOURS.map((t) => [t.id, t.group ? 'group' : 'private'])),
-)},t=q.get('tour')||'',d=/^\\d{4}-\\d\\d-\\d\\d$/.test(q.get('day')||'')?q.get('day'):'',n=Math.min(12,Math.max(1,parseInt(q.get('people'),10)||2));history.replaceState(null,'',location.pathname+'#'+(M[t]?'tour-'+t+'--'+M[t]+'--'+d+'--'+n+'a0k':'start'))})()</script>`;
+)},t=q.get('tour')||'',d=/^\\d{4}-\\d\\d-\\d\\d$/.test(q.get('day')||'')?q.get('day'):'',n=Math.min(12,Math.max(1,parseInt(q.get('people'),10)||2));history.replaceState(null,'',location.pathname+'#'+(Object.hasOwn(M,t)?'tour-'+t+'--'+M[t]+'--'+d+'--'+n+'a0k':'start'))})()</script>`;
 
 export function readContent(file: string): string {
   return fs.readFileSync(path.join(process.cwd(), 'content', file), 'utf8');
