@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { CITIES, COUNTRIES, cityDay, cityIso, cityMoment, cityOf, currencyOf, findCity, offsetAt } from '../lib/destinations';
 
-// ADR 0052: one list of countries and cities; time and money come from the city, never from a literal.
+// ADR 0053: one list of countries and cities; time and money come from the city, never from a literal.
 test('every city is complete and points at a known country', () => {
   const ids = new Set<string>();
   for (const c of CITIES) {

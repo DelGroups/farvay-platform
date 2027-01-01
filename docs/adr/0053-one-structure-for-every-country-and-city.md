@@ -1,4 +1,4 @@
-# ADR 0052: One structure for every country and city
+# ADR 0053: One structure for every country and city
 
 Status: accepted (2027-01-01)
 

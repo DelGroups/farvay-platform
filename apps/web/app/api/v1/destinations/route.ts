@@ -3,7 +3,7 @@ import { SITE_URL } from '@/lib/site';
 
 export const dynamic = 'force-static';
 
-// Public, read-only (ADR 0052): the countries and cities Ride2Room serves, the one list the site, the apps and AI agents
+// Public, read-only (ADR 0053): the countries and cities Ride2Room serves, the one list the site, the apps and AI agents
 // read instead of knowing any city by name. Only live cities are listed.
 export function GET() {
   const cities = liveCities().map((c) => ({

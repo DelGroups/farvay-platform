@@ -1,5 +1,5 @@
 /**
- * Every country and city Ride2Room serves, in one place (ADR 0052). Pages, the API, Chista, the partner panel and the
+ * Every country and city Ride2Room serves, in one place (ADR 0053). Pages, the API, Chista, the partner panel and the
  * apps read a city's name, airports, time zone, currency and services from here, never from a literal in the code.
  *
  * To add a city: add its country (if new) and the city below, set `live: false` until its providers, prices and photos
@@ -56,7 +56,7 @@ export const CITIES: City[] = [
   },
 ];
 
-/** The launch city: used where a record made before ADR 0052 carries no city. New code passes the city it works for. */
+/** The launch city: used where a record made before ADR 0053 carries no city. New code passes the city it works for. */
 export const DEFAULT_CITY = 'baku';
 
 export const liveCities = () => CITIES.filter((c) => c.live);
