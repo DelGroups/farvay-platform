@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { sellerById } from '@/server/tickets/sellers';
 import { cancelRule, closedReason, COMBOS, comboCancelUntil, freeCancelUntil, placeById, PLACES, sampleSeats } from '@/lib/tickets';
 
 // An AI agent books fixed-price tickets through the public API only (ADR 0011),
@@ -158,4 +159,9 @@ test('every ticket keeps its own cancellation rule', () => {
   // A combo takes the strictest rule of its places (all samples: the day before).
   const combo = COMBOS[0]!;
   expect(comboCancelUntil(combo, '2027-03-20', now)).toBe('2027-03-19');
+});
+
+test('every catalogue ticket comes from a known seller; an unknown seller is an error', () => {
+  for (const p of PLACES) expect(sellerById(p.seller).id).toBe(p.seller);
+  expect(() => sellerById('nobody')).toThrow(/Unknown ticket seller/);
 });
