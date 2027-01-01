@@ -37,6 +37,12 @@ export async function teamWork(db: Db) {
   const applications = await db.select().from(partnerApplication).where(eq(partnerApplication.status, 'new')).orderBy(desc(partnerApplication.createdAt))
     .limit(MAX_ROWS);
 
+  // Who invited each applicant (ADR 0046), so the team can judge before letting it in.
+  const codes = [...new Set(applications.map((a) => a.referCode).filter((c): c is string => !!c).map((c) => c.toUpperCase()))];
+  const inviters = new Map(
+    (codes.length ? await db.select({ code: provider.referCode, name: provider.name }).from(provider).where(inArray(provider.referCode, codes)) : []).map((r) => [r.code!, r.name]),
+  );
+
   const partners = [
     ...companies.map((p) => ({
       id: p.id,
@@ -134,7 +140,7 @@ export async function teamWork(db: Db) {
 
   return {
     partners,
-    applications: applications.map((a) => ({ id: a.id, service: a.service, company: a.company, contact: a.contactName, size: a.size, emailChecked: !!a.emailCheck, sentAt: a.createdAt })),
+    applications: applications.map((a) => ({ id: a.id, service: a.service, company: a.company, contact: a.contactName, size: a.size, emailChecked: !!a.emailCheck, sentAt: a.createdAt, invitedBy: (a.referCode && inviters.get(a.referCode)) || null })),
     requests,
     bookings,
     since,

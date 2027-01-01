@@ -19,6 +19,7 @@ export async function record(
     | 'user'
     | 'partner_application'
     | 'partner_member'
+    | 'provider'
     | 'staff_member'
     | 'setting'
     | 'ticket_order'
