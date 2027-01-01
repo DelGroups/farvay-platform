@@ -454,4 +454,72 @@
     sessionStorage.removeItem('r2r-c-toast');
     setTimeout(() => toast(note), 300);
   }
+
+  /* ---- Chista builds a trip from a post: the server works out the draft (GET posts/{id}/plan) ---- */
+  const chMods = {};
+  async function chDraft(id) {
+    const f = document.getElementById('chf-' + id);
+    const out = document.getElementById('cho-' + id);
+    if (!f || !out) return;
+    const m = /^(\d)a(\d)k$/.exec(f.people.value) || [0, 2, 0];
+    const mods = chMods[id] || (chMods[id] = {});
+    const q = new URLSearchParams({ day: f.day.value, adults: m[1], kids: m[2], nights: f.nights.value });
+    for (const k of ['cheaper', 'extra', 'share']) if (mods[k]) q.set(k, '1');
+    let d;
+    try {
+      const r = await fetch(`${API}/posts/${encodeURIComponent(id)}/plan?${q}`, { headers: { accept: 'application/json' } });
+      d = await r.json();
+      if (!r.ok) throw new Error((d.error && d.error.message) || 'Chista could not build this trip.');
+    } catch (e) {
+      toast(e.message || 'Chista could not build this trip. Try again.');
+      return;
+    }
+    $('[data-chway]', out).innerHTML = d.towns.map((x) => '<li>' + esc(x) + '</li>').join('');
+    $('[data-chrows]', out).innerHTML = d.rows.map((r) => `<li><span>${esc(r.what)}<small>${esc(r.detail)}</small></span><span class="num">${esc(r.amount)} AZN</span></li>`).join('');
+    $('[data-chtot]', out).textContent = d.total + ' AZN';
+    $('[data-chper]', out).textContent = 'About ' + d.perPerson + ' AZN a person. Today’s prices, so it can change until drivers and hotels answer.';
+    $('[data-chsay]', out).textContent = d.say;
+    $('[data-chopen]', out).href = d.planUrl;
+    out.querySelectorAll('[data-lchmod]').forEach((b) => b.setAttribute('aria-pressed', String(!!mods[b.dataset.lchmod])));
+    const wasHidden = out.hidden;
+    out.hidden = false;
+    const go = $('[data-chgo]', f);
+    if (go) go.hidden = true;
+    if (wasHidden) out.scrollIntoView({ block: 'start' });
+  }
+  document.addEventListener(
+    'submit',
+    (ev) => {
+      const f = ev.target.closest && ev.target.closest('[data-lchf]');
+      if (!f) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      chDraft(f.dataset.lchf);
+    },
+    true,
+  );
+  document.addEventListener(
+    'change',
+    (ev) => {
+      const f = ev.target.closest && ev.target.closest('[data-lchf]');
+      if (!f) return;
+      ev.stopImmediatePropagation();
+      if (!document.getElementById('cho-' + f.dataset.lchf).hidden) chDraft(f.dataset.lchf);
+    },
+    true,
+  );
+  document.addEventListener(
+    'click',
+    (ev) => {
+      const b = ev.target.closest && ev.target.closest('[data-lchmod]');
+      if (!b) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      const id = b.closest('[data-lchista]').dataset.lchista;
+      const mods = chMods[id] || (chMods[id] = {});
+      mods[b.dataset.lchmod] = !mods[b.dataset.lchmod];
+      chDraft(id);
+    },
+    true,
+  );
 })();

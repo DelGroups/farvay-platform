@@ -3,6 +3,7 @@ import { SITE_URL } from '@/lib/site';
 import { getDb } from '@/server/db';
 import { listPosts, type Attach } from '@/server/community/posts';
 import { planUrl } from '@/server/community/render';
+import { townOf } from '@/server/community/chista';
 
 // The plain-text twin of /community (agent-friendly SOP §1): the newest public posts, as a visitor without an account sees them.
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,7 @@ export async function GET() {
       `- ${c.photos.length} photo${c.photos.length === 1 ? '' : 's'}, ${c.likes} likes, ${c.comments} comments${c.post.booked ? ', booked with Ride2Room' : ''}`,
     ];
     if (a?.kind === 'plan') lines.push(`- Trip plan: ${one(a.title)}. Make the same plan: ${SITE_URL}${planUrl(a)}`);
+    else if (townOf(c)) lines.push(`- Plan this with Chista: ${SITE_URL}/api/v1/community/posts/${c.post.id}/plan?day=YYYY-MM-DD&adults=2&kids=0&nights=1 (an estimate and a trip planner link; nothing is booked)`);
     lines.push(`- Post: ${SITE_URL}/community/post/${c.post.id} (JSON: ${SITE_URL}/api/v1/community/posts/${c.post.id})`);
     return lines.join('\n');
   });
@@ -37,6 +39,7 @@ Phone numbers, emails and links are removed from everything people write here. A
 - Feed: GET ${SITE_URL}/api/v1/community/feed (paged with ?cursor=)
 - Posts from a place: GET ${SITE_URL}/api/v1/community/posts?place=Sheki; stories: ?kind=story
 - A person: GET ${SITE_URL}/api/v1/community/people/{handle}
+- Plan this with Chista: GET ${SITE_URL}/api/v1/community/posts/{id}/plan?day=&adults=&kids=&nights=&cheaper=1&extra=1&share=1 (a draft trip to the post's town with today's estimate and a link that opens the trip planner; no sign-in, nothing stored or booked)
 - Signed in: POST /api/v1/community/posts (Idempotency-Key), PUT /api/v1/community/posts/{id}/like, POST /api/v1/community/posts/{id}/comments, PUT /api/v1/community/people/{handle}/follow, POST /api/v1/community/reports
 - Full description: ${SITE_URL}/openapi.json
 

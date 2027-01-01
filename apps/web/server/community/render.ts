@@ -1,4 +1,6 @@
-import { TOWNS } from '@/lib/towns';
+import { answers, extraFor } from '@/lib/chista-trip';
+import { TOWNS, type TownId } from '@/lib/towns';
+import { townOf } from './chista';
 import { IC } from './icons';
 import { initials, type Profile } from './people';
 import { PLACES, STORY_HOURS, type Attach, type Card, type Photo } from './posts';
@@ -85,8 +87,7 @@ export function planUrl(a: { route: string; people: number }, now = new Date()) 
 function cta(c: Card, main = false) {
   const b = main ? 'fv-btn fv-btn--primary' : 'fv-btn fv-btn--secondary fv-btn--sm';
   const a = c.post.attach as Attach | null;
-  if (!a) return '';
-  if (a.kind === 'plan') {
+  if (a?.kind === 'plan') {
     const per = a.perPerson ? `, about <span class="num">${azn(a.perPerson)}</span> a person` : '';
     const see = a.story ? `<a class="fv-link" href="#trip-${e(a.story)}">See the trip<span class="vh">: ${e(a.title)}</span></a>` : '';
     return (
@@ -94,14 +95,15 @@ function cta(c: Card, main = false) {
       `<div class="pb"><a class="${b}" href="${e(planUrl(a))}">Make this trip mine</a>${see}</div></div>`
     );
   }
-  if (a.kind === 'chista')
+  const town = townOf(c);
+  if ((!a || a.kind === 'chista') && town)
     return (
-      `<div class="plan chi"><div>${CAV}<span><b>Want to go to ${e(a.dest)} too?</b><small>Chista builds this trip for you in a minute: the car, a place to sleep and the tickets.</small></span></div>` +
+      `<div class="plan chi"><div>${CAV}<span><b>Want to go to ${e(TOWNS[town].name)} too?</b><small>Chista builds this trip for you in a minute: the car, a place to sleep and the tickets.</small></span></div>` +
       `<div class="pb"><a class="${b}" href="#chista-${e(c.post.id)}">Plan this with Chista</a></div></div>`
     );
-  if (a.kind === 'share')
+  if (a?.kind === 'share')
     return `<div class="plan"><div><ol class="way" aria-label="The road"><li>Baku</li><li>${e(a.to)}</li></ol><b>Sat 6 Feb. 3 travellers so far, sharing is on</b><small>About <span class="num">43 AZN</span> each in one van, in place of 118 AZN alone.</small></div><div class="pb"><a class="${b}" href="#match-shahdag">I am going too</a></div></div>`;
-  if (a.kind === 'ticket')
+  if (a?.kind === 'ticket')
     return `<div class="plan"><div><b>${e(a.name)}</b><small>Tickets from <span class="num">${azn(a.from)}</span>, at the seller’s own price.</small></div><div class="pb"><a class="${b}" href="/baku/tickets">See tickets</a></div></div>`;
   return '';
 }
@@ -186,7 +188,7 @@ export function postSection(v: Viewer, c: Card, comments: CommentRow[], now = ne
 <div class="phd">${who(v, c.author, placeAgo(c, now))}<span style="display:flex;gap:4px">${follow}${del}${more}</span></div>
 ${media(c, true)}${pacts(c)}
 ${h1(`post-${p.id}`, `<b>${e(c.author.name)}</b> <span data-cap>${e(p.caption)}</span>`, 'cap1')}
-${status(v, c)}${cta(c, true)}
+${status(v, c)}${cta(c, true)}${askChista(c, now)}
 <h2 class="h2" style="margin-top:28px">Comments</h2>
 <ul class="cms" data-cms="${i}">${cms}</ul><p class="none" data-nocm${comments.length ? ' hidden' : ''}>No comments yet.</p>
 ${
@@ -522,4 +524,57 @@ export function activitySection(v: Viewer, items: ActivityRow[], now = new Date(
       ? `<ul class="thr act2">${items.map(li).join('')}</ul>`
       : '<p class="none">Nothing yet. Likes, comments, new followers and message requests come here.</p>';
   return sec('activity', 'Activity', `${back('#community', 'Feed')}<div class="col">${h1('activity', 'Activity')}${body}</div>`);
+}
+
+/* ---------- Chista from a post (part 3) ---------- */
+
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+/** "Ask Chista about <town>": short answers worked out from the planner's roads and prices. */
+function askChista(c: Card, now: Date) {
+  const town = townOf(c);
+  if (!town) return '';
+  const i = e(c.post.id);
+  const qa = answers(town, isoDay(new Date(now.getTime() + 14 * 864e5)));
+  return (
+    `<div class="askc" id="chista-ask-${i}"><div class="hd">${CAV}<b>Ask Chista about ${e(TOWNS[town].name)}</b></div>` +
+    `<div class="quick" role="group" aria-label="Questions for Chista">${qa.map(([q], n) => `<button class=fv-chip type=button data-qa=${n} aria-expanded=false>${e(q)}</button>`).join('')}</div>` +
+    qa.map(([, a], n) => `<p class="ans" data-ans="${n}" hidden>${e(a)}</p>`).join('') +
+    '</div>'
+  );
+}
+
+/** The design's "Your trip to <town>" screen for one post: three questions, then Chista's draft from the API. */
+export function chistaSection(c: Card, town: TownId, now = new Date()) {
+  const i = e(c.post.id);
+  const name = e(TOWNS[town].name);
+  const x = extraFor(town);
+  const min = isoDay(new Date(now.getTime() + 864e5));
+  const val = isoDay(new Date(now.getTime() + 14 * 864e5));
+  const like = `, like ${e(c.author.name.split(' ')[0] ?? '')}`;
+  const chips =
+    '<button class="fv-chip" type="button" data-lchmod="cheaper" aria-pressed="false">Make it cheaper</button>' +
+    (x ? `<button class="fv-chip" type="button" data-lchmod="extra" aria-pressed="false">Add ${e(x.name)}</button>` : '') +
+    (town === 'baku' ? '' : '<button class="fv-chip" type="button" data-lchmod="share" aria-pressed="false">Share the car</button>');
+  return sec(
+    `chista-${c.post.id}`,
+    `Plan ${TOWNS[town].name} with Chista`,
+    `${back(`#post-${c.post.id}`, 'The post')}
+<div class="col chv" data-lchista="${i}"><h1 class="title " id="h-chista-${i}" tabindex="-1">Your trip to ${name}</h1>
+<div class="fv-msg">${CAV}<div class="fv-msg__body">${e(c.author.name)} went to ${name}. I can build the same trip for you and take it all the way to booking. Three things first.</div></div>
+<form class="form" id="chf-${i}" data-lchf="${i}" action="/api/v1/community/posts/${i}/plan" method="get" novalidate>
+<div class="fv-control"><label class="fv-label" for="ch-day-${i}">Which day do you leave Baku?</label><input class="fv-input" id="ch-day-${i}" name="day" type="date" min="${min}" value="${val}"></div>
+<div class="fv-control"><label class="fv-label" for="ch-n-${i}">Who is going?</label><select class="fv-input" id="ch-n-${i}" name="people"><option value="1a0k">1 adult</option><option value="2a0k" selected>2 adults</option><option value="3a0k">3 adults</option><option value="2a2k">2 adults, 2 children</option></select></div>
+<div class="fv-control"><label class="fv-label" for="ch-d-${i}">How long?</label><select class="fv-input" id="ch-d-${i}" name="nights"><option value="1" selected>2 days, 1 night${like}</option><option value="2">3 days, 2 nights</option><option value="3">4 days, 3 nights</option></select></div>
+<div class="next2" data-chgo><button class="fv-btn fv-btn--primary" type="submit">Build my trip</button></div>
+</form>
+<div class="chout" id="cho-${i}" hidden aria-live="polite">
+<div class="fv-msg">${CAV}<div class="fv-msg__body" data-chsay></div></div>
+<div class="draft"><ol class="way" aria-label="The road" data-chway></ol><ul class="rows2" data-chrows></ul>
+<p class="tot"><span>All together, an estimate</span><b class="num" data-chtot></b></p><p class="sub" data-chper></p></div>
+<div class="quick" role="group" aria-label="Change the plan">${chips}</div>
+<div class="next2"><a class="fv-btn fv-btn--primary" href="/plan" data-chopen>Open this plan</a>${town === 'baku' ? '' : '<a class="fv-btn fv-btn--ghost" href="#sharing" data-chshare>Find people to share the car</a>'}</div>
+<ol class="how"><li><b>You look at the plan and change what you like</b><span>Nothing is booked and nothing is paid yet.</span></li><li><b>I ask our drivers and hotels</b><span>First I need the number and the size of your bags. Then offers come back and I show you the best.</span></li><li><b>You say yes, then you pay</b><span>I never book or pay without your yes on the screen.</span></li></ol>
+</div></div>`,
+  );
 }
