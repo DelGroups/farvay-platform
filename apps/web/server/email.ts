@@ -9,7 +9,7 @@ function sender(): string | null {
  * Outgoing email. No provider is chosen yet (Resend or Postmark, ADR 0001); until then codes are
  * only logged on the server, and test deployments accept the sample code (see auth.ts).
  */
-export async function sendSignInCode(email: string, code: string): Promise<void> {
+export async function sendSignInCode(email: string, code: string, why: 'sign-in' | 'password' = 'sign-in'): Promise<void> {
   const key = process.env.EMAIL_API_KEY;
   if (!key) {
     if (process.env.NODE_ENV !== 'production') console.info(`[email] sign-in code for ${email}: ${code}`);
@@ -23,8 +23,11 @@ export async function sendSignInCode(email: string, code: string): Promise<void>
     body: JSON.stringify({
       from,
       to: email,
-      subject: `${code} is your Ride2Room code`,
-      text: `Your Ride2Room code is ${code}. It works for 10 minutes. If you did not ask for it, you can ignore this email.`,
+      subject: why === 'password' ? `${code} is your code for a new Ride2Room password` : `${code} is your Ride2Room code`,
+      text:
+        why === 'password'
+          ? `Type ${code} on the Ride2Room sign-in page, then choose your new password. It works for 10 minutes. If you did not ask for it, you can ignore this email: your password stays as it is.`
+          : `Your Ride2Room code is ${code}. It works for 10 minutes. If you did not ask for it, you can ignore this email.`,
     }),
   });
   if (!res.ok) throw new Error(`Email service answered ${res.status}`);

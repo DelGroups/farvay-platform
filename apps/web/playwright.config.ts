@@ -32,10 +32,12 @@ export default defineConfig({
         env: {
           FARVAY_MEMORY_DB: '1',
           SANDBOX_CODES: '1',
+          // No call to the leaked-password service from tests.
+          PASSWORD_LEAK_CHECK: '0',
           BETTER_AUTH_URL: `http://localhost:${PORT}`,
           BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
           // Made-up Google and Apple keys, only to test that both sign-in buttons send the traveller to the right place.
-          PARTNER_DEMO_EMAIL: 'owner@demo-partner.example,laptop@demo-partner.example,phone@demo-partner.example',
+          PARTNER_DEMO_EMAIL: 'owner@demo-partner.example,laptop@demo-partner.example,phone@demo-partner.example,password@demo-partner.example,lock@demo-partner.example,page-laptop@demo-partner.example,page-phone@demo-partner.example',
           PARTNER_DEMO_HOTEL_EMAIL: 'owner@demo-hotel.example,laptop@demo-hotel.example,phone@demo-hotel.example',
           PARTNER_DEMO_TICKET_EMAIL: 'owner@demo-tickets.example,laptop@demo-tickets.example,phone@demo-tickets.example',
           PARTNER_DEMO_TOUR_EMAIL: 'owner@demo-tours.example,laptop@demo-tours.example,phone@demo-tours.example',

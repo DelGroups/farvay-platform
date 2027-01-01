@@ -6,11 +6,12 @@ import { authBaseURL } from './base-url';
 import { getDb, schema } from './db';
 import { sendSignInCode } from './email';
 import { moveGuestData } from './guests';
+import { afterPasswordSet, PASSWORD_MIN, partnerPasswords } from './partner/password';
 import { restoreOnSignIn } from './me';
 import { appleOn, socialProviders } from './social';
 
 /**
- * Sign-in: an email code, no password (ADR 0005). The same code also makes a guest account,
+ * Sign-in: an email code (ADR 0005); company people may also keep a password, made only through an emailed code (ADR 0037). The same code also makes a guest account,
  * so a traveller can book without "creating an account" first.
  * `bearer` lets AI agents and apps send the session as `Authorization: Bearer <token>`.
  */
@@ -31,10 +32,21 @@ async function build() {
       schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification, passkey: schema.passkey },
     }),
     socialProviders: await socialProviders(),
+    // Passwords only for partner company people (ADR 0037): no sign-up, made or reset only with six numbers by email
+    // (the emailOTP plugin), which also confirms the email. partnerPasswords() decides who may have one.
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      requireEmailVerification: true,
+      minPasswordLength: PASSWORD_MIN,
+      maxPasswordLength: 128,
+      revokeSessionsOnPasswordReset: true,
+      onPasswordReset: ({ user }) => afterPasswordSet(db, user),
+    },
     // One traveller, one account: signing in with Google or Apple on the same email joins the email-code account.
     account: { accountLinking: { enabled: true, trustedProviders: ['google', 'apple'] } },
     // Reading who is signed in happens on every page, so it gets a wider limit than codes and sign-ins.
-    rateLimit: { enabled: true, window: 60, max: 30, customRules: { '/get-session': { window: 60, max: 300 } } },
+    rateLimit: { enabled: true, window: 60, max: 30, customRules: { '/get-session': { window: 60, max: 300 }, '/sign-in/email': { window: 60, max: 10 }, '/email-otp/request-password-reset': { window: 60, max: 5 }, '/email-otp/reset-password': { window: 60, max: 10 } } },
     session: { expiresIn: 60 * 60 * 24 * 30 },
     // A deleted account comes back when its owner signs in within 30 days; after that, sign-in makes no session for it.
     databaseHooks: {
@@ -44,6 +56,7 @@ async function build() {
     hooks: { before: deviceGate(db), after: afterDeviceCheck(db) },
     plugins: [
       bearer(),
+      partnerPasswords(db, sandboxCodes),
       devicePlugin(db),
       // Guest path to payment (agent-friendly SOP): book without an email code; sign in later and it all joins the account.
       anonymous({
@@ -55,7 +68,7 @@ async function build() {
         otpLength: 6,
         expiresIn: 600,
         allowedAttempts: 5,
-        sendVerificationOTP: ({ email, otp }) => sendSignInCode(email, otp),
+        sendVerificationOTP: ({ email, otp, type }) => sendSignInCode(email, otp, type === 'forget-password' ? 'password' : 'sign-in'),
         generateOTP: () => (sandboxCodes() ? SANDBOX_CODE : undefined),
       }),
     ],

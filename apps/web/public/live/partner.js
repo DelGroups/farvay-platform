@@ -49,7 +49,7 @@
   const key = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
 
   /* ---------- who may see what ---------- */
-  const OPEN = ['signin', 'code', 'start', 'earn', 'lost'];
+  const OPEN = ['signin', 'code', 'join', 'sent', 'noaccess', 'forgot', 'newpass', 'lost'];
   let me = null;
   let email = '';
   const viewOf = (h) => {
@@ -1092,6 +1092,106 @@
     await load();
   }
 
+  /* ---------- the other ways in (ADR 0037): Google, a password, a new password by emailed numbers ---------- */
+  let resetFor = ''; // the email whose reset numbers the code step is waiting for
+  async function opened() {
+    await enter();
+    Gate.to(1);
+    setTimeout(() => go('today'), Gate.calm ? 0 : 1900);
+  }
+  function noAccess(who) {
+    S.nm = who || '';
+    go('noaccess');
+  }
+  const signFail = (w, t) => (window.PANEL_SIGN ? window.PANEL_SIGN.fail(w, t) : toast(t || 'That did not work. Try again.'));
+  const tooMany = (err) => err.status === 429 && (err.message && /wait/i.test(err.message) ? err.message : 'Too many tries. Wait a few minutes, or get a code by email.');
+  let busy = false;
+  window.__partnerSign = async (what) => {
+    if (busy) return;
+    busy = true;
+    try {
+      if (what === 'google') {
+        resetFor = '';
+        const r = await call('POST', '/api/auth/sign-in/social', { provider: 'google', callbackURL: '/partner#today', errorCallbackURL: '/partner#signin', disableRedirect: true }).catch(() => null);
+        if (r && r.url) location.href = r.url;
+        else signFail('google');
+        return;
+      }
+      if (what === 'password') {
+        resetFor = '';
+        const who = (document.getElementById('i-who') || {}).value?.trim() || '';
+        const pw = (document.getElementById('i-pw') || {}).value || '';
+        if (!/^\S+@\S+\.\S+$/.test(who)) return bad('#i-who', '#e-who', 'Type your work email, like name@company.com.');
+        if (!pw) return bad('#i-pw', '#e-pw', 'Type your password.');
+        email = who;
+        F.who = who;
+        try {
+          await call('POST', '/api/auth/sign-in/email', { email: who, password: pw });
+        } catch (err) {
+          return signFail('password', tooMany(err) || undefined);
+        }
+        try {
+          await opened();
+        } catch (err) {
+          await call('POST', '/api/auth/sign-out', {}).catch(() => {});
+          if (err.code === 'not_a_partner') return noAccess(who);
+          signFail('password', err.message);
+        }
+        return;
+      }
+      if (what === 'newpassword') {
+        const otp = window.PANEL_SIGN && window.PANEL_SIGN.code();
+        const pw = (document.getElementById('i-np') || {}).value || '';
+        if (!resetFor || !otp) return go('forgot');
+        if ([...pw].length < 12) return bad('#i-np', '#e-np', 'Use at least 12 characters.');
+        try {
+          await call('POST', '/api/auth/email-otp/reset-password', { email: resetFor, otp, password: pw });
+        } catch (err) {
+          if (err.code === 'PASSWORD_COMPROMISED') return bad('#i-np', '#e-np', 'This password is in a list of leaked passwords. Choose another one.');
+          if (/PASSWORD_TOO/.test(err.code || '')) return bad('#i-np', '#e-np', 'Use 12 to 128 characters.');
+          if (err.status === 429) return bad('#i-np', '#e-np', 'Too many tries. Wait a minute and try again.');
+          // Wrong or old numbers: back to the code step to type them again.
+          window.PANEL_SIGN && window.PANEL_SIGN.done();
+          go('forgot');
+          return toast('Those numbers did not work. Ask for new ones.');
+        }
+        const who = resetFor;
+        resetFor = '';
+        window.PANEL_SIGN && window.PANEL_SIGN.done();
+        try {
+          await call('POST', '/api/auth/sign-in/email', { email: who, password: pw });
+          await opened();
+          toast('Your new password is saved');
+        } catch (err) {
+          await call('POST', '/api/auth/sign-out', {}).catch(() => {});
+          F.who = who;
+          go('signin');
+          toast(err.code === 'not_a_partner' ? err.message : 'Your new password is saved. Sign in with it.');
+        }
+      }
+    } finally {
+      busy = false;
+    }
+  };
+  // The page has already moved on (to the code step, or "Thank you"); the server call follows here.
+  document.addEventListener('panel:do', (e) => {
+    const d = e.detail || {};
+    if (d.do === 'forgot' && d.email) {
+      resetFor = String(d.email).trim().toLowerCase();
+      // The same answer whether or not the email has a company: the code step shows either way.
+      call('POST', '/api/auth/email-otp/request-password-reset', { email: resetFor }).catch((err) => err.status === 429 && toast('Too many tries. Wait a minute and try again.'));
+    }
+    if (d.do === 'join') {
+      const service = { car: 'transfer', room: 'hotel', tick: 'ticket', tour: 'tour' }[d.service] || 'transfer';
+      const data = { service, company: d.company, email: d.email };
+      for (const k of ['contactName', 'phone', 'size']) if (d[k]) data[k] = d[k];
+      call('POST', '/api/v1/partner-applications', data, key()).catch((err) => {
+        go('join');
+        toast(err.message);
+      });
+    }
+  });
+
   addEventListener(
     'submit',
     (e) => {
@@ -1099,9 +1199,10 @@
       if (f.id === 'f-in') {
         e.preventDefault();
         e.stopImmediatePropagation();
-        const box = f.querySelector('input');
+        const box = document.getElementById('i-who');
         const x = (box && box.value.trim()) || '';
-        if (!/^\S+@\S+\.\S+$/.test(x)) return bad('#' + box.id, '#' + (f.querySelector('.fv-error, [role=alert]') || {}).id, 'Type your work email, like name@company.com.');
+        if (!/^\S+@\S+\.\S+$/.test(x)) return bad('#i-who', '#e-who', 'Type your work email, like name@company.com.');
+        resetFor = '';
         email = x;
         F.tel = x;
         F.who = x;
@@ -1125,11 +1226,10 @@
             return bad('#i-code', '#e-code', err.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'That code is not right. Look at the newest email from Ride2Room.');
           }
           try {
-            await enter();
-            Gate.to(1);
-            setTimeout(() => go('today'), Gate.calm ? 0 : 1900);
+            await opened();
           } catch (err) {
             await call('POST', '/api/auth/sign-out', {}).catch(() => {});
+            if (err.code === 'not_a_partner') return noAccess(email || F.who);
             bad('#i-code', '#e-code', err.message);
           } finally {
             delete f.dataset.busy;
@@ -1222,7 +1322,10 @@
   if (typeof A === 'object' && A) {
     const resend = A.resend;
     A.resend = () =>
-      call('POST', '/api/auth/email-otp/send-verification-otp', { email: email || F.tel, type: 'sign-in' }).then(
+      (resetFor
+        ? call('POST', '/api/auth/email-otp/request-password-reset', { email: resetFor })
+        : call('POST', '/api/auth/email-otp/send-verification-otp', { email: email || F.tel, type: 'sign-in' })
+      ).then(
         () => (resend ? resend() : toast('A new code is on its way')),
         (err) => toast(err.status === 429 ? 'Too many tries. Wait a minute and try again.' : err.message),
       );
@@ -1251,16 +1354,20 @@
   const kindBox = document.getElementById('kind');
   if (kindBox) (kindBox.closest('label, .fv-control, div') || kindBox).style.display = 'none';
   draw();
+  // "Continue with Google" shows only when this server has Google sign-in switched on.
+  document.head.insertAdjacentHTML('beforeend', '<style>html:not(.google-on) [data-pw-google],html:not(.google-on) .au-or{display:none!important}</style>');
+  call('GET', '/api/v1/sign-in-ways').then((w) => w && w.google && document.documentElement.classList.add('google-on'), () => {});
   (async () => {
     const s = await call('GET', '/api/auth/get-session').catch(() => null);
     if (s && s.user && !s.user.isAnonymous) {
       try {
         await enter();
         const want = (window.__farvayWant || '').replace(/^#/, '');
-        go(want && !['signin', 'code'].includes(viewOf(want)) ? want : 'today');
+        go(want && !OPEN.includes(viewOf(want)) ? want : 'today');
         return;
-      } catch {
-        /* signed in, but not on a partner company: stays on sign-in */
+      } catch (err) {
+        // Signed in (for example with Google), but this email is on no company's team.
+        if (err.code === 'not_a_partner') return noAccess(s.user.email);
       }
     }
     route(true);
