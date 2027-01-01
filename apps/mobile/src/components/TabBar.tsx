@@ -5,13 +5,13 @@ import { BAR, C, RAISED } from '@/lib/theme';
 import { Icon, T, s } from './ui';
 import type { IconName } from './icons';
 
-/** Bottom bar agreed with the social thread: Explore · Map · Chista (raised centre) · Community · Trips. */
+/** Bottom bar agreed with the social thread: Explore · Map · Chista (raised centre) · Lobby (the social part; route stays community) · Trips. */
 export type Tabs = Record<string, { label: string; icon: IconName }>;
 const TABS: Tabs = {
   index: { label: 'Explore', icon: 'home' },
   map: { label: 'Map', icon: 'map' },
   chista: { label: 'Chista', icon: 'spark' },
-  community: { label: 'Community', icon: 'users' },
+  community: { label: 'Lobby', icon: 'users' },
   trips: { label: 'Trips', icon: 'bag' },
 };
 
