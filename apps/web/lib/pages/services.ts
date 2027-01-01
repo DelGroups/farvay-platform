@@ -1,10 +1,13 @@
 import { DEFAULT_CITY, liveCities, pagesOf, type City, type ServiceId } from '@/lib/destinations';
 import { eventById } from '@/lib/events';
+import { cityContent, renderCityPage, renderCityText } from '@/lib/city-page';
 import {
+  finishDesign,
   hasCityDesign,
   htmlResponse,
   LIGHT_SCENE_ON_PHONES,
   markdownResponse,
+  rawDesign,
   readCityDesign,
   TOUR_QUERY,
   toursAndPlannerMarkdown,
@@ -124,11 +127,17 @@ export const SERVICE_PAGES: Record<ServiceId, ServicePage> = {
   },
 };
 
-/** The city's own page: the approved city design for that city (designs/<city>/baku.html-style file named 'baku'). */
+/** The city's own page: one template for every city, filled with the city's content (ADR 0053 step 5, lib/city-page). */
 export const CITY_PAGE = {
-  has: (c: City) => hasCityDesign(c.id, 'baku') && hasCityDesign(c.id, 'baku', 'md'),
-  html: (c: City) => htmlResponse(withHead(readCityDesign(c.id, 'baku'), `<link rel="canonical" href="${SITE_URL}/${c.id}"><script src="/live/me.js"></script>${LIGHT_SCENE_ON_PHONES}`)),
-  md: (c: City) => markdownResponse(readCityDesign(c.id, 'baku', 'md').trimEnd() + toursAndPlannerMarkdown()),
+  has: (c: City) => !!cityContent(c),
+  html: (c: City) =>
+    htmlResponse(
+      withHead(
+        finishDesign(renderCityPage(rawDesign('baku'), c, cityContent(c)!)),
+        `<link rel="canonical" href="${SITE_URL}/${c.id}"><script src="/live/me.js"></script>${LIGHT_SCENE_ON_PHONES}`,
+      ),
+    ),
+  md: (c: City) => markdownResponse(finishDesign(renderCityText(c, cityContent(c)!), 'md').trimEnd() + toursAndPlannerMarkdown(c)),
 };
 
 /** The live city if the address names one with its own page, else undefined. `slug` may end in .md (the text twin). */

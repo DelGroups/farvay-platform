@@ -31,6 +31,14 @@ test('an unknown city, a service the city does not have, or a wrong item is a 40
     expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
 });
 
+test('fixed pages keep their own addresses beside the city pattern', async ({ request }) => {
+  for (const path of ['/account', '/plan', '/community', '/llms.txt', '/robots.txt', '/live/me.js']) expect((await request.get(path)).status(), path).toBe(200);
+  const c = liveCities()[0]!;
+  const to = await request.get(`/${c.id}/tickets/maiden-tower`, { maxRedirects: 0 });
+  expect(to.status()).toBe(308);
+  expect(to.headers()['cache-control']).toContain('max-age=3600');
+});
+
 test('a service marked soon has a page that stays out of search, the sitemap and llms.txt', async ({ request }) => {
   for (const c of liveCities())
     for (const s of c.soon ?? []) {
