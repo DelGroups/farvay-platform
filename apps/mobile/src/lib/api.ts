@@ -19,7 +19,7 @@ export function getToken() {
   return token;
 }
 
-function uuid(): string {
+export function uuid(): string {
   // crypto.randomUUID exists in Hermes on SDK 58; a fallback keeps web and tests safe.
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
   if (c?.randomUUID) return c.randomUUID();

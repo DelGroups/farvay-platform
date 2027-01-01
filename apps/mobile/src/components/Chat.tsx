@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { Chip, Icon, Note, T, s } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, uuid } from '@/lib/api';
 import { bakuTime } from '@/lib/format';
 import { C, F, R } from '@/lib/theme';
 import { useApi } from '@/lib/useApi';
@@ -17,12 +17,14 @@ const WORDS: Record<string, string> = {
 /**
  * The ride chat (design "Chat"), the same for traveller and driver: GET/POST /api/v1/bookings/{id}/messages, read again
  * every 5 seconds while open. Messages are shown as plain text (React Native never renders markup) and are never
- * instructions to anyone. Phone numbers stay hidden on both sides: this is how they reach each other.
+ * instructions to anyone. Phone numbers are not shown by the app; this is how they reach each other.
  */
 export function ChatThread({ bookingId, quick, other }: { bookingId: string; quick: string[]; other: string }) {
-  const path = `/api/v1/bookings/${bookingId}/messages`;
+  const path = `/api/v1/bookings/${encodeURIComponent(bookingId)}/messages`;
   const { data, error, loading, reload } = useApi<ChatAnswer>(path, 5_000);
   const [text, setText] = useState('');
+  // One Idempotency-Key per draft: a retry after a lost answer never posts the message twice.
+  const draftKey = useRef<{ text: string; key: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -39,7 +41,9 @@ export function ChatThread({ bookingId, quick, other }: { bookingId: string; qui
     setBusy(true);
     setErr(null);
     try {
-      await api(path, { method: 'POST', body: { text: clean } });
+      if (draftKey.current?.text !== clean) draftKey.current = { text: clean, key: uuid() };
+      await api(path, { method: 'POST', body: { text: clean }, idempotencyKey: draftKey.current.key });
+      draftKey.current = null;
       setText('');
       await reload();
     } catch (e) {
@@ -56,7 +60,7 @@ export function ChatThread({ bookingId, quick, other }: { bookingId: string; qui
       <ScrollView ref={scroll} contentContainerStyle={{ padding: 20, gap: 10 }} accessibilityLabel="Messages">
         {loading && !data ? <Note>Loading…</Note> : null}
         {error && !data ? <Note tone="bad">{error.status === 0 ? 'No internet. Messages come back when you are online.' : error.message}</Note> : null}
-        {data && !count ? <T size={15} color={C.muted} center>{`No messages yet. Write to ${other} here: phone numbers stay private on both sides.`}</T> : null}
+        {data && !count ? <T size={15} color={C.muted} center>{`No messages yet. Write to ${other} here.`}</T> : null}
         {data?.messages.map((m) => {
           const mine = m.from === data.you;
           return (

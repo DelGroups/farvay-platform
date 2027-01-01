@@ -8,7 +8,7 @@ export default function DriverChat() {
   const who = name?.slice(0, 40) || 'the traveller';
   return (
     <Screen scroll={false} pad={0} gap={0} header={<TopBar title={`Chat with ${who}`} />}>
-      <ChatThread bookingId={id} other={who} quick={['I am on my way', 'I have arrived at the pickup', 'I am 5 minutes away', 'Where are you?']} />
+      <ChatThread bookingId={String(id)} other={who} quick={['I am on my way', 'I have arrived at the pickup', 'I am 5 minutes away', 'Where are you?']} />
     </Screen>
   );
 }
