@@ -37,6 +37,11 @@ export type City = {
   airports: Airport[];
   /** Services open in this city; a service not listed has no page and the API refuses it for this city. */
   services: ServiceId[];
+  /**
+   * Services whose page is up but not open yet: the page says so, stays out of search and the sitemap, and the API still
+   * refuses the service here. Moves to `services` when it opens.
+   */
+  soon?: ServiceId[];
   /** false: prepared but not shown on the site, in the sitemap or in the apps yet. */
   live: boolean;
 };
@@ -52,6 +57,7 @@ export const CITIES: City[] = [
     centre: { lat: 40.3685, lng: 49.8385 },
     airports: [{ code: 'GYD', name: 'Heydar Aliyev International Airport', lat: 40.4675, lng: 50.0467 }],
     services: ['transfers', 'hotels', 'tickets', 'events', 'tours', 'map'],
+    soon: ['rent'],
     live: true,
   },
 ];
@@ -89,6 +95,9 @@ export function servedCity(id: string | null | undefined, service: ServiceId): C
   const c = findCity(id ?? DEFAULT_CITY);
   return c && c.live && c.services.includes(service) ? c : null;
 }
+
+/** Services with a page in this city: the open ones, then those marked soon. */
+export const pagesOf = (city: City): ServiceId[] => [...city.services, ...(city.soon ?? []).filter((s) => !city.services.includes(s))];
 
 export const offers = (city: City | string, service: ServiceId) => (typeof city === 'string' ? cityOf(city) : city).services.includes(service);
 

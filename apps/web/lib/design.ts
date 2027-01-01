@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SOCIAL, withBrand } from './brand';
+import { DEFAULT_CITY } from './destinations';
 import { withOwnAddress } from './site';
 import { TOURS } from './tours';
 
@@ -16,6 +17,25 @@ const dir = path.join(process.cwd(), 'designs');
 export function readDesign(name: DesignName, ext: 'html' | 'md' = 'html'): string {
   const text = withBrand(withOwnAddress(fs.readFileSync(path.join(dir, `${name}.${ext}`), 'utf8')));
   return ext === 'html' ? withLiveMenu(text) : text;
+}
+
+/**
+ * A city's own version of a page design (ADR 0053). The files in designs/ are the launch city's; another city's version
+ * of the same page lives in designs/<city>/ and is imported the same way. A city without its own version has no page.
+ */
+export function hasCityDesign(city: string, name: DesignName, ext: 'html' | 'md' = 'html'): boolean {
+  return fs.existsSync(cityDesignPath(city, name, ext));
+}
+
+export function readCityDesign(city: string, name: DesignName, ext: 'html' | 'md' = 'html'): string {
+  if (city === DEFAULT_CITY) return readDesign(name, ext);
+  const text = withBrand(withOwnAddress(fs.readFileSync(cityDesignPath(city, name, ext), 'utf8')));
+  return ext === 'html' ? withLiveMenu(text) : text;
+}
+
+function cityDesignPath(city: string, name: DesignName, ext: 'html' | 'md') {
+  if (!/^[a-z][a-z0-9-]*$/.test(city)) throw new Error(`Bad city id: ${city}`);
+  return city === DEFAULT_CITY ? path.join(dir, `${name}.${ext}`) : path.join(dir, city, `${name}.${ext}`);
 }
 
 const TOURS_FROM = Math.min(...TOURS.flatMap((t) => (t.group ? [t.group.price] : [])));

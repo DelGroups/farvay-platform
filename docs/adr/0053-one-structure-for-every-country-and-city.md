@@ -82,3 +82,15 @@ An audit the same day found everything built around Baku, not around "a city":
 - Still literal `AZN` to move: the whole-way trip offers, the airport car with a hotel stay, partner money, demo
   activity, Lobby estimates, the cancel answers and the column defaults; trips from the planner stay in the launch
   country until the planner takes other countries.
+
+## Step 3: one address pattern for every city
+
+There are no route files named after a city any more. Three routes serve every city in the registry:
+
+- `app/[city]/route.ts`: `/{city}` and its text twin `/{city}.md`;
+- `app/[city]/[service]/route.ts`: `/{city}/{service}` and `/{city}/{service}.md`;
+- `app/[city]/[service]/[item]/route.ts`: plain item links (`/{city}/tickets/<place>`, `/{city}/events/<event>`) that send the visitor to the item's step.
+
+What each page serves is defined once, for all cities, in `lib/pages/services.ts`; canonicals and links are built from the city id. Pages are built ahead for each live city and each service it has; any other city or service is a 404. A page needs the city's own content: its design in `designs/<city>/` (the files directly in `designs/` are the launch city's). The map's places are the launch city's only, so far.
+
+A city can list a service under `soon` (car rental in Baku today): the page is up and says it is not open yet, but it stays out of search, the sitemap and llms.txt, and the API still refuses the service there. The sitemap, llms.txt and the `Accept: text/markdown` switch take their page list from the registry (`lib/site.ts`), and the switch now runs on every page address rather than a list naming Baku. Every Baku address answers exactly as before (checked byte for byte against the live site).

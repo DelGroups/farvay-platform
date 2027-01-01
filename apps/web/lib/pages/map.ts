@@ -1,11 +1,10 @@
 import { action, bakuMap, facts, FROM, LAYERS, metres, minutes, steps, type MapPlace } from '@/lib/baku-map';
 import { BRAND, logoSvg, withBrand } from '@/lib/brand';
-import { htmlResponse } from '@/lib/design';
+import { htmlResponse, markdownResponse } from '@/lib/design';
+import { type City } from '@/lib/destinations';
 import { SITE_URL } from '@/lib/site';
 
-export const dynamic = 'force-static';
-
-// The Baku map (ADR 0029): every place, its facts and the walk there are in the page's own text, so people without
+// The city map (ADR 0029; the places and walks so far are the launch city's, lib/baku-map): every place, its facts and the walk there are in the page's own text, so people without
 // scripts and AI agents read the same as the map shows. The script adds the map, the layers and choosing a place.
 
 const IC: Record<string, string> = {
@@ -114,14 +113,14 @@ footer{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);color:v
 .app{flex-direction:column}#map{flex:none;height:290px;order:-1}#panel{width:auto;flex:1;padding:16px}h1,h2{font-size:24px}.ph{height:170px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}`;
 
-export function GET() {
+export function mapPage(city: City): Response {
   const m = bakuMap();
   const shown = m.places;
   const googleKey = process.env.GOOGLE_MAPS_BROWSER_KEY ?? '';
   const ld = {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'WebPage', name: 'Baku on one map', url: `${SITE_URL}/baku/map`, description: 'Sights, food, metro and the things you need in central Baku, with the walk between them.' },
+      { '@type': 'WebPage', name: 'Baku on one map', url: `${SITE_URL}/${city.id}/map`, description: 'Sights, food, metro and the things you need in central Baku, with the walk between them.' },
       {
         '@type': 'ItemList',
         name: 'Places on the Baku map',
@@ -134,9 +133,9 @@ export function GET() {
               '@type': p.g === 'sight' ? 'TouristAttraction' : p.g === 'eat' ? 'Restaurant' : 'Store',
               name: p.n,
               description: p.about ?? p.sub,
-              url: `${SITE_URL}/baku/map#place-${p.id}`,
+              url: `${SITE_URL}/${city.id}/map#place-${p.id}`,
               ...(p.lat ? { geo: { '@type': 'GeoCoordinates', latitude: p.lat, longitude: p.lon } } : {}),
-              ...(p.ticket ? { offers: { '@type': 'Offer', price: p.from, priceCurrency: 'AZN', url: `${SITE_URL}/baku/tickets/${p.ticket}` } } : {}),
+              ...(p.ticket ? { offers: { '@type': 'Offer', price: p.from, priceCurrency: 'AZN', url: `${SITE_URL}/${city.id}/tickets/${p.ticket}` } } : {}),
             },
           })),
       },
@@ -145,7 +144,7 @@ export function GET() {
   const page = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Baku on one map: sights, food, metro and the walk between them | ${BRAND}</title>
 <meta name="description" content="A map of central Baku: Maiden Tower, the Old City, the Boulevard, metro, food and essentials, with opening hours, prices and the walking way to each place.">
-<link rel="canonical" href="${SITE_URL}/baku/map"><link rel="alternate" type="text/markdown" href="/baku/map.md">
+<link rel="canonical" href="${SITE_URL}/${city.id}/map"><link rel="alternate" type="text/markdown" href="/${city.id}/map.md">
 <style>${STYLE}</style>
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
 <script>document.documentElement.classList.add('js')</script></head><body>
@@ -172,4 +171,36 @@ ${shown.map(article).join('\n')}
 <script>window.BAKU_MAP=${JSON.stringify({ ...m, googleKey, icons: IC }).replace(/</g, '\\u003c')}</script><script src="/live/walk.js" defer></script><script src="/live/map.js" defer></script>
 </body></html>`;
   return htmlResponse(withBrand(page));
+}
+
+// The city map as text (ADR 0029): every place, its facts, the main action and the walk there.
+export function mapText(city: City): Response {
+  const m = bakuMap();
+  const out = [
+    '# Baku on one map',
+    '',
+    `Sights, food, metro and the things you need in central Baku, with the way between them. Page: ${SITE_URL}/${city.id}/map`,
+    '',
+    `Each place has its own address: ${SITE_URL}/${city.id}/map#place-<id>. Walks start at ${FROM.me}; for some places also at ${FROM.metro1}. The website shows the way and the steps; it never asks where you are. Hours and prices are samples, except where a place says "checked December 2026".`,
+  ];
+  for (const [g, name] of LAYERS) {
+    out.push('', `## ${name}`);
+    for (const p of m.places.filter((q) => q.g === g)) {
+      const a = action(p);
+      out.push('', `### ${p.n}`, '', `${p.sub}. Address: ${SITE_URL}/${city.id}/map#place-${p.id}`);
+      if (p.about) out.push('', p.about);
+      const f = facts(p);
+      if (f.length) out.push('', ...f.map(([k, v]) => `- ${k}: ${v}`));
+      if (p.hours) out.push(`- ${p.real ? 'Checked December 2026' : 'Sample times and prices'}`);
+      out.push('', `[${a.label}](${SITE_URL}${a.href})`);
+      for (const from of ['me', 'metro1'] as const) {
+        const r = m.routes[from === 'me' ? p.id : `metro1>${p.id}`];
+        if (!r) continue;
+        out.push('', `On foot from ${FROM[from]}: ${minutes(r.s)}, ${metres(r.m)}.`, '');
+        steps(p, r, from).forEach((s, i) => out.push(`${i + 1}. ${s.text}${s.dist ? ` (${s.dist})` : ''}`));
+      }
+    }
+  }
+  out.push('', `Spoken turn-by-turn on the street comes with the ${BRAND} app.`, '', 'Map data © OpenStreetMap contributors (ODbL); walks by OSRM.', '');
+  return markdownResponse(out.join('\n'));
 }
