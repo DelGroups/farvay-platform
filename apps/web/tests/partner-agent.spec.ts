@@ -49,7 +49,7 @@ test('a company signs in, prices a request and sees the booking', async ({ page,
 
   await page.goto(`/partner#request-${req.id}`);
   await expect.poll(() => view(page)).toBe('request');
-  await expect(page.locator('#main')).toContainText('Baku airport to Gobustan');
+  await expect(page.locator('#main')).toContainText('Baku airport → Gobustan');
   await page.locator('#o-az').fill('70');
   await page.locator('#o-az').dispatchEvent('input');
   await page.locator('#f-offer button[type=submit]').click();
@@ -59,15 +59,18 @@ test('a company signs in, prices a request and sees the booking', async ({ page,
   const mine = offers.find((o: { company: { name: string } }) => o.company.name === 'Demo Transfers (sample)');
   expect(mine).toMatchObject({ total: 70 });
 
-  // Automatic prices: the rules are kept on the server (left switched off here, so no other test gets these offers).
-  await page.goto('/partner#auto');
-  await expect.poll(() => view(page)).toBe('auto');
-  await page.getByLabel('Sedan, AZN for a ride').fill('25');
-  await page.getByLabel('Sedan, AZN for a ride').dispatchEvent('change');
-  await page.getByRole('radio', { name: 'Only at night' }).check();
+  // Price rules: kept on the server (ADR 0034). A new rule starts switched off, so no other test gets its prices.
+  await page.goto('/partner#prices');
+  await expect.poll(() => view(page)).toBe('prices');
+  await page.locator('[data-rule="add"]').first().click();
+  await expect.poll(() => view(page)).toBe('price');
+  await page.locator('#r-n').fill(`Airport ${info.project.name}`);
+  await page.locator('#r-n').dispatchEvent('change');
+  await page.locator('#f-rule button[type=submit]').click();
+  await expect(page.locator('#toasts')).toContainText('Saved');
   await expect
-    .poll(async () => (await (await page.request.get('/api/v1/partner/auto-prices')).json()).rules, { timeout: 5000 })
-    .toMatchObject({ on: false, low: { sedan: 25 }, hours: 'night' });
+    .poll(async () => (await (await page.request.get('/api/v1/partner/price-rules')).json()).rules.map((r: { name: string; on: boolean }) => `${r.name}:${r.on}`), { timeout: 5000 })
+    .toContain(`Airport ${info.project.name}:false`);
 
   // Cars: the company's own list from the server; a new car is saved and waits for its check.
   await page.goto('/partner#stock');

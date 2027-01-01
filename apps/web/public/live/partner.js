@@ -184,10 +184,12 @@
         call('GET', '/api/v1/partner/bookings'),
       ]);
       fill(REQ.car, rq.requests.filter((r) => !r.myOffer || r.myOffer.status === 'active').map((r) => safe(asRequest(r))));
+      fromRules(rq.requests);
       S.sent = {};
       for (const o of of.offers)
         if (o.status === 'active') S.sent[o.requestId] = { az: o.total, car: (CARS.find((c) => o.carModel.startsWith(c.t.split(',')[0])) || {}).id, at: '' };
       await Promise.all([loadAuto(), loadFleet(), loadReviews(), loadMoney()]);
+      await loadRules(); // after the cars, so each rule's cars are known
       photosForHash(); // a car's photos, when the panel opened on a car
       const won = bk.bookings.filter((b) => b.status !== 'cancelled').map((b) => safe(asBooking(b)));
       fill(BK.car, won);
@@ -829,6 +831,124 @@
     const t = e.target;
     if (t.matches && t.matches('[data-k="auto"], [data-low], [name="hrs"]')) saveAuto();
   });
+
+  /* ---------- price rules and days off, kept on the server (ADR 0034) ---------- */
+  // The design keeps rules in S.pr and days off in S.off; here they are filled from the server and saved back whole
+  // after every change. The price on each request comes from the server too (request.fromRules).
+  let rulesReady = false;
+  let rulesSaved = '';
+  let rulesTimer = null;
+  const CLASS_OK = { sedan: [1, 2, 3], suv: [2, 3], van: [1, 2, 3] };
+  const dayFromToday = (n) => new Date(Date.parse(bakuNow().toISOString().slice(0, 10)) + n * 864e5).toISOString().slice(0, 10);
+  const fromServerRule = (R) => ({
+    id: R.id,
+    n: R.name, // the design escapes it where it draws it
+    on: R.on ? 1 : 0,
+    from: R.from,
+    to: R.to,
+    both: R.both ? 1 : 0,
+    min: R.minKm,
+    max: R.maxKm,
+    mode: R.mode === 'fixed' ? 'fix' : 'km',
+    cls: Object.fromEntries(
+      Object.entries(R.classes).map(([k, p]) => {
+        const [car, level] = k.split('.');
+        return [`${car}-${LV[level]}`, { s: p.start, k: p.perKm, m: p.low, f: p.fixed }];
+      }),
+    ),
+    ret: R.returnPct,
+    night: R.nightPct,
+    seat: R.seat,
+    sign: R.sign,
+    days: R.days,
+    h1: R.hoursFrom,
+    h2: R.hoursUntil,
+    lead: R.noticeHours,
+    cars: R.cars.map((id) => shortId(id, 'demo-car-')),
+  });
+  const n0 = (x, max) => Math.max(0, Math.min(max, Math.round(+x || 0)));
+  const toServerRule = (R) => ({
+    id: String(R.id).toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 40) || 'rule',
+    name: String(R.n || '').trim().slice(0, 40),
+    on: !!R.on,
+    from: R.from,
+    to: R.to,
+    both: !!R.both,
+    minKm: n0(R.min, 2000),
+    maxKm: Math.max(n0(R.min, 2000), n0(R.max, 2000)),
+    mode: R.mode === 'fix' ? 'fixed' : 'km',
+    classes: Object.fromEntries(
+      Object.entries(R.cls || {})
+        .map(([k, p]) => {
+          const [car, lv] = k.split('-');
+          return (CLASS_OK[car] || []).includes(+lv) ? [`${car}.${LEVEL_OF[+lv]}`, { start: n0(p.s, 10000), perKm: Math.max(0, Math.min(100, Math.round((+p.k || 0) * 100) / 100)), low: n0(p.m, 10000), fixed: n0(p.f, 10000) }] : null;
+        })
+        .filter(Boolean),
+    ),
+    returnPct: n0(R.ret, 50),
+    nightPct: n0(R.night, 100),
+    seat: n0(R.seat, 10000),
+    sign: n0(R.sign, 10000),
+    days: [...new Set((R.days || []).map((d) => n0(d, 6)))].length ? [...new Set((R.days || []).map((d) => n0(d, 6)))] : [0, 1, 2, 3, 4, 5, 6],
+    hoursFrom: R.h1 || '',
+    hoursUntil: R.h2 && R.h1 && R.h2 < R.h1 ? '' : R.h2 || '',
+    noticeHours: n0(R.lead, 168),
+    cars: (R.cars || []).map((id) => REAL[id] || id).filter((id) => CARS.some((c) => (c.realId || c.id) === id)),
+  });
+  const rulesPayload = () => ({
+    rules: (S.pr || []).map(toServerRule),
+    daysOff: (S.off || []).filter((o) => o[0] >= 0).map(([d, label]) => ({ day: dayFromToday(d), label: String(label || 'Day off').slice(0, 40) })),
+  });
+  async function loadRules() {
+    S.pr = [];
+    S.off = [];
+    if (me.role === 'driver') return;
+    const r = await call('GET', '/api/v1/partner/price-rules');
+    S.pr = r.rules.map(fromServerRule);
+    S.off = r.daysOff.map((d) => [dayOff(`${d.day}T12:00:00+04:00`), d.label]).filter((o) => o[0] >= 0);
+    rulesSaved = JSON.stringify(rulesPayload());
+    rulesReady = true;
+  }
+  function saveRulesSoon() {
+    if (!me || !rulesReady || S.kind !== 'car' || me.role === 'driver') return;
+    const now = JSON.stringify(rulesPayload());
+    if (now === rulesSaved) return;
+    clearTimeout(rulesTimer);
+    rulesTimer = setTimeout(() => {
+      const body = rulesPayload();
+      const sent = JSON.stringify(body);
+      call('PUT', '/api/v1/partner/price-rules', body).then(
+        async () => {
+          rulesSaved = sent;
+          // New prices on the requests, from the server.
+          const rq = await call('GET', '/api/v1/partner/requests').catch(() => null);
+          if (rq) {
+            fromRules(rq.requests);
+            draw();
+          }
+        },
+        (err) => {
+          toast(err.message);
+          loadRules().then(draw, () => {});
+        },
+      );
+    }, 500);
+  }
+  // After every change the design draws again; a changed list is then saved.
+  const drawBeforeRules = draw;
+  // eslint-disable-next-line no-global-assign
+  draw = function (...a) {
+    const out = drawBeforeRules.apply(this, a);
+    saveRulesSoon();
+    return out;
+  };
+  // The server's price for each request, kept for the design's ready-to-send price.
+  const RULED = {};
+  function fromRules(list) {
+    for (const k of Object.keys(RULED)) delete RULED[k];
+    for (const r of list) if (r.fromRules) RULED[r.id] = { az: r.fromRules.total, car: shortId(r.fromRules.carId, 'demo-car-'), rule: r.fromRules.ruleId };
+  }
+  window.PANEL_RULED = RULED;
 
   /* ---------- an automatic price booked: the bags ---------- */
   addEventListener(
