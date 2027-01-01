@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { ReviewList } from '@/components/Reviews';
 import { Badge, Card, Hair, Loading, MainButton, Note, Screen, SoftButton, T, TopBar, s } from '@/components/ui';
 import { azn, bakuWhen } from '@/lib/format';
+import { CarPhotos } from '@/components/CarPhotos';
 import { IMG } from '@/lib/images';
 import { carName, classOf, holdOffer, liveOffers, offersPath, type OffersAnswer, type PublicReviews } from '@/lib/offers';
 import { C, R } from '@/lib/theme';
@@ -57,12 +58,17 @@ export default function OfferDetail() {
       {offers.data && !o ? <View style={{ padding: 20 }}><Note>This offer is no longer open. Go back to see the others.</Note></View> : null}
       {o && r ? (
         <>
-          <View style={{ backgroundColor: C.sunk, height: 190, alignItems: 'center', justifyContent: 'center' }}>
-            <Image source={photo} style={{ width: '86%', height: 170 }} contentFit="contain" accessibilityLabel={`A ${cls?.name ?? 'car'} like this one`} />
-            <View style={{ position: 'absolute', left: 12, bottom: 10, backgroundColor: 'rgba(255,255,255,0.86)', borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
-              <T size={11} color={C.muted}>Picture of the class, not this exact car</T>
+          <CarPhotos
+            photos={o.car.photos ?? []}
+            fallback={
+            <View style={{ backgroundColor: C.sunk, height: 190, alignItems: 'center', justifyContent: 'center' }}>
+              <Image source={photo} style={{ width: '86%', height: 170 }} contentFit="contain" accessibilityLabel={`A ${cls?.name ?? 'car'} like this one`} />
+              <View style={{ position: 'absolute', left: 12, bottom: 10, backgroundColor: 'rgba(255,255,255,0.86)', borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <T size={11} color={C.muted}>Picture of the class, not this exact car</T>
+              </View>
             </View>
-          </View>
+            }
+          />
           <View style={{ padding: 20, gap: 16 }}>
             <View style={{ gap: 4 }}>
               <View style={[s.row, { gap: 8, flexWrap: 'wrap' }]}>
