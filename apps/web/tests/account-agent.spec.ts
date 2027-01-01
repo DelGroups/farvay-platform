@@ -8,8 +8,11 @@ const view = (page: Page) => page.evaluate(() => document.body.dataset.v);
 const B = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
 
 // Its own address per screen size, so sign-in limits do not mix with the other tests running beside it.
+// A retry gets a fresh address too: the first try's codes would otherwise trip the sign-in limit.
+const addr = (info: { project: { name: string }; retry: number }, first: number) =>
+  info.retry ? `198.18.6.${first - 29 + info.retry * 4 + (info.project.name === 'phone' ? 1 : 0)}` : `198.51.100.${first + (info.project.name === 'phone' ? 1 : 0)}`;
 test.beforeEach(async ({ context }, info) => {
-  await context.setExtraHTTPHeaders({ 'x-forwarded-for': info.project.name === 'phone' ? '198.51.100.31' : '198.51.100.30' });
+  await context.setExtraHTTPHeaders({ 'x-forwarded-for': addr(info, 30) });
 });
 
 async function code(page: Page, digits: string) {
@@ -124,7 +127,7 @@ test('the account API: only your own account, and no sample person on the page',
 test('"Partner with us" really sends the application, and signing in with that email confirms it', async ({ page }, info) => {
   const email = `apply-page-${info.project.name}-${Date.now()}@demo-partner.example`;
   // Its own address, so the sign-in limit is not shared with the other sign-ins in this file.
-  await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': info.project.name === 'phone' ? '198.51.100.33' : '198.51.100.32' });
+  await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': addr(info, 32) });
   await page.goto('/account#partners');
   await expect.poll(() => view(page)).toBe('partners');
   const cookies = B(page, 'Only the needed ones').first();
